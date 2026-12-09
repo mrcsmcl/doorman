@@ -1,0 +1,98 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version (3 numbers, e.g. 0.2.0). Builds the MSI as a workflow artifact only; no release.'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    # Only this job can create a release, and only for a tag push.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Resolve version
+        id: version
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $raw = if ($env:EVENT_NAME -eq 'push') { $env:REF_NAME } else { $env:INPUT_VERSION }
+          $version = $raw.Trim().TrimStart('v')
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version '$raw' must be 3 numbers (e.g. 0.2.0)." }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      # A broken tag must never produce a release: tests run before the installer is built (tag builds only).
+      - name: Test
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($project in Get-ChildItem tests -Recurse -Filter *.csproj) {
+            dotnet test $project.FullName -c Release -nologo -v q
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Build installer
+        shell: pwsh
+        run: >
+          ./tools/build-installer.ps1
+          -Version '${{ steps.version.outputs.version }}'
+          -Repository '${{ github.repository }}'
+          -Output "$env:GITHUB_WORKSPACE/artifacts/installer"
+
+      - name: Check file names
+        id: files
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $dir = Join-Path $env:GITHUB_WORKSPACE 'artifacts/installer'
+          $expected = @("Doorman-$version.msi", "Doorman-$version.msi.sha256") | Sort-Object
+          $actual = @(Get-ChildItem $dir -File | ForEach-Object Name) | Sort-Object
+          if (($expected -join '|') -ne ($actual -join '|')) {
+            throw "Built files [$($actual -join ', ')] do not match the version [$($expected -join ', ')]."
+          }
+          "msi=$dir/Doorman-$version.msi" >> $env:GITHUB_OUTPUT
+          "sha=$dir/Doorman-$version.msi.sha256" >> $env:GITHUB_OUTPUT
+
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Doorman-${{ steps.version.outputs.version }}
+          path: |
+            ${{ steps.files.outputs.msi }}
+            ${{ steps.files.outputs.sha }}
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create '${{ github.ref_name }}'
+          '${{ steps.files.outputs.msi }}'
+          '${{ steps.files.outputs.sha }}'
+          --repo '${{ github.repository }}'
+          --title '${{ github.ref_name }}'
+          --generate-notes
