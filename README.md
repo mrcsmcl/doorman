@@ -19,29 +19,40 @@ IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ─�
 - Leituras rodam em transação somente leitura; escritas em uma transação, com limite de linhas alteradas.
 - Cada pedido vai para o **Histórico** (o SQL fica cifrado; o resultado nunca é gravado).
 - Colunas sensíveis (CPF, nome...) são mascaradas no resultado; linhas são limitadas por conexão.
-- O Doorman só escuta em `127.0.0.1`. Cada IA tem o seu **token** (tela **Clientes de IA**).
+- O Doorman só escuta em `127.0.0.1`. Cada IA tem o seu **token** (tela **Clientes de IA**); um cliente
+  pode ser **somente leitura**, mesmo onde a conexão permite gravar.
+- Conexões Oracle podem usar a **wallet do Oracle**: o Doorman não guarda senha nenhuma.
 
 ## Instalar
 
-Requisitos para compilar: Windows 10/11 x64 e .NET SDK 10. Quem só usa o programa publicado não precisa
-instalar nada.
+Baixe `Doorman-<versão>.msi` em **Releases** e execute. A instalação é por usuário (não pede
+administrador), em `%LOCALAPPDATA%\Programs\Doorman`, com atalhos no Menu Iniciar e na área de trabalho.
 
-```powershell
-powershell -File tools\publish.ps1 -Output C:\Ferramentas\Doorman
-```
+- **Aviso do Windows**: o MSI não é assinado, então o SmartScreen pode alertar no primeiro download
+  (**Mais informações → Executar assim mesmo**). Confira antes o SHA-256 com o `.sha256` da mesma release:
+  `Get-FileHash Doorman-<versão>.msi`.
+- **Dados**: `doorman.db` e `logs` ficam ao lado do `Doorman.exe` e não fazem parte do instalador.
+  Atualizar não mexe neles e desinstalar os mantém; para apagar tudo, remova a pasta depois.
+- **Atualização**: a cópia instalada procura versões novas nas releases e se atualiza com um clique
+  (desligável em **Configurações → Atualizações**).
 
-Abra `C:\Ferramentas\Doorman\Doorman.exe`. Use uma pasta onde você possa gravar: o `doorman.db` e a pasta
-`logs` ficam ao lado do executável. Na primeira vez, o assistente pede:
+Na primeira vez, o assistente pede:
 
 1. **Senha mestra** (recomendado) ou **sem senha mestra**. Sem ela, o Doorman abre sozinho, mas qualquer
    programa rodando com o seu usuário do Windows — inclusive o terminal de uma IA — consegue decifrar as
    senhas salvas.
 2. A porta do servidor MCP (padrão 7410).
 
+### Vindo de uma cópia solta
+
+Feche a cópia antiga (bandeja → **Sair**), instale o MSI sem abrir o Doorman e copie os arquivos
+`doorman.db*` da pasta antiga para `%LOCALAPPDATA%\Programs\Doorman`. Porta e tokens continuam os
+mesmos, então a configuração das IAs não muda. Depois, apague a pasta antiga.
+
 ## Configurar uma IA
 
 1. **Conexões → Nova conexão**: cadastre o banco, teste e use **Verificar privilégios** (o ideal é um
-   usuário do banco só de leitura).
+   usuário do banco só de leitura). Em **Instruções para a IA**, escreva o que ela deve saber desse banco.
 2. **Ative** a conexão (pode ser por tempo: 1 h, 4 h, até o fim do dia).
 3. **Clientes de IA → Novo cliente**: escolha o tipo. O Doorman mostra o token **uma única vez** e a
    configuração pronta para colar. Exemplo para o Claude Code:
@@ -53,8 +64,8 @@ Abra `C:\Ferramentas\Doorman\Doorman.exe`. Use uma pasta onde você possa gravar
    Para IAs que só aceitam programas locais (stdio), como o Claude Desktop, a configuração usa o
    `Doorman.Bridge.exe` da mesma pasta, com o token na variável `DOORMAN_TOKEN`.
 
-A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `run_query` e
-`execute_sql`.
+A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `run_query`,
+`explain_query` (plano de execução, sem rodar a consulta) e `execute_sql`.
 
 ## Backup e compartilhamento
 
@@ -72,6 +83,8 @@ A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_tab
 - **Executar código** (blocos PL/SQL/T-SQL, EXEC) e **DDL** não podem ser desfeitos como as outras
   escritas.
 - Uma aprovação demorada pode estourar o tempo limite de ferramenta da IA.
+- Com **Mostrar prévia antes de aprovar**, as linhas alteradas ficam travadas no banco até você responder.
+- Com a wallet do Oracle, qualquer programa no seu usuário do Windows também consegue usá-la.
 
 ## Desenvolvimento
 
@@ -86,6 +99,13 @@ A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_tab
 | `src/Doorman.Mcp` | Servidor MCP HTTP, autenticação por token |
 | `src/Doorman.App` | Interface WinUI 3 (textos em `Strings/pt-BR/*.resw`) |
 | `src/Doorman.Bridge` | Ponte stdio ↔ HTTP |
+| `src/Doorman.Updates` | Atualização pelas releases do GitHub |
+| `installer` | Instalador MSI (WiX 5) |
+
+Regras para quem programa (pessoas e IAs) em [AGENTS.md](AGENTS.md); fases em andamento em
+[docs/ROADMAP.md](docs/ROADMAP.md). Branches: `main` só com versões lançadas, `development` para
+integração. A CI (`.github/workflows/ci.yml`) compila e testa cada push e PR; uma tag `vX.Y.Z` gera a
+release com o MSI (`release.yml`).
 
 ```powershell
 dotnet build src\Doorman.App\Doorman.App.csproj
@@ -102,7 +122,14 @@ Argumentos úteis para desenvolver (nunca com a pasta de dados real):
 - `--open Connections` abre direto numa tela (`Dashboard`, `Connections`, `Permissions`, `Clients`,
   `Activity`, `History`, `Settings`).
 - `--minimized` inicia só na bandeja.
+- `--port 7499` usa outra porta do MCP só nessa execução. Cada pasta de dados é uma instância separada, então
+  dá para testar ao lado do Doorman em uso.
 
+```powershell
+powershell -File tools\build-installer.ps1 -Version 0.2.0 -Output C:\Temp\doorman-msi
+```
+
+`tools\publish.ps1` gera a pasta do programa; `tools\build-installer.ps1` gera o MSI e o `.sha256`;
 `tools\capture-window.ps1` abre o app e salva um print da janela; `tools\make-icons.ps1` gera os ícones.
 
 Código, identificadores e comentários em inglês; textos da interface em pt-BR, sempre nos `.resw`.
