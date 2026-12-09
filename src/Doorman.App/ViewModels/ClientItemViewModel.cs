@@ -43,6 +43,9 @@ public sealed partial class ClientItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsEnabled { get; set; }
 
+    [ObservableProperty]
+    public partial bool ReadOnly { get; set; }
+
     internal void Update(AiClient client, IReadOnlyDictionary<Guid, string> connectionNames, DateTimeOffset now)
     {
         Kind = client.Kind;
@@ -55,6 +58,7 @@ public sealed partial class ClientItemViewModel : ObservableObject
             : Loc.Get("Clients", "NeverSeen");
         ConnectionsText = ConnectionsFor(client.AllowedConnectionIds, connectionNames);
         IsEnabled = client.IsEnabled;
+        ReadOnly = client.ReadOnly;
     }
 
     private static string ConnectionsFor(IReadOnlyList<Guid> allowed, IReadOnlyDictionary<Guid, string> names)

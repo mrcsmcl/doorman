@@ -47,7 +47,7 @@ public sealed partial class ClientsPage : Page
             return;
         }
 
-        var (client, token) = ViewModel.Create(result.Name, result.Kind, result.ConnectionIds);
+        var (client, token) = ViewModel.Create(result.Name, result.Kind, result.ConnectionIds, result.ReadOnly);
         await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), client.Kind, token.Token);
     }
 
@@ -59,14 +59,15 @@ public sealed partial class ClientsPage : Page
             item.Name,
             item.Kind,
             ViewModel.ConnectionOptions(),
-            ViewModel.SelectedConnectionIds(item.Id))
+            ViewModel.SelectedConnectionIds(item.Id),
+            item.ReadOnly)
         {
             XamlRoot = XamlRoot,
         };
 
         if (await dialog.ShowThemedAsync() == ContentDialogResult.Primary && dialog.Result is { } result)
         {
-            ViewModel.Update(item.Id, result.Name, result.Kind, result.ConnectionIds);
+            ViewModel.Update(item.Id, result.Name, result.Kind, result.ConnectionIds, result.ReadOnly);
         }
     }
 

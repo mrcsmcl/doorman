@@ -128,6 +128,24 @@ public sealed class McpEndpointTests
         Assert.Contains(harness.Activity.Recorded.ToArray(), c => c.ClientId == client.Id);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadOnlyFlowsFromTheStoredClientToTheGatewayContext(bool readOnly)
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (client, token) = harness.AddClient(readOnly: readOnly);
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        await mcp.CallToolAsync(
+            "run_query",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["sql"] = "select 1 from dual" },
+            cancellationToken: Ct());
+
+        var seen = harness.Gateway.Seen.ToArray().Last(c => c.ClientId == client.Id);
+        Assert.Equal(readOnly, seen.ReadOnly);
+    }
+
     [Fact]
     public async Task GatewayRefusalComesBackAsErrorWithReason()
     {
@@ -335,7 +353,7 @@ public sealed class McpEndpointTests
             return harness;
         }
 
-        public (AiClient Client, string Token) AddClient(bool enabled = true, IReadOnlyList<Guid>? allowed = null)
+        public (AiClient Client, string Token) AddClient(bool enabled = true, IReadOnlyList<Guid>? allowed = null, bool readOnly = false)
         {
             var generated = _tokens.Generate();
             var client = new AiClient
@@ -346,6 +364,7 @@ public sealed class McpEndpointTests
                 TokenPrefix = generated.Prefix,
                 IsEnabled = enabled,
                 AllowedConnectionIds = allowed ?? [],
+                ReadOnly = readOnly,
             };
             Clients.Save(client);
             return (client, generated.Token);

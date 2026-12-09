@@ -102,7 +102,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var summaries = _connections.GetAll()
                 .Where(profile => profile.IsActiveAt(now) && client.MayUse(profile.Id))
                 .OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(ToSummary)
+                .Select(profile => ToSummary(profile, client))
                 .ToArray();
 
             return Task.FromResult(Succeed<IReadOnlyList<ConnectionSummary>>(trace, summaries, summaries.Length, null));
@@ -200,7 +200,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, analysis, isRunQuery: true);
+            denial = CheckStatements(profile, client, analysis, isRunQuery: true);
             if (denial is not null)
             {
                 return Fail<QueryResult>(trace, denial);
@@ -240,7 +240,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, analysis, isRunQuery: false);
+            denial = CheckStatements(profile, client, analysis, isRunQuery: false);
             if (denial is not null)
             {
                 return Fail<ExecutionResult>(trace, denial);
@@ -378,7 +378,7 @@ public sealed partial class QueryGateway : IQueryGateway
     }
 
     /// <summary>Steps 7 to 11: analysis result, run_query shape, schema and table rules, DDL alone, permissions.</summary>
-    private static Denial? CheckStatements(ConnectionProfile profile, SqlAnalysis analysis, bool isRunQuery)
+    private static Denial? CheckStatements(ConnectionProfile profile, ClientContext client, SqlAnalysis analysis, bool isRunQuery)
     {
         if (!analysis.IsValid)
         {
@@ -406,6 +406,11 @@ public sealed partial class QueryGateway : IQueryGateway
         if (isRunQuery && !(analysis.Statements.Count == 1 && analysis.Statements[0].IsRead))
         {
             return new Denial(RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, GatewayMessages.RunQuerySingleSelect);
+        }
+
+        if (client.ReadOnly && !analysis.IsReadOnly)
+        {
+            return new Denial(RequestOutcome.Blocked, BlockReason.ClientReadOnly, GatewayMessages.ClientReadOnly);
         }
 
         foreach (var statement in analysis.Statements)
@@ -489,7 +494,7 @@ public sealed partial class QueryGateway : IQueryGateway
     private string? DecryptPassword(ConnectionProfile profile) =>
         profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
 
-    private static ConnectionSummary ToSummary(ConnectionProfile profile)
+    private static ConnectionSummary ToSummary(ConnectionProfile profile, ClientContext client)
     {
         var allowed = new List<string> { "SELECT" };
         var approval = new List<string>();
@@ -498,7 +503,8 @@ public sealed partial class QueryGateway : IQueryGateway
             approval.Add("SELECT");
         }
 
-        foreach (var permission in profile.Permissions.Allowed)
+        // A read-only client never gets more than SELECT, whatever the connection allows.
+        foreach (var permission in client.ReadOnly ? [] : profile.Permissions.Allowed)
         {
             allowed.Add(GatewayMessages.OperationName(permission));
             if (profile.Permissions.Get(permission).RequiresApproval)

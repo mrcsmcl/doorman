@@ -15,9 +15,10 @@ public sealed partial class ClientEditorDialog : ContentDialog
         string name,
         AiClientKind kind,
         IEnumerable<ConnectionOption> connections,
-        IReadOnlyCollection<Guid> selected)
+        IReadOnlyCollection<Guid> selected,
+        bool readOnly = false)
     {
-        ViewModel = new ClientEditorViewModel(name, kind, connections, selected);
+        ViewModel = new ClientEditorViewModel(name, kind, connections, selected, readOnly);
         InitializeComponent();
         Title = title;
         PrimaryButtonText = actionText;

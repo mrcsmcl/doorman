@@ -52,6 +52,12 @@
   <data name="EditorScopeField.Header" xml:space="preserve">
     <value>Conexões</value>
   </data>
+  <data name="EditorReadOnly.Header" xml:space="preserve">
+    <value>Somente leitura</value>
+  </data>
+  <data name="ReadOnlyBadge.Text" xml:space="preserve">
+    <value>Somente leitura</value>
+  </data>
   <data name="TokenHeader.Text" xml:space="preserve">
     <value>Token</value>
   </data>

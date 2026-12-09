@@ -45,6 +45,14 @@
                     Text="{x:Bind KindText, Mode=OneWay}"
                     Style="{StaticResource CaptionTextBlockStyle}" />
               </Border>
+              <Border
+                  Style="{StaticResource StatusBadgeBorderStyle}"
+                  Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                  Visibility="{x:Bind local:ViewHelpers.ToVisibility(ReadOnly), Mode=OneWay}">
+                <TextBlock
+                    x:Uid="/Clients/ReadOnlyBadge"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
+              </Border>
             </StackPanel>
             <TextBlock
                 Text="{x:Bind TokenText, Mode=OneWay}"

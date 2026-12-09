@@ -177,6 +177,7 @@ public sealed class DoormanTools
             AgentVersion = agent?.Version,
             SessionId = sessionId.Length == 0 ? null : sessionId,
             AllowedConnectionIds = registered?.AllowedConnectionIds ?? Array.Empty<Guid>(),
+            ReadOnly = registered?.ReadOnly ?? false,
         };
     }
 }
