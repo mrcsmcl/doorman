@@ -70,7 +70,18 @@ internal static class DevSeeder
             IsEnabled = false,
             Rules = ConnectionRules.DefaultsFor(EnvironmentKind.Production) with { AllowedSchemas = new[] { "VENDAS" } },
         };
+        var wallet = new ConnectionProfile
+        {
+            Name = "ESTOQUE_WALLET",
+            Description = "Estoque (Oracle, credencial na wallet)",
+            Kind = DatabaseKind.Oracle,
+            Environment = EnvironmentKind.Staging,
+            DataSource = "ESTOQUE_HML",
+            UseWallet = true,
+            IsEnabled = false,
+        };
         connections.Save(development);
+        connections.Save(wallet);
         connections.Save(staging);
         connections.Save(production);
 
