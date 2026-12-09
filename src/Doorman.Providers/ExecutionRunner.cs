@@ -1,0 +1,201 @@
+using System.Data.Common;
+using System.Diagnostics;
+using Doorman.Core;
+
+namespace Doorman.Providers;
+
+/// <summary>Runs the statements of one request inside one transaction. Shared by both providers.</summary>
+internal static class ExecutionRunner
+{
+    /// <summary>Rejects requests a provider must never run. Called before any connection is opened.</summary>
+    public static void Validate(ExecutionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Statements.Count == 0)
+        {
+            throw new ArgumentException("The request contains no statements.", nameof(request));
+        }
+
+        if (request.MaxRows < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), "MaxRows must be at least 1.");
+        }
+
+        if (request.TimeoutSeconds < 0 || request.MaxAffectedRows < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request), "Timeout and affected-rows limit cannot be negative.");
+        }
+
+        for (var index = 0; index < request.Statements.Count; index++)
+        {
+            var kind = request.Statements[index].Kind;
+            if (kind is StatementKind.TransactionControl or StatementKind.Other)
+            {
+                throw new ArgumentException(
+                    $"Statement {index} has kind {kind}, which providers never execute.", nameof(request));
+            }
+        }
+    }
+
+    /// <summary>True for the statements whose affected rows count toward the limit.</summary>
+    public static bool CountsAsAffected(StatementKind kind) =>
+        kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge;
+
+    /// <summary>
+    /// Runs every statement in order inside a transaction. Read-only requests are always rolled back;
+    /// other requests are committed only when every statement succeeded and the affected-rows limit held.
+    /// </summary>
+    public static async Task<ExecutionResult> RunAsync(
+        DbConnection connection, ExecutionRequest request, ExecutionDialect dialect, CancellationToken ct)
+    {
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(ct);
+        var results = new List<StatementResult>(request.Statements.Count);
+        var committed = false;
+
+        try
+        {
+            if (request.ReadOnly && dialect.ReadOnlyStatement is not null)
+            {
+                await ExecuteSetupAsync(connection, transaction, dialect.ReadOnlyStatement, request.TimeoutSeconds, ct);
+            }
+
+            long totalAffected = 0;
+            for (var index = 0; index < request.Statements.Count; index++)
+            {
+                var statement = request.Statements[index];
+                var result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+                results.Add(result);
+
+                if (!request.ReadOnly && CountsAsAffected(statement.Kind) && result.AffectedRows is { } affected)
+                {
+                    totalAffected += affected;
+                    if (totalAffected > request.MaxAffectedRows)
+                    {
+                        throw new AffectedRowsLimitExceededException(
+                            request.MaxAffectedRows, (int)Math.Min(totalAffected, int.MaxValue));
+                    }
+                }
+            }
+
+            if (!request.ReadOnly)
+            {
+                await transaction.CommitAsync(ct);
+                committed = true;
+            }
+        }
+        catch (Exception)
+        {
+            await TryRollbackAsync(transaction);
+            throw;
+        }
+
+        if (request.ReadOnly)
+        {
+            await TryRollbackAsync(transaction);
+        }
+
+        return new ExecutionResult { Statements = results, Committed = committed };
+    }
+
+    /// <summary>Rolls back and swallows rollback failures: the original error is the one that matters.</summary>
+    public static async Task TryRollbackAsync(DbTransaction transaction)
+    {
+        try
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            // The connection is discarded by the caller's disposal; nothing else can be done here.
+        }
+    }
+
+    private static void CancelQuietly(DbCommand command)
+    {
+        try
+        {
+            command.Cancel();
+        }
+        catch (Exception)
+        {
+            // Best effort: the reader is closed right after anyway.
+        }
+    }
+
+    private static async Task ExecuteSetupAsync(
+        DbConnection connection, DbTransaction transaction, string text, int timeoutSeconds, CancellationToken ct)
+    {
+        using DbCommand command = DbCommands.Create(connection, text, timeoutSeconds, transaction);
+        using var registration = DbCommands.CancelOnCancellation(command, ct);
+        await command.ExecuteNonQueryAsync(ct);
+    }
+
+    private static async Task<StatementResult> RunStatementAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ExecutionRequest request,
+        int index,
+        ExecutionDialect dialect,
+        CancellationToken ct)
+    {
+        var statement = request.Statements[index];
+        var stopwatch = Stopwatch.StartNew();
+        using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
+        using var registration = DbCommands.CancelOnCancellation(command, ct);
+
+        if (statement.Kind == StatementKind.Select)
+        {
+            using DbDataReader reader = await command.ExecuteReaderAsync(ct);
+            var rows = await ResultReader.ReadAsync(reader, request.MaxRows, dialect.ReadCell, ct);
+            if (rows.Truncated)
+            {
+                // Without this, disposing a SqlDataReader drains every remaining row from the server.
+                CancelQuietly(command);
+            }
+
+            return new StatementResult
+            {
+                Index = index,
+                Kind = statement.Kind,
+                Result = rows,
+                ElapsedMs = stopwatch.ElapsedMilliseconds,
+            };
+        }
+
+        if (dialect.ProcedureResultSets && statement.Kind is StatementKind.Execute or StatementKind.ProceduralBlock)
+        {
+            using DbDataReader reader = await command.ExecuteReaderAsync(ct);
+            QueryResult? captured = null;
+            do
+            {
+                if (captured is null && reader.FieldCount > 0)
+                {
+                    captured = await ResultReader.ReadAsync(reader, request.MaxRows, dialect.ReadCell, ct);
+                }
+            }
+            while (await reader.NextResultAsync(ct));
+
+            // RecordsAffected is final once every result set has been consumed.
+            int? affected = reader.RecordsAffected >= 0 ? reader.RecordsAffected : null;
+            return new StatementResult
+            {
+                Index = index,
+                Kind = statement.Kind,
+                Result = captured,
+                AffectedRows = affected,
+                ElapsedMs = stopwatch.ElapsedMilliseconds,
+            };
+        }
+
+        var rowCount = await command.ExecuteNonQueryAsync(ct);
+        int? rows2 = rowCount >= 0 ? rowCount : null;
+        return new StatementResult
+        {
+            Index = index,
+            Kind = statement.Kind,
+            AffectedRows = rows2,
+            ElapsedMs = stopwatch.ElapsedMilliseconds,
+        };
+    }
+}
