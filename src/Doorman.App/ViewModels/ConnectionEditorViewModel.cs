@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Providers;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Doorman.App.ViewModels;
@@ -77,7 +78,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     // Server
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials))]
+    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning))]
     public partial int KindIndex { get; set; }
 
     [ObservableProperty]
@@ -92,6 +93,11 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowCredentials))]
     public partial bool UseWindowsAuthentication { get; set; }
+
+    /// <summary>Oracle only: the credential comes from the Oracle wallet, so no user or password is kept here.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(ShowWalletWarning))]
+    public partial bool UseWallet { get; set; }
 
     [ObservableProperty]
     public partial string Username { get; set; } = "";
@@ -152,8 +158,14 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     public bool IsProduction => EnvironmentOrder[EnvironmentIndex] == EnvironmentKind.Production;
 
-    /// <summary>Username and password are hidden only for SQL Server with Windows authentication.</summary>
-    public bool ShowCredentials => !(IsSqlServer && UseWindowsAuthentication);
+    /// <summary>Username and password are hidden for SQL Server with Windows authentication and for an Oracle wallet.</summary>
+    public bool ShowCredentials => !(IsSqlServer && UseWindowsAuthentication) && !WalletInUse;
+
+    public bool ShowWalletSwitch => !IsSqlServer;
+
+    public bool ShowWalletWarning => WalletInUse;
+
+    private bool WalletInUse => !IsSqlServer && UseWallet;
 
     public bool ShowSavedPassword => HasSavedPassword && !IsChangingPassword;
 
@@ -185,6 +197,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             DataSource = profile?.DataSource ?? "";
             Database = profile?.Database ?? "";
             UseWindowsAuthentication = profile?.UseWindowsAuthentication ?? false;
+            UseWallet = profile?.UseWallet ?? false;
             Username = profile?.Username ?? "";
             HasSavedPassword = profile?.EncryptedPassword is not null;
             IsChangingPassword = !HasSavedPassword;
@@ -314,7 +327,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         }
 
         byte[]? encrypted = _existing?.EncryptedPassword;
-        if (IsSqlServer && UseWindowsAuthentication)
+        if ((IsSqlServer && UseWindowsAuthentication) || WalletInUse)
         {
             encrypted = null;
         }
@@ -371,8 +384,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Environment = environment,
             DataSource = DataSource.Trim(),
             Database = IsSqlServer ? NullIfBlank(Database) : null,
-            Username = windowsAuthentication ? null : NullIfBlank(Username),
+            Username = windowsAuthentication || WalletInUse ? null : NullIfBlank(Username),
             UseWindowsAuthentication = windowsAuthentication,
+            UseWallet = WalletInUse,
             EncryptedPassword = encryptedPassword,
             IsEnabled = _existing?.IsEnabled ?? false,
             EnabledUntil = _existing?.EnabledUntil,
@@ -421,6 +435,12 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         else
         {
             DataSourceError = "";
+        }
+
+        if (WalletInUse && valid && OracleProvider.FindTnsFolder(DataSource) is null)
+        {
+            DataSourceError = Loc.Get("Connections", "WalletAliasRequired");
+            valid = false;
         }
 
         var needsUsername = ShowCredentials;

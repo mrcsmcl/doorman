@@ -23,7 +23,18 @@ public sealed partial class OracleProvider : IDatabaseProvider
     /// <summary>
     /// Builds the connection string with the builder, so the password and the TNS descriptor are escaped correctly.
     /// </summary>
-    public string BuildConnectionString(ConnectionProfile profile, string? password)
+    public string BuildConnectionString(ConnectionProfile profile, string? password) =>
+        BuildConnectionString(profile, password, alias => TnsLocator.FindFolder(alias));
+
+    /// <summary>
+    /// Folder of the tnsnames.ora that defines the alias, or null when the data source is not a bare alias or
+    /// no searched folder defines it. The editor uses it to validate wallet connections.
+    /// </summary>
+    public static string? FindTnsFolder(string? dataSource) =>
+        TnsLocator.IsAlias(dataSource) ? TnsLocator.FindFolder(dataSource!.Trim()) : null;
+
+    internal static string BuildConnectionString(
+        ConnectionProfile profile, string? password, Func<string, string?> findTnsFolder)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
@@ -36,9 +47,24 @@ public sealed partial class OracleProvider : IDatabaseProvider
 
         // A bare TNS alias needs the folder of the tnsnames.ora that defines it (the managed driver does not
         // read the installed Oracle Client configuration).
-        if (TnsLocator.IsAlias(profile.DataSource) && TnsLocator.FindFolder(profile.DataSource.Trim()) is { } tnsFolder)
+        var tnsFolder = TnsLocator.IsAlias(profile.DataSource) ? findTnsFolder(profile.DataSource.Trim()) : null;
+        if (tnsFolder is not null)
         {
             builder["Tns_Admin"] = tnsFolder;
+        }
+
+        if (profile.UseWallet)
+        {
+            // External authentication: the credential comes from the wallet named by WALLET_LOCATION in the
+            // sqlnet.ora of the Tns_Admin folder. No user name and no password are ever sent from here.
+            if (tnsFolder is null)
+            {
+                throw new InvalidOperationException(
+                    "A wallet connection needs a TNS alias that is defined in a tnsnames.ora the driver can find.");
+            }
+
+            builder.UserID = "/";
+            return builder.ConnectionString;
         }
 
         if (!string.IsNullOrEmpty(profile.Username))

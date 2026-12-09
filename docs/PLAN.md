@@ -50,7 +50,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 | `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
 | `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
-| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. | Core |
+| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
 | `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
@@ -280,7 +280,7 @@ Fonte de SQL: Cascadia Mono.
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); editar, duplicar, excluir.
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
-   autenticação do Windows no SQL Server) · Regras (máx. linhas, timeout, pedidos por minuto,
+   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
    mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
    privilégios** (lista o que o usuário pode gravar).
@@ -379,6 +379,7 @@ descreve no relatório); não faz commit.
   views mascaradas.
 - **Executar código** e **DDL** escapam das garantias de transação.
 - **Sem senha mestra**, qualquer programa com o seu usuário do Windows decifra as senhas.
+- **Wallet do Oracle:** o Doorman não guarda senha, mas a wallet fica numa pasta que qualquer programa com o seu usuário do Windows lê e usa — inclusive o terminal de uma IA. Use um usuário de banco só de leitura na wallet. Comportamento ainda não confirmado em banco real.
 - **Aprovação demorada** pode estourar o tempo limite de ferramenta da IA.
 - **Tamanho:** WinUI 3 + ASP.NET Core *self-contained* dá uma pasta grande (~150–250 MB).
 - **Oracle `SET TRANSACTION READ ONLY` com ODP.NET** precisa ser confirmado no teste real.

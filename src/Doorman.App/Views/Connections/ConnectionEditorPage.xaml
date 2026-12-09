@@ -134,6 +134,19 @@
         </toolkit:SettingsCard>
 
         <toolkit:SettingsCard
+            x:Uid="/Connections/Wallet"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWalletSwitch), Mode=OneWay}">
+          <ToggleSwitch IsOn="{x:Bind ViewModel.UseWallet, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+        <TextBlock
+            x:Uid="/Connections/WalletWarning"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWalletWarning), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCautionBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            TextWrapping="Wrap"
+            Margin="16,0,0,0" />
+
+        <toolkit:SettingsCard
             x:Uid="/Connections/Username"
             Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowCredentials), Mode=OneWay}">
           <TextBox

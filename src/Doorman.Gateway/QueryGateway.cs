@@ -522,7 +522,7 @@ public sealed partial class QueryGateway : IQueryGateway
             : new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableBlocked(connection, objectName), detail);
 
     private string? DecryptPassword(ConnectionProfile profile) =>
-        profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
+        profile.UseWallet || profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
 
     private static ConnectionSummary ToSummary(ConnectionProfile profile, ClientContext client)
     {

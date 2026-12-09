@@ -42,8 +42,11 @@ internal sealed class FakeVault : IVault
         return [.. Marker, .. Encoding.UTF8.GetBytes(plaintext)];
     }
 
+    public int DecryptCalls { get; private set; }
+
     public string Decrypt(byte[] ciphertext)
     {
+        DecryptCalls++;
         if (State != VaultState.Unlocked)
         {
             throw new VaultLockedException();

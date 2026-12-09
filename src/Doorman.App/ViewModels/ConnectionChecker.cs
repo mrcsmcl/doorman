@@ -26,7 +26,8 @@ internal sealed class ConnectionChecker
     /// <summary>The typed password when there is one, otherwise the saved one decrypted. Null for Windows authentication.</summary>
     public string? ResolvePassword(ConnectionProfile profile, string? typed)
     {
-        if (profile.UseWindowsAuthentication)
+        // A wallet connection never has a stored password: nothing is decrypted.
+        if (profile.UseWindowsAuthentication || profile.UseWallet)
         {
             return null;
         }
@@ -40,12 +41,12 @@ internal sealed class ConnectionChecker
     }
 
     public Task<CheckOutcome<string>> TestAsync(ConnectionProfile profile, string? password) =>
-        RunAsync(ct => _providers.Get(profile.Kind).TestConnectionAsync(profile, password, ct));
+        RunAsync(profile, ct => _providers.Get(profile.Kind).TestConnectionAsync(profile, password, ct));
 
     public Task<CheckOutcome<PrivilegeReport>> PrivilegesAsync(ConnectionProfile profile, string? password) =>
-        RunAsync(ct => _providers.Get(profile.Kind).CheckPrivilegesAsync(profile, password, ct));
+        RunAsync(profile, ct => _providers.Get(profile.Kind).CheckPrivilegesAsync(profile, password, ct));
 
-    private static async Task<CheckOutcome<T>> RunAsync<T>(Func<CancellationToken, Task<T>> action)
+    private static async Task<CheckOutcome<T>> RunAsync<T>(ConnectionProfile profile, Func<CancellationToken, Task<T>> action)
     {
         using var cancellation = new CancellationTokenSource(Limit);
         try
@@ -59,10 +60,33 @@ internal sealed class ConnectionChecker
         catch (Exception ex)
         {
             // ORA-12154: the alias is in no tnsnames.ora the provider searched; the raw driver text does not say that.
-            var message = ex.Message.Contains("ORA-12154", StringComparison.Ordinal)
-                ? Loc.Get("Connections", "TnsAliasNotFound")
-                : ex.Message;
-            return new CheckOutcome<T>(default, message, false);
+            return new CheckOutcome<T>(default, MapError(profile, ex), false);
         }
+    }
+
+    /// <summary>Short pt-BR text for the errors we can explain; anything else keeps the driver message.</summary>
+    internal static string MapError(ConnectionProfile profile, Exception ex)
+    {
+        var text = ex.Message;
+        if (text.Contains("ORA-12154", StringComparison.Ordinal))
+        {
+            return Loc.Get("Connections", "TnsAliasNotFound");
+        }
+
+        // With User Id=/ the wallet is the only credential: a missing entry shows up as ORA-01017 or ORA-01005.
+        if (profile.UseWallet
+            && (text.Contains("ORA-01017", StringComparison.Ordinal) || text.Contains("ORA-01005", StringComparison.Ordinal)))
+        {
+            return Loc.Get("Connections", "WalletUserNotFound");
+        }
+
+        // A wallet connection that fails before the driver is called (alias not found, not an alias): the
+        // provider message has no paths, but it is English, so show the localized one.
+        if (profile.UseWallet && ex is InvalidOperationException)
+        {
+            return Loc.Get("Connections", "WalletAliasRequired");
+        }
+
+        return text;
     }
 }

@@ -80,9 +80,11 @@ internal sealed class GatewayFixture
         bool enabled = true,
         DateTimeOffset? enabledUntil = null,
         byte[]? encryptedPassword = null,
-        EnvironmentKind environment = EnvironmentKind.Development) =>
+        EnvironmentKind environment = EnvironmentKind.Development,
+        bool useWallet = false) =>
         new()
         {
+            UseWallet = useWallet,
             Name = name,
             Kind = DatabaseKind.Oracle,
             Environment = environment,
