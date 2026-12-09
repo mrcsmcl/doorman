@@ -88,6 +88,12 @@
   <data name="DescriptionBox.PlaceholderText" xml:space="preserve">
     <value>ex.: Banco de vendas (desenvolvimento)</value>
   </data>
+  <data name="Instructions.Header" xml:space="preserve">
+    <value>Instruções para a IA</value>
+  </data>
+  <data name="InstructionsBox.PlaceholderText" xml:space="preserve">
+    <value>Ex.: tabelas de pedidos começam com PED_</value>
+  </data>
   <data name="Environment.Header" xml:space="preserve">
     <value>Ambiente</value>
   </data>

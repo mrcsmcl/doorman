@@ -69,6 +69,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     public partial string Description { get; set; } = "";
 
     [ObservableProperty]
+    public partial string AiInstructions { get; set; } = "";
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProduction))]
     public partial int EnvironmentIndex { get; set; }
 
@@ -176,6 +179,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
             Name = profile?.Name ?? "";
             Description = profile?.Description ?? "";
+            AiInstructions = profile?.AiInstructions ?? "";
             EnvironmentIndex = Array.IndexOf(EnvironmentOrder, profile?.Environment ?? EnvironmentKind.Development);
             KindIndex = Array.IndexOf(KindOrder, profile?.Kind ?? DatabaseKind.Oracle);
             DataSource = profile?.DataSource ?? "";
@@ -362,6 +366,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Id = _id,
             Name = Name.Trim(),
             Description = Description.Trim(),
+            AiInstructions = AiInstructions.Trim(),
             Kind = KindOrder[KindIndex],
             Environment = environment,
             DataSource = DataSource.Trim(),

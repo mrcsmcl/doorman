@@ -19,6 +19,7 @@ internal sealed class FakeGateway : IQueryGateway
                 Kind = DatabaseKind.Oracle,
                 Environment = EnvironmentKind.Development,
                 Description = "Test database",
+                Instructions = "Orders tables start with ORD_.",
                 MaxRows = 500,
                 AllowedOperations = ["SELECT", "UPDATE"],
                 ApprovalRequired = [],

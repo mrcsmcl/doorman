@@ -513,6 +513,7 @@ public sealed partial class QueryGateway : IQueryGateway
             Kind = profile.Kind,
             Environment = profile.Environment,
             Description = profile.Description,
+            Instructions = profile.AiInstructions,
             MaxRows = profile.Rules.MaxRows,
             AllowedOperations = allowed,
             ApprovalRequired = approval,

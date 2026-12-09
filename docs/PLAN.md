@@ -117,7 +117,7 @@ precisa liberar no Doorman.
 
 | Ferramenta | Parâmetros | O que faz | Anotações MCP |
 |---|---|---|---|
-| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `maxRows`, `allowedOperations`, `approvalRequired`. Nunca servidor, usuário ou senha. | read-only |
+| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
@@ -274,7 +274,7 @@ Fonte de SQL: Cascadia Mono.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); editar, duplicar, excluir.
-   **Editor** (página): Identificação (nome, descrição, ambiente) · Servidor (tipo, fonte de dados
+   **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas

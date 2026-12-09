@@ -89,6 +89,7 @@ public sealed class ResultShaperTests
                 Kind = DatabaseKind.SqlServer,
                 Environment = EnvironmentKind.Production,
                 Description = "Production copy",
+                Instructions = "Orders tables start with ORD_.",
                 MaxRows = 100,
                 AllowedOperations = ["SELECT", "UPDATE"],
                 ApprovalRequired = ["SELECT"],
@@ -101,6 +102,8 @@ public sealed class ResultShaperTests
         Assert.Equal("VENDAS", item["name"]!.GetValue<string>());
         Assert.Equal("SqlServer", item["kind"]!.GetValue<string>());
         Assert.Equal("Production", item["environment"]!.GetValue<string>());
+        Assert.Equal("Production copy", item["description"]!.GetValue<string>());
+        Assert.Equal("Orders tables start with ORD_.", item["instructions"]!.GetValue<string>());
         Assert.Equal(100, item["maxRows"]!.GetValue<int>());
         Assert.Equal(2, item["allowedOperations"]!.AsArray().Count);
         Assert.Equal("SELECT", item["approvalRequired"]![0]!.GetValue<string>());

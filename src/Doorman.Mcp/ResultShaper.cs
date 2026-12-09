@@ -53,6 +53,7 @@ internal static class ResultShaper
                 ["kind"] = connection.Kind.ToString(),
                 ["environment"] = connection.Environment.ToString(),
                 ["description"] = connection.Description,
+                ["instructions"] = connection.Instructions,
                 ["maxRows"] = connection.MaxRows,
                 ["allowedOperations"] = StringArray(connection.AllowedOperations),
                 ["approvalRequired"] = StringArray(connection.ApprovalRequired),

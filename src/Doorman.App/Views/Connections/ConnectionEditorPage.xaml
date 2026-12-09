@@ -69,6 +69,20 @@
               Text="{x:Bind ViewModel.Description, Mode=TwoWay}" />
         </toolkit:SettingsCard>
 
+        <toolkit:SettingsCard x:Uid="/Connections/Instructions">
+          <TextBox
+              x:Uid="/Connections/InstructionsBox"
+              Width="560"
+              MinHeight="88"
+              MaxHeight="200"
+              HorizontalAlignment="Left"
+              AcceptsReturn="True"
+              TextWrapping="Wrap"
+              MaxLength="2000"
+              ScrollViewer.VerticalScrollBarVisibility="Auto"
+              Text="{x:Bind ViewModel.AiInstructions, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
         <toolkit:SettingsCard x:Uid="/Connections/Environment">
           <ComboBox
               Width="240"
