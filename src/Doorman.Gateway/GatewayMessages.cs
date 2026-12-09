@@ -71,6 +71,16 @@ internal static class GatewayMessages
         $"The approval request for connection '{connection}' expired without an answer. " +
         "Ask the user to approve it in Doorman, then try again.";
 
+    public static string ApprovalDeniedAfterPreview(string connection) =>
+        $"The user denied this request for connection '{connection}' in Doorman. Nothing was changed. " +
+        "Do not retry it unless the user asks you to.";
+
+    public static string ApprovalExpiredAfterPreview(string connection) =>
+        $"The approval request for connection '{connection}' expired without an answer. Nothing was changed. " +
+        "Ask the user to approve it in Doorman, then try again.";
+
+    public const string ApprovalCancelledAfterPreview = "The request was cancelled while waiting for the user's approval. Nothing was changed.";
+
     public static string Timeout(string connection, int seconds) =>
         $"The query on connection '{connection}' did not finish within {seconds} seconds and was stopped. " +
         "The user can raise the timeout in Doorman.";

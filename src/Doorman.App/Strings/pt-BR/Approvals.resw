@@ -8,6 +8,8 @@
   <data name="DialogTitle" xml:space="preserve"><value>Uma IA quer executar isto</value></data>
   <data name="ApproveButton" xml:space="preserve"><value>Aprovar</value></data>
   <data name="DenyButton" xml:space="preserve"><value>Negar</value></data>
+  <data name="PreviewRowsOne" xml:space="preserve"><value>Vai alterar 1 linha</value></data>
+  <data name="PreviewRowsMany" xml:space="preserve"><value>Vai alterar {0} linhas</value></data>
   <data name="Countdown" xml:space="preserve"><value>expira em {0}</value></data>
   <data name="ClientLabel.Text" xml:space="preserve"><value>Cliente</value></data>
   <data name="ConnectionLabel.Text" xml:space="preserve"><value>Conexão</value></data>

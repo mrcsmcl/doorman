@@ -163,6 +163,16 @@
           </ItemsControl.ItemsPanel>
         </ItemsControl>
 
+        <!-- Write preview: run first, ask with the affected rows -->
+        <toolkit:SettingsCard x:Uid="/Permissions/PreviewCard">
+          <toolkit:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE7B3;" />
+          </toolkit:SettingsCard.HeaderIcon>
+          <ToggleSwitch
+              x:Uid="/Permissions/PreviewSwitch"
+              IsOn="{x:Bind ViewModel.PreviewWritesBeforeApproval, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
         <!-- Bulk actions -->
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
           <Button

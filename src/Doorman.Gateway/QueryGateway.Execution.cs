@@ -6,6 +6,17 @@ using Doorman.Core;
 /// <summary>Step 13: running the statements through the provider, with timeout and cancellation.</summary>
 public sealed partial class QueryGateway
 {
+    /// <summary>Builds the provider request for the analysed statements, with the connection's limits.</summary>
+    private static ExecutionRequest BuildRequest(ConnectionProfile profile, SqlAnalysis analysis, int? maxRows) =>
+        new()
+        {
+            Statements = analysis.Statements,
+            ReadOnly = analysis.IsReadOnly,
+            MaxRows = ClampMaxRows(maxRows, profile.Rules.MaxRows),
+            TimeoutSeconds = profile.Rules.TimeoutSeconds,
+            MaxAffectedRows = profile.Rules.MaxAffectedRows,
+        };
+
     /// <summary>
     /// Runs the statements and maps provider failures to outcomes. The query is registered with the
     /// activity monitor so the user can cancel it. Touches <see cref="ConnectionProfile.LastUsedAt"/>
@@ -18,21 +29,81 @@ public sealed partial class QueryGateway
         int? maxRows,
         CancellationToken callerToken)
     {
-        var rules = profile.Rules;
-        var request = new ExecutionRequest
-        {
-            Statements = analysis.Statements,
-            ReadOnly = analysis.IsReadOnly,
-            MaxRows = ClampMaxRows(maxRows, rules.MaxRows),
-            TimeoutSeconds = rules.TimeoutSeconds,
-            MaxAffectedRows = rules.MaxAffectedRows,
-        };
-
+        var request = BuildRequest(profile, analysis, maxRows);
         return RunProviderAsync(
             trace,
             profile,
             callerToken,
-            (provider, password, token) => provider.ExecuteAsync(profile, password, request, token));
+            (provider, password, token, _) => provider.ExecuteAsync(profile, password, request, token));
+    }
+
+    /// <summary>
+    /// Write preview: the provider runs the statements in an open transaction, then the user is asked with the
+    /// affected-row count; approve commits, anything else rolls back. The affected-rows limit is enforced by the
+    /// provider before the user is asked. The statement timeout covers the statements and the commit, never the
+    /// wait for the answer: <see cref="StatementDeadline"/> is suspended for the wait, which is bounded by the
+    /// approval's expiry and by the caller's / "Em uso" cancellation only.
+    /// </summary>
+    private async Task<(ExecutionResult? Value, Denial? Failure)> ExecuteWithPreviewAsync(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? maxRows,
+        CancellationToken callerToken)
+    {
+        var request = BuildRequest(profile, analysis, maxRows);
+        ApprovalDecision? decision = null;
+        var waited = false;
+
+        var (result, failure) = await RunProviderAsync(
+            trace,
+            profile,
+            callerToken,
+            (provider, password, token, deadline) => provider.ExecuteWithConfirmationAsync(
+                profile,
+                password,
+                request,
+                async (executed, ct) =>
+                {
+                    // The statements are done. If their window already elapsed the call is being cancelled:
+                    // throw, so the provider rolls back and the failure is reported as a timeout.
+                    if (!deadline.Suspend())
+                    {
+                        throw new OperationCanceledException(ct);
+                    }
+
+                    waited = true;
+                    var affected = executed.Statements.Sum(statement => statement.AffectedRows ?? 0);
+                    decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
+                        .ConfigureAwait(false);
+                    if (decision == ApprovalDecision.Cancelled)
+                    {
+                        throw new OperationCanceledException(ct);
+                    }
+
+                    // Fresh window for the commit.
+                    deadline.Resume();
+                    return decision == ApprovalDecision.Approved;
+                },
+                token)).ConfigureAwait(false);
+
+        if (failure is not null)
+        {
+            // Cancelled while the user was deciding: say that nothing was changed.
+            return waited && failure.Reason == BlockReason.CancelledByUser
+                ? (default, failure with { Message = GatewayMessages.ApprovalCancelledAfterPreview })
+                : (default, failure);
+        }
+
+        return decision switch
+        {
+            ApprovalDecision.Denied => (default, new Denial(
+                RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDeniedAfterPreview(profile.Name))),
+            ApprovalDecision.Expired => (default, new Denial(
+                RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpiredAfterPreview(profile.Name))),
+            _ => (result, null),
+        };
     }
 
     /// <summary>Asks the provider for the plan of one statement, with the same timeout and cancellation as a query.</summary>
@@ -45,22 +116,24 @@ public sealed partial class QueryGateway
             trace,
             profile,
             callerToken,
-            (provider, password, token) =>
+            (provider, password, token, _) =>
                 provider.ExplainAsync(profile, password, statement, profile.Rules.TimeoutSeconds, token));
 
     private async Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
         RequestTrace trace,
         ConnectionProfile profile,
         CancellationToken callerToken,
-        Func<IDatabaseProvider, string?, CancellationToken, Task<T>> call)
+        Func<IDatabaseProvider, string?, CancellationToken, StatementDeadline, Task<T>> call)
     {
         var rules = profile.Rules;
         var password = DecryptPassword(profile);
 
-        // timeoutCts fires after the connection timeout plus a grace period. It is kept apart from the
-        // query token so that a timeout can be told apart from a cancellation by the user.
-        using var timeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(rules.TimeoutSeconds + CancelGraceSeconds));
-        using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(callerToken, timeoutCts.Token);
+        // queryCts is what the provider sees: it is cancelled by the caller, by the "Em uso" screen and by the
+        // statement deadline. The deadline is kept apart so that a timeout can be told apart from a cancellation
+        // by the user, and so that a write preview can suspend it while the user decides.
+        using var queryCts = CancellationTokenSource.CreateLinkedTokenSource(callerToken);
+        using var deadline = new StatementDeadline(
+            _clock, TimeSpan.FromSeconds(rules.TimeoutSeconds + CancelGraceSeconds), queryCts);
 
         var running = new RunningQuery
         {
@@ -74,12 +147,12 @@ public sealed partial class QueryGateway
         using var registration = _activity.BeginQuery(running, queryCts);
         try
         {
-            var result = await call(provider, password, queryCts.Token).ConfigureAwait(false);
+            var result = await call(provider, password, queryCts.Token, deadline).ConfigureAwait(false);
             return (result, null);
         }
         catch (OperationCanceledException)
         {
-            if (!callerToken.IsCancellationRequested && timeoutCts.IsCancellationRequested)
+            if (!callerToken.IsCancellationRequested && deadline.TimedOut)
             {
                 return (default, new Denial(
                     RequestOutcome.Failed,

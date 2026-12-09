@@ -27,6 +27,7 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
         OperationsText = Formatting.OperationList(request.Operations);
         PermissionsText = request.Permissions.Count == 0 ? Formatting.Dash : Formatting.PermissionList(request.Permissions);
         Sql = request.Sql;
+        PreviewText = PreviewRowsText(request.PreviewAffectedRows);
         Refresh(DateTimeOffset.UtcNow);
     }
 
@@ -54,6 +55,17 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
     public string PermissionsText { get; }
 
     public string Sql { get; }
+
+    /// <summary>"Vai alterar 3 linhas" when the statements already ran and wait for this answer; empty otherwise.</summary>
+    public string PreviewText { get; }
+
+    /// <summary>The preview line for a request, singular or plural; empty when approval comes before running.</summary>
+    public static string PreviewRowsText(int? affectedRows) =>
+        affectedRows is not { } rows
+            ? ""
+            : rows == 1
+                ? Loc.Get("Approvals", "PreviewRowsOne")
+                : Loc.Format("Approvals", "PreviewRowsMany", rows);
 
     /// <summary>"expira em 1:45", updated every second while it is shown.</summary>
     [ObservableProperty]

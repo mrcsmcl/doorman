@@ -50,33 +50,12 @@ internal static class ExecutionRunner
         DbConnection connection, ExecutionRequest request, ExecutionDialect dialect, CancellationToken ct)
     {
         await using DbTransaction transaction = await connection.BeginTransactionAsync(ct);
-        var results = new List<StatementResult>(request.Statements.Count);
+        IReadOnlyList<StatementResult> results;
         var committed = false;
 
         try
         {
-            if (request.ReadOnly && dialect.ReadOnlyStatement is not null)
-            {
-                await ExecuteSetupAsync(connection, transaction, dialect.ReadOnlyStatement, request.TimeoutSeconds, ct);
-            }
-
-            long totalAffected = 0;
-            for (var index = 0; index < request.Statements.Count; index++)
-            {
-                var statement = request.Statements[index];
-                var result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
-                results.Add(result);
-
-                if (!request.ReadOnly && CountsAsAffected(statement.Kind) && result.AffectedRows is { } affected)
-                {
-                    totalAffected += affected;
-                    if (totalAffected > request.MaxAffectedRows)
-                    {
-                        throw new AffectedRowsLimitExceededException(
-                            request.MaxAffectedRows, (int)Math.Min(totalAffected, int.MaxValue));
-                    }
-                }
-            }
+            results = await RunStatementsAsync(connection, transaction, request, dialect, ct);
 
             if (!request.ReadOnly)
             {
@@ -96,6 +75,101 @@ internal static class ExecutionRunner
         }
 
         return new ExecutionResult { Statements = results, Committed = committed };
+    }
+
+    /// <summary>Rejects requests that cannot be previewed: anything but INSERT/UPDATE/DELETE/MERGE. Called before any connection is opened.</summary>
+    public static void ValidateWriteOnly(ExecutionRequest request)
+    {
+        Validate(request);
+
+        if (request.ReadOnly)
+        {
+            throw new ArgumentException("A write preview cannot be read-only.", nameof(request));
+        }
+
+        for (var index = 0; index < request.Statements.Count; index++)
+        {
+            var kind = request.Statements[index].Kind;
+            if (!CountsAsAffected(kind))
+            {
+                throw new ArgumentException(
+                    $"Statement {index} has kind {kind}; a write preview accepts only INSERT, UPDATE, DELETE and MERGE.",
+                    nameof(request));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the statements in one transaction, then hands the result to <paramref name="confirm"/> while the
+    /// transaction is still open (its locks stay held). Commits only when it returns true; rolls back when it
+    /// returns false and on any exception, including cancellation and an exceeded affected-rows limit (which
+    /// is raised before <paramref name="confirm"/> is called). The token governs the statements, the wait inside
+    /// <paramref name="confirm"/> and the commit; no command-level cancellation registration is alive while waiting.
+    /// </summary>
+    public static async Task<ExecutionResult> RunWithConfirmationAsync(
+        DbConnection connection,
+        ExecutionRequest request,
+        ExecutionDialect dialect,
+        Func<ExecutionResult, CancellationToken, Task<bool>> confirm,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(confirm);
+
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(ct);
+        try
+        {
+            var results = await RunStatementsAsync(connection, transaction, request, dialect, ct);
+            var executed = new ExecutionResult { Statements = results };
+
+            if (!await confirm(executed, ct))
+            {
+                await TryRollbackAsync(transaction);
+                return executed;
+            }
+
+            await transaction.CommitAsync(ct);
+            return executed with { Committed = true };
+        }
+        catch (Exception)
+        {
+            await TryRollbackAsync(transaction);
+            throw;
+        }
+    }
+
+    private static async Task<IReadOnlyList<StatementResult>> RunStatementsAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ExecutionRequest request,
+        ExecutionDialect dialect,
+        CancellationToken ct)
+    {
+        var results = new List<StatementResult>(request.Statements.Count);
+
+        if (request.ReadOnly && dialect.ReadOnlyStatement is not null)
+        {
+            await ExecuteSetupAsync(connection, transaction, dialect.ReadOnlyStatement, request.TimeoutSeconds, ct);
+        }
+
+        long totalAffected = 0;
+        for (var index = 0; index < request.Statements.Count; index++)
+        {
+            var statement = request.Statements[index];
+            var result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+            results.Add(result);
+
+            if (!request.ReadOnly && CountsAsAffected(statement.Kind) && result.AffectedRows is { } affected)
+            {
+                totalAffected += affected;
+                if (totalAffected > request.MaxAffectedRows)
+                {
+                    throw new AffectedRowsLimitExceededException(
+                        request.MaxAffectedRows, (int)Math.Min(totalAffected, int.MaxValue));
+                }
+            }
+        }
+
+        return results;
     }
 
     /// <summary>Rolls back and swallows rollback failures: the original error is the one that matters.</summary>

@@ -4,9 +4,17 @@
     Style="{StaticResource DefaultContentDialogStyle}"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:vm="using:Doorman.App.ViewModels">
+    xmlns:vm="using:Doorman.App.ViewModels"
+    xmlns:shared="using:Doorman.App.Views.Shared">
 
   <StackPanel Width="560" Spacing="14">
+
+    <!-- Write preview: the statements already ran and wait for this answer -->
+    <TextBlock
+        Text="{x:Bind Item.PreviewText, Mode=OneWay}"
+        Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.PreviewText), Mode=OneWay}"
+        Style="{StaticResource SubtitleTextBlockStyle}"
+        Foreground="{ThemeResource DoormanCautionBrush}" />
 
     <!-- Client and agent -->
     <StackPanel Spacing="2">

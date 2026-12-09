@@ -81,10 +81,14 @@ internal sealed class FakeProvider : IDatabaseProvider
     /// <summary>Decision returned by the last confirm call; null when confirm was never called.</summary>
     public bool? LastConfirmation { get; private set; }
 
+    /// <summary>Token the provider received in the last ExecuteWithConfirmationAsync call.</summary>
+    public CancellationToken LastToken { get; private set; }
+
     public async Task<ExecutionResult> ExecuteWithConfirmationAsync(
         ConnectionProfile profile, string? password, ExecutionRequest request,
         Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken)
     {
+        LastToken = cancellationToken;
         var result = await ExecuteAsync(profile, password, request, cancellationToken).ConfigureAwait(false);
         LastConfirmation = await confirm(result, cancellationToken).ConfigureAwait(false);
         return result with { Committed = LastConfirmation.Value };

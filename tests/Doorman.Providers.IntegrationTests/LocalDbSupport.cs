@@ -72,6 +72,38 @@ internal sealed class TempDatabase : IAsyncDisposable
         return Convert.ToInt64(await command.ExecuteScalarAsync());
     }
 
+    /// <summary>NAME of the row with the given ID, read by a separate connection (so only committed data is seen).</summary>
+    public async Task<string?> NameAsync(int id)
+    {
+        await using var connection = new SqlConnection(ConnectionString(Name));
+        await connection.OpenAsync();
+        await using var command = new SqlCommand("SELECT NAME FROM ITEMS WHERE ID = @id", connection);
+        command.Parameters.AddWithValue("@id", id);
+        return (string?)await command.ExecuteScalarAsync();
+    }
+
+    /// <summary>
+    /// Tries to update row 1 from another connection with a short lock timeout. False when the row is locked
+    /// (SQL Server error 1222), true when the update went through.
+    /// </summary>
+    public async Task<bool> TryUpdateRowOneAsync(string name)
+    {
+        await using var connection = new SqlConnection(ConnectionString(Name));
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(
+            "SET LOCK_TIMEOUT 500; UPDATE ITEMS SET NAME = @name WHERE ID = 1", connection);
+        command.Parameters.AddWithValue("@name", name);
+        try
+        {
+            await command.ExecuteNonQueryAsync();
+            return true;
+        }
+        catch (SqlException ex) when (ex.Number == 1222)
+        {
+            return false;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         SqlConnection.ClearAllPools();

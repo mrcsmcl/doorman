@@ -249,14 +249,8 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<ExecutionResult>(trace, denial);
             }
 
-            denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
-            if (denial is not null)
-            {
-                return Fail<ExecutionResult>(trace, denial);
-            }
-
-            var (execution, failure) = await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken)
-                .ConfigureAwait(false);
+            var (execution, failure) = await ApproveAndExecuteAsync(
+                trace, client, profile, analysis, maxRows, cancellationToken).ConfigureAwait(false);
             if (failure is not null || execution is null)
             {
                 return Fail<ExecutionResult>(trace, failure ?? new Denial(
@@ -475,6 +469,50 @@ public sealed partial class QueryGateway : IQueryGateway
         return null;
     }
 
+    /// <summary>
+    /// Steps 12 and 13 of execute_sql. Without approval: run. With approval: normally ask first and run after;
+    /// with a write preview (see <see cref="UsesPreview"/>): run in an open transaction, ask with the affected rows,
+    /// then commit or roll back.
+    /// </summary>
+    private async Task<(ExecutionResult? Value, Denial? Failure)> ApproveAndExecuteAsync(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? maxRows,
+        CancellationToken cancellationToken)
+    {
+        if (UsesPreview(profile, analysis))
+        {
+            return await ExecuteWithPreviewAsync(trace, client, profile, analysis, maxRows, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+        if (denial is not null)
+        {
+            return (default, denial);
+        }
+
+        return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool NeedsApproval(ConnectionProfile profile, SqlAnalysis analysis) =>
+        analysis.RequiredPermissions.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
+        || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
+
+    /// <summary>
+    /// The preview applies only when approval is needed, the connection opted in and every statement is
+    /// INSERT, UPDATE, DELETE or MERGE. DDL, procedural blocks, EXEC, mixed batches and reads keep approval before running.
+    /// </summary>
+    private static bool UsesPreview(ConnectionProfile profile, SqlAnalysis analysis) =>
+        profile.Rules.PreviewWritesBeforeApproval
+        && !analysis.IsReadOnly
+        && analysis.Statements.Count > 0
+        && analysis.Statements.All(statement =>
+            statement.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
+        && NeedsApproval(profile, analysis);
+
     /// <summary>Step 12: approval when a required permission asks for it or when reads need approval.</summary>
     private async Task<Denial?> RequestApprovalAsync(
         RequestTrace trace,
@@ -483,15 +521,31 @@ public sealed partial class QueryGateway : IQueryGateway
         SqlAnalysis analysis,
         CancellationToken cancellationToken)
     {
-        var required = analysis.RequiredPermissions.OrderBy(permission => permission).ToArray();
-        var needsApproval =
-            required.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
-            || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
-        if (!needsApproval)
+        if (!NeedsApproval(profile, analysis))
         {
             return null;
         }
 
+        var decision = await AskApprovalAsync(trace, client, profile, analysis, previewAffectedRows: null, cancellationToken)
+            .ConfigureAwait(false);
+        return decision switch
+        {
+            ApprovalDecision.Approved => null,
+            ApprovalDecision.Denied => new Denial(RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDenied(profile.Name)),
+            ApprovalDecision.Expired => new Denial(RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpired(profile.Name)),
+            _ => new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.ApprovalCancelled),
+        };
+    }
+
+    /// <summary>Opens an approval request in the broker and waits for the answer (or its expiry, or the token).</summary>
+    private Task<ApprovalDecision> AskApprovalAsync(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? previewAffectedRows,
+        CancellationToken cancellationToken)
+    {
         var now = _clock.GetUtcNow();
         var timeout = TimeSpan.FromSeconds(_settings.Load().ApprovalTimeoutSeconds);
         var request = new ApprovalRequest
@@ -502,18 +556,12 @@ public sealed partial class QueryGateway : IQueryGateway
             ConnectionName = profile.Name,
             Environment = profile.Environment,
             Operations = analysis.Statements.Select(statement => statement.Kind).Distinct().ToArray(),
-            Permissions = required,
+            Permissions = analysis.RequiredPermissions.OrderBy(permission => permission).ToArray(),
             Sql = trace.Sql ?? string.Empty,
+            PreviewAffectedRows = previewAffectedRows,
         };
 
-        var decision = await _approvals.RequestAsync(request, cancellationToken).ConfigureAwait(false);
-        return decision switch
-        {
-            ApprovalDecision.Approved => null,
-            ApprovalDecision.Denied => new Denial(RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDenied(profile.Name)),
-            ApprovalDecision.Expired => new Denial(RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpired(profile.Name)),
-            _ => new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.ApprovalCancelled),
-        };
+        return _approvals.RequestAsync(request, cancellationToken);
     }
 
     private static Denial BlockedObjectDenial(string connection, string objectName, BlockReason reason, string detail) =>

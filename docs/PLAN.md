@@ -175,6 +175,11 @@ Regras de execução:
 - Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
   "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
 - Conexão de Produção com permissão de escrita sem aprovação: a tela mostra alerta.
+- **Mostrar prévia antes de aprovar** (por conexão, padrão desligado, `ConnectionRules.PreviewWritesBeforeApproval`):
+  quando a aprovação é exigida e **todas** as instruções são INSERT/UPDATE/DELETE/MERGE, o Doorman
+  executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
+  Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
+  avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
 - Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
   privilégios" diz se ele consegue gravar.
 
@@ -199,6 +204,14 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
     `DatabaseError`
 14. Máscara de colunas e corte de linhas
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
+
+Com a prévia ligada (seção 7), os passos 12 e 13 se fundem em `ExecuteWithConfirmationAsync`: o provedor roda as
+instruções numa transação, confere o limite de linhas afetadas (acima dele: desfaz, erro, **sem pedir aprovação**),
+e só então o gateway abre a aprovação com `PreviewAffectedRows` = total de linhas; aprovar → commit; negar, expirar,
+cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. O histórico guarda o desfecho real (e as linhas, se
+houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
+`StatementDeadline` é suspenso durante a espera e recomeça, com janela nova, para o commit. A espera é limitada
+só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
 
 `list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
 
@@ -286,7 +299,8 @@ Fonte de SQL: Cascadia Mono.
    privilégios** (lista o que o usuário pode gravar).
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
    sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
-   aprovação**; avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
+   aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
+   as linhas ficam travadas até a resposta); avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
    "Bloquear tudo"; lembrete sobre o usuário do banco com o resultado da última verificação.
 6. **Clientes de IA** — cartões com nome, tipo, início do token, chave Ativo, último uso,
    conexões permitidas. "Novo cliente": nome, tipo (Claude Code, Claude Desktop, Cursor,
@@ -298,7 +312,9 @@ Fonte de SQL: Cascadia Mono.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
    selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
-   (padrão 2 min): negado.
+   (padrão 2 min): negado. Com a prévia ligada, mostra em destaque "Vai alterar N linhas" (as
+   instruções já rodaram e esperam a resposta); a mesma linha aparece no cartão de **Em uso** e na
+   notificação.
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
