@@ -1,0 +1,181 @@
+using System.ComponentModel;
+using System.Text.Json.Nodes;
+using Doorman.Core;
+using Microsoft.AspNetCore.Http;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Doorman.Mcp;
+
+/// <summary>
+/// The five MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
+/// <see cref="ClientContext"/>, recorded by the activity monitor and then decided by <see cref="IQueryGateway"/>.
+/// </summary>
+[McpServerToolType]
+public sealed class DoormanTools
+{
+    private readonly IQueryGateway _gateway;
+    private readonly IActivityMonitor _activity;
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly TimeProvider _timeProvider;
+
+    /// <summary>Creates the tool set. Resolved from the MCP server's dependency injection container.</summary>
+    public DoormanTools(
+        IQueryGateway gateway,
+        IActivityMonitor activity,
+        IHttpContextAccessor httpContextAccessor,
+        TimeProvider timeProvider)
+    {
+        _gateway = gateway;
+        _activity = activity;
+        _httpContextAccessor = httpContextAccessor;
+        _timeProvider = timeProvider;
+    }
+
+    /// <summary>Lists the connections this client may use.</summary>
+    [McpServerTool(Name = "list_connections", Title = "List connections", ReadOnly = true)]
+    [Description(
+        "Lists the database connections this client may use in Doorman. Use the returned 'name' as the " +
+        "'connection' argument of the other tools. Hosts, users and passwords are never returned. " +
+        "'allowedOperations' lists what execute_sql may do on that connection. 'approvalRequired' lists " +
+        "operations that wait for the user's approval in Doorman, which can take up to a few minutes.")]
+    public Task<CallToolResult> ListConnectionsAsync(McpServer server, CancellationToken cancellationToken) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ListConnectionsAsync(context, cancellationToken),
+            (connections, _) => ResultShaper.Connections(connections));
+
+    /// <summary>Lists tables and views of a connection.</summary>
+    [McpServerTool(Name = "list_tables", Title = "List tables", ReadOnly = true)]
+    [Description(
+        "Lists tables and views of one connection, with schema, name, type and comment. Only schemas and " +
+        "tables the user allowed in Doorman are shown. Returns at most 500 items.")]
+    public Task<CallToolResult> ListTablesAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("Optional schema (owner) name to restrict the list to.")] string? schema = null,
+        [Description("Optional table name filter using SQL LIKE syntax, where % matches any text (for example 'CUST%').")]
+        string? nameFilter = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ListTablesAsync(context, connection, schema, nameFilter, cancellationToken),
+            (tables, _) => ResultShaper.Tables(tables));
+
+    /// <summary>Describes one table or view.</summary>
+    [McpServerTool(Name = "describe_table", Title = "Describe table", ReadOnly = true)]
+    [Description(
+        "Describes one table or view: columns (type, length, nullability, comment), primary key, foreign " +
+        "keys and indexes. Call it before writing SQL against a table.")]
+    public Task<CallToolResult> DescribeTableAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("Table or view name, either TABLE or SCHEMA.TABLE.")] string table,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.DescribeTableAsync(context, connection, table, cancellationToken),
+            (description, _) => ResultShaper.Table(description));
+
+    /// <summary>Runs exactly one read-only SELECT.</summary>
+    [McpServerTool(Name = "run_query", Title = "Run query", ReadOnly = true)]
+    [Description(
+        "Runs exactly one read-only SELECT (or WITH ... SELECT) statement and returns the rows as JSON. " +
+        "Any other statement is refused: use execute_sql for changes. Results may be truncated at the row " +
+        "limit, and some columns are masked by Doorman (listed in 'maskedColumns'); do not guess masked " +
+        "values. Reads can wait for the user's approval, which can take up to a few minutes.")]
+    public Task<CallToolResult> RunQueryAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("One SELECT or WITH query. Do not send a second statement.")] string sql,
+        [Description("Optional row limit for this result. Doorman's own limit for the connection still applies.")]
+        int? maxRows = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.RunQueryAsync(context, connection, sql, maxRows, cancellationToken),
+            ResultShaper.QueryOutput);
+
+    /// <summary>Runs the statements the user allowed for the connection.</summary>
+    [McpServerTool(Name = "execute_sql", Title = "Execute SQL", Destructive = true)]
+    [Description(
+        "Runs one or more SQL statements (SELECT, INSERT, UPDATE, DELETE, MERGE, DDL or procedural code) " +
+        "on the connection, but only the operations the user allowed in Doorman for that connection. A " +
+        "multi-statement batch runs in one transaction that is committed only if every statement succeeds. " +
+        "Some operations wait for the user's approval, which can take up to a few minutes; the call is " +
+        "refused if the user denies it or does not answer in time. Results may be truncated and some " +
+        "columns masked.")]
+    public Task<CallToolResult> ExecuteSqlAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("The SQL statement or batch to run.")] string sql,
+        [Description("Optional row limit for each result set returned by a SELECT.")] int? maxRows = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ExecuteSqlAsync(context, connection, sql, maxRows, cancellationToken),
+            (result, _) => ResultShaper.Execution(result));
+
+    private async Task<CallToolResult> InvokeAsync<T>(
+        McpServer server,
+        Func<ClientContext, Task<GatewayResult<T>>> call,
+        Func<T, long, JsonObject> shape)
+    {
+        var context = CreateContext(server);
+        if (context is null)
+        {
+            // Fail closed: a call that cannot be tied to a client must never reach the gateway.
+            return ResultShaper.Failure(
+                "Blocked",
+                nameof(BlockReason.ClientNotAllowed),
+                null,
+                "The request could not be matched to a client, so nothing was run.");
+        }
+
+        _activity.RecordClientActivity(context);
+
+        var started = _timeProvider.GetTimestamp();
+        GatewayResult<T> result;
+        try
+        {
+            result = await call(context).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Driver messages can contain SQL or connection details, so only a generic message leaves the app.
+            return ResultShaper.Failure(
+                "Failed",
+                null,
+                null,
+                "The database operation failed. The technical details are kept inside Doorman.");
+        }
+
+        var elapsedMs = (long)_timeProvider.GetElapsedTime(started).TotalMilliseconds;
+        return result.IsSuccess && result.Value is not null
+            ? ResultShaper.Success(shape(result.Value, elapsedMs))
+            : ResultShaper.Refused(result);
+    }
+
+    private ClientContext? CreateContext(McpServer server)
+    {
+        var http = _httpContextAccessor.HttpContext;
+        if (http is null || http.Items[RequestCaller.ItemKey] is not RequestCaller caller)
+        {
+            return null;
+        }
+
+        var agent = server.ClientInfo;
+        var registered = caller.Client;
+        var sessionId = http.Request.Headers["Mcp-Session-Id"].ToString();
+
+        return new ClientContext
+        {
+            ClientId = registered?.Id,
+            Name = registered?.Name ?? agent?.Name ?? "Anonymous",
+            AgentName = agent?.Name,
+            AgentVersion = agent?.Version,
+            SessionId = sessionId.Length == 0 ? null : sessionId,
+            AllowedConnectionIds = registered?.AllowedConnectionIds ?? Array.Empty<Guid>(),
+        };
+    }
+}
