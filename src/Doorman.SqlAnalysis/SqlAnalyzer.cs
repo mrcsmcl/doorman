@@ -1,0 +1,135 @@
+using Doorman.Core;
+
+using SqlAnalysisResult = Doorman.Core.SqlAnalysis;
+
+namespace Doorman.SqlAnalysis;
+
+/// <summary>
+/// Splits and classifies SQL text for Oracle and SQL Server, and maps it to the permissions it needs.
+/// Best effort: the database user's own privileges remain the real barrier. Never throws for bad input.
+/// </summary>
+public sealed class SqlAnalyzer : ISqlAnalyzer
+{
+    /// <inheritdoc/>
+    public SqlAnalysisResult Analyze(string sql, DatabaseKind dialect)
+    {
+        try
+        {
+            return AnalyzeCore(sql, dialect);
+        }
+        catch (SqlSyntaxException ex)
+        {
+            return Invalid(ex.Message, BlockReason.ParseError);
+        }
+        catch (Exception)
+        {
+            // Anything unexpected is refused, never executed.
+            return Invalid("The SQL could not be analyzed.", BlockReason.ParseError);
+        }
+    }
+
+    private static SqlAnalysisResult AnalyzeCore(string sql, DatabaseKind dialect)
+    {
+        var tokens = SqlTokenizer.Tokenize(sql, dialect);
+        var chunks = StatementSplitter.Split(sql, tokens, dialect);
+
+        var statements = new List<SqlStatement>();
+        string? rejection = null;
+        foreach (var chunk in chunks)
+        {
+            if (chunk.IsEmpty)
+            {
+                continue;
+            }
+
+            var classified = StatementClassifier.Classify(ChunkText(sql, chunk, dialect), tokens, chunk, dialect);
+            statements.Add(classified.Statement);
+            rejection ??= classified.Rejection;
+        }
+
+        if (statements.Count == 0)
+        {
+            return Invalid("No SQL statement found.", BlockReason.ParseError);
+        }
+
+        var permissions = new HashSet<SqlPermission>();
+        foreach (var statement in statements)
+        {
+            AddPermissions(statement, permissions);
+        }
+
+        if (statements.Count > 1)
+        {
+            permissions.Add(SqlPermission.MultipleStatements);
+        }
+
+        return new SqlAnalysisResult
+        {
+            Statements = statements,
+            RequiredPermissions = permissions,
+            Error = rejection,
+            ErrorReason = rejection is null ? null : BlockReason.StatementNotAllowed,
+        };
+    }
+
+    /// <summary>Original text of a chunk, trimmed. A SQL Server procedural batch loses its trailing ';'; Oracle blocks keep it.</summary>
+    private static string ChunkText(string sql, Chunk chunk, DatabaseKind dialect)
+    {
+        string text = sql.Substring(chunk.TextStart, chunk.TextEnd - chunk.TextStart).Trim();
+        if (chunk.Kind == ChunkKind.Block && dialect == DatabaseKind.SqlServer && text.EndsWith(';'))
+        {
+            text = text[..^1].TrimEnd();
+        }
+
+        return text;
+    }
+
+    private static void AddPermissions(SqlStatement statement, HashSet<SqlPermission> permissions)
+    {
+        switch (statement.Kind)
+        {
+            case StatementKind.Insert:
+                permissions.Add(SqlPermission.Insert);
+                break;
+
+            case StatementKind.Update:
+                permissions.Add(SqlPermission.Update);
+                break;
+
+            case StatementKind.Delete:
+                permissions.Add(SqlPermission.Delete);
+                break;
+
+            case StatementKind.Merge:
+                permissions.Add(SqlPermission.Merge);
+                break;
+
+            case StatementKind.Ddl:
+                permissions.Add(SqlPermission.Ddl);
+                break;
+
+            case StatementKind.ProceduralBlock:
+            case StatementKind.Execute:
+                permissions.Add(SqlPermission.ProceduralCode);
+                break;
+        }
+
+        if (statement.IsSelectInto)
+        {
+            permissions.Add(SqlPermission.Ddl);
+        }
+
+        if (statement.HasRowLocking)
+        {
+            permissions.Add(SqlPermission.RowLocking);
+        }
+
+        if (statement.UsesRemoteObjects)
+        {
+            permissions.Add(SqlPermission.RemoteObjects);
+        }
+    }
+
+    private static SqlAnalysisResult Invalid(string message, BlockReason reason) =>
+        new() { Error = message, ErrorReason = reason };
+}
