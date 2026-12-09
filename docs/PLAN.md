@@ -122,6 +122,7 @@ precisa liberar no Doorman.
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
+| `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
 | `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
 
 Formato de `run_query`:
@@ -200,6 +201,8 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
 
 `list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
+
+`explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`.
 
 ## 9. Análise de SQL (`SqlAnalyzer`)
 
@@ -432,5 +435,5 @@ senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada u
 
 ## 18. Fora da primeira versão
 
-`explain_query` (plano de execução); legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em
+Legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em
 `127.0.0.1`).

@@ -87,10 +87,10 @@ public sealed class McpEndpointTests
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct());
 
         Assert.Equal(
-            new[] { "describe_table", "execute_sql", "list_connections", "list_tables", "run_query" },
+            new[] { "describe_table", "execute_sql", "explain_query", "list_connections", "list_tables", "run_query" },
             tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query" })
+        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query" })
         {
             var annotations = tools.Single(t => t.Name == name).ProtocolTool.Annotations;
             Assert.True(annotations?.ReadOnlyHint == true, $"{name} should be read-only");
@@ -126,6 +126,26 @@ public sealed class McpEndpointTests
         Assert.Equal(client.AllowedConnectionIds, seen.AllowedConnectionIds);
 
         Assert.Contains(harness.Activity.Recorded.ToArray(), c => c.ClientId == client.Id);
+    }
+
+    [Fact]
+    public async Task ExplainQueryReturnsPlanLinesAndGatewaySeesClientIdentity()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (client, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "explain_query",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["sql"] = "select * from cliente" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        Assert.Equal("TABLE ACCESS FULL CLIENTE", payload["plan"]![0]!.GetValue<string>());
+        Assert.Single(payload["plan"]!.AsArray());
+        Assert.True(payload.ContainsKey("elapsedMs"));
+        Assert.Contains(harness.Gateway.Seen.ToArray(), c => c.ClientId == client.Id);
     }
 
     [Theory]

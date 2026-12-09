@@ -15,6 +15,9 @@ internal static class GatewayMessages
         "run_query accepts exactly one plain SELECT or WITH statement. Use execute_sql for other statements; " +
         "the user may need to enable the matching permissions in Doorman.";
 
+    public const string ExplainQuerySingleSelect =
+        "explain_query accepts exactly one plain SELECT or WITH statement. The plan of other statements is not available.";
+
     public const string DdlMustBeAlone =
         "DDL statements (CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT) must be sent alone, " +
         "in their own execute_sql call.";
