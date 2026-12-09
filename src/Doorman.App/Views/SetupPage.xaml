@@ -1,0 +1,230 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.SetupPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    Background="Transparent">
+
+  <Grid Padding="32">
+    <Border
+        Style="{StaticResource CardBorderStyle}"
+        Width="560"         MaxWidth="560"
+        Padding="32"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center">
+
+      <Grid RowSpacing="24">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Step indicator -->
+        <StackPanel Grid.Row="0" Spacing="8">
+          <TextBlock
+              Text="{x:Bind ViewModel.StepCounterText, Mode=OneWay}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <ProgressBar
+              Minimum="0"
+              Maximum="100"
+              Value="{x:Bind ViewModel.StepProgress, Mode=OneWay}" />
+        </StackPanel>
+
+        <Grid Grid.Row="1">
+          <!-- 1. Welcome -->
+          <StackPanel
+              Spacing="12"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsWelcomeStep), Mode=OneWay}">
+            <Image
+                Width="56"
+                Height="56"
+                HorizontalAlignment="Left"
+                Source="ms-appx:///Assets/Doorman.png" />
+            <TextBlock x:Uid="/Setup/WelcomeTitle" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock
+                x:Uid="/Setup/WelcomeText"
+                Style="{StaticResource BodyTextBlockStyle}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          </StackPanel>
+
+          <!-- 2. Protection -->
+          <StackPanel
+              Spacing="12"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsProtectionStep), Mode=OneWay}">
+            <TextBlock x:Uid="/Setup/ProtectionTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+            <RadioButton
+                x:Name="MasterPasswordOption"
+                x:Uid="/Setup/MasterPasswordOption"
+                GroupName="Protection"
+                IsChecked="True"
+                Checked="ProtectionOption_Checked"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Padding="16,12">
+              <StackPanel Spacing="4">
+                <TextBlock x:Uid="/Setup/OptionMasterTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="/Setup/OptionMasterText"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton
+                x:Name="NoPasswordOption"
+                x:Uid="/Setup/NoPasswordOption"
+                GroupName="Protection"
+                Checked="ProtectionOption_Checked"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Padding="16,12">
+              <StackPanel Spacing="4">
+                <TextBlock x:Uid="/Setup/OptionNoPasswordTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="/Setup/OptionNoPasswordText"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </RadioButton>
+
+            <InfoBar
+                x:Uid="/Setup/NoPasswordWarning"
+                Severity="Warning"
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.ShowNoPasswordWarning, Mode=OneWay}" />
+          </StackPanel>
+
+          <!-- 3. Master password (skipped when there is no master password) -->
+          <StackPanel
+              Spacing="12"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsPasswordStep), Mode=OneWay}">
+            <TextBlock x:Uid="/Setup/PasswordTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock
+                x:Uid="/Setup/PasswordText"
+                Style="{StaticResource BodyTextBlockStyle}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <PasswordBox
+                x:Name="PasswordInput"
+                x:Uid="/Setup/Password"
+                PasswordChanged="PasswordInput_PasswordChanged"
+                MaxLength="256" />
+            <PasswordBox
+                x:Name="ConfirmInput"
+                x:Uid="/Setup/Confirm"
+                PasswordChanged="ConfirmInput_PasswordChanged"
+                MaxLength="256" />
+
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <ProgressBar
+                  Width="240"
+                  VerticalAlignment="Center"
+                  Minimum="0"
+                  Maximum="100"
+                  Value="{x:Bind ViewModel.StrengthValue, Mode=OneWay}" />
+              <TextBlock
+                  Text="{x:Bind ViewModel.StrengthSummary, Mode=OneWay}"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  VerticalAlignment="Center"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            </StackPanel>
+
+            <InfoBar
+                Severity="Error"
+                IsClosable="False"
+                IsOpen="{x:Bind ViewModel.HasPasswordError, Mode=OneWay}"
+                Message="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
+          </StackPanel>
+
+          <!-- 4. MCP port and start-up -->
+          <StackPanel
+              Spacing="16"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsServerStep), Mode=OneWay}">
+            <TextBlock x:Uid="/Setup/ServerTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock
+                x:Uid="/Setup/ServerText"
+                Style="{StaticResource BodyTextBlockStyle}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <NumberBox
+                x:Uid="/Setup/Port"
+                Value="{x:Bind ViewModel.Port, Mode=TwoWay}"
+                Minimum="1024"
+                Maximum="65535"
+                SmallChange="1"
+                LargeChange="100"
+                SpinButtonPlacementMode="Inline"
+                HorizontalAlignment="Stretch" />
+            <TextBlock
+                x:Uid="/Setup/PortHint"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <ToggleSwitch
+                x:Uid="/Setup/AutoStart"
+                IsOn="{x:Bind ViewModel.StartServerWithApp, Mode=TwoWay}" />
+          </StackPanel>
+        </Grid>
+
+        <InfoBar
+            Grid.Row="2"
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+        <!-- Navigation buttons -->
+        <Grid Grid.Row="3" ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <Button
+              Grid.Column="0"
+              x:Uid="/Setup/BackButton"
+              Command="{x:Bind ViewModel.BackCommand}"
+              IsEnabled="{x:Bind ViewModel.IsBackEnabled, Mode=OneWay}" />
+
+          <StackPanel
+              Grid.Column="2"
+              Orientation="Horizontal"
+              Spacing="10"
+              VerticalAlignment="Center"
+              Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay}">
+            <ProgressRing Width="20" Height="20" IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+            <TextBlock x:Uid="/Setup/BusyText" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <Button
+              Grid.Column="3"
+              x:Uid="/Setup/NextButton"
+              Style="{StaticResource AccentButtonStyle}"
+              Command="{x:Bind ViewModel.NextCommand}"
+              IsEnabled="{x:Bind ViewModel.IsNextEnabled, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowNextButton), Mode=OneWay}" />
+
+          <Button
+              Grid.Column="3"
+              x:Uid="/Setup/FinishButton"
+              Style="{StaticResource AccentButtonStyle}"
+              Command="{x:Bind ViewModel.FinishCommand}"
+              IsEnabled="{x:Bind ViewModel.IsFinishEnabled, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowFinishButton), Mode=OneWay}" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</Page>

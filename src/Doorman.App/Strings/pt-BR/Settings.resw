@@ -1,0 +1,271 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="SectionServer.Text" xml:space="preserve">
+    <value>Servidor MCP</value>
+  </data>
+  <data name="ServerPort.Header" xml:space="preserve">
+    <value>Porta</value>
+  </data>
+  <data name="ServerPort.Description" xml:space="preserve">
+    <value>1024 a 65535.</value>
+  </data>
+  <data name="PortApply.Content" xml:space="preserve">
+    <value>Aplicar</value>
+  </data>
+  <data name="ServerStatus.Header" xml:space="preserve">
+    <value>Situação do servidor</value>
+  </data>
+  <data name="ServerRestart.Content" xml:space="preserve">
+    <value>Reiniciar servidor</value>
+  </data>
+  <data name="StartServerWithApp.Header" xml:space="preserve">
+    <value>Iniciar o servidor junto com o Doorman</value>
+  </data>
+  <data name="RequireClientToken.Header" xml:space="preserve">
+    <value>Exigir token dos clientes</value>
+  </data>
+  <data name="Switch.OnContent" xml:space="preserve">
+    <value>Ligado</value>
+  </data>
+  <data name="Switch.OffContent" xml:space="preserve">
+    <value>Desligado</value>
+  </data>
+  <data name="SectionSecurity.Text" xml:space="preserve">
+    <value>Segurança</value>
+  </data>
+  <data name="AskMasterPassword.Header" xml:space="preserve">
+    <value>Pedir a senha mestra ao abrir</value>
+  </data>
+  <data name="UnlockWarning.Title" xml:space="preserve">
+    <value>Sem senha mestra</value>
+  </data>
+  <data name="UnlockWarning.Message" xml:space="preserve">
+    <value>Qualquer programa no seu usuário, inclusive uma IA, consegue ler as senhas.</value>
+  </data>
+  <data name="MasterPassword.Header" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="AutoLock.Header" xml:space="preserve">
+    <value>Bloqueio automático</value>
+  </data>
+  <data name="AutoLock.Description" xml:space="preserve">
+    <value>Só com senha mestra.</value>
+  </data>
+  <data name="LockWithWindows.Header" xml:space="preserve">
+    <value>Bloquear junto com o Windows</value>
+  </data>
+  <data name="LockWithWindows.Description" xml:space="preserve">
+    <value>Só com senha mestra.</value>
+  </data>
+  <data name="LockNow.Header" xml:space="preserve">
+    <value>Bloquear agora</value>
+  </data>
+  <data name="LockNowButton.Content" xml:space="preserve">
+    <value>Bloquear agora</value>
+  </data>
+  <data name="SectionApprovals.Text" xml:space="preserve">
+    <value>Aprovações</value>
+  </data>
+  <data name="ApprovalTimeout.Header" xml:space="preserve">
+    <value>Prazo para responder</value>
+  </data>
+  <data name="ApprovalTimeout.Description" xml:space="preserve">
+    <value>Sem resposta, é negado.</value>
+  </data>
+  <data name="NotifyBlocked.Header" xml:space="preserve">
+    <value>Avisar quando um pedido for bloqueado</value>
+  </data>
+  <data name="SectionHistory.Text" xml:space="preserve">
+    <value>Histórico</value>
+  </data>
+  <data name="Retention.Header" xml:space="preserve">
+    <value>Guardar o histórico por</value>
+  </data>
+  <data name="ClearHistory.Header" xml:space="preserve">
+    <value>Limpar histórico</value>
+  </data>
+  <data name="ClearHistoryButton.Content" xml:space="preserve">
+    <value>Limpar histórico</value>
+  </data>
+  <data name="SectionAppearance.Text" xml:space="preserve">
+    <value>Aparência</value>
+  </data>
+  <data name="Theme.Header" xml:space="preserve">
+    <value>Tema</value>
+  </data>
+  <data name="ThemeSystem.Content" xml:space="preserve">
+    <value>Igual ao Windows</value>
+  </data>
+  <data name="ThemeLight.Content" xml:space="preserve">
+    <value>Claro</value>
+  </data>
+  <data name="ThemeDark.Content" xml:space="preserve">
+    <value>Escuro</value>
+  </data>
+  <data name="SectionStartup.Text" xml:space="preserve">
+    <value>Inicialização</value>
+  </data>
+  <data name="StartWithWindows.Header" xml:space="preserve">
+    <value>Iniciar com o Windows</value>
+  </data>
+  <data name="StartMinimized.Header" xml:space="preserve">
+    <value>Iniciar minimizado na bandeja</value>
+  </data>
+  <data name="CloseToTray.Header" xml:space="preserve">
+    <value>Fechar mantém na bandeja</value>
+  </data>
+  <data name="SectionAbout.Text" xml:space="preserve">
+    <value>Sobre</value>
+  </data>
+  <data name="Version.Header" xml:space="preserve">
+    <value>Versão</value>
+  </data>
+  <data name="DataFolder.Header" xml:space="preserve">
+    <value>Pasta de dados</value>
+  </data>
+  <data name="OpenDataFolder.Content" xml:space="preserve">
+    <value>Abrir pasta</value>
+  </data>
+  <data name="BackupReminder.Title" xml:space="preserve">
+    <value>Backup</value>
+  </data>
+  <data name="BackupReminder.Message" xml:space="preserve">
+    <value>Backup: feche o Doorman e copie o doorman.db.</value>
+  </data>
+  <data name="LogFolder.Header" xml:space="preserve">
+    <value>Logs técnicos</value>
+  </data>
+  <data name="OpenLogFolder.Content" xml:space="preserve">
+    <value>Abrir pasta de logs</value>
+  </data>
+  <data name="MasterPasswordDialogText.Text" xml:space="preserve">
+    <value>Mínimo de 8 caracteres. Não há como recuperar.</value>
+  </data>
+  <data name="CurrentPasswordBox.Header" xml:space="preserve">
+    <value>Senha atual</value>
+  </data>
+  <data name="CurrentPasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha atual</value>
+  </data>
+  <data name="NewPasswordBox.Header" xml:space="preserve">
+    <value>Nova senha</value>
+  </data>
+  <data name="NewPasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Mínimo de 8 caracteres</value>
+  </data>
+  <data name="ConfirmPasswordBox.Header" xml:space="preserve">
+    <value>Confirmar nova senha</value>
+  </data>
+  <data name="ConfirmPasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Repita a senha</value>
+  </data>
+  <data name="ChoiceNever" xml:space="preserve">
+    <value>Nunca</value>
+  </data>
+  <data name="ChoiceForever" xml:space="preserve">
+    <value>Sempre</value>
+  </data>
+  <data name="DaysCount" xml:space="preserve">
+    <value>{0} dias</value>
+  </data>
+  <data name="MinutesCount" xml:space="preserve">
+    <value>{0} minutos</value>
+  </data>
+  <data name="MinuteOne" xml:space="preserve">
+    <value>1 minuto</value>
+  </data>
+  <data name="ServerRunningOn" xml:space="preserve">
+    <value>Em execução na porta {0}</value>
+  </data>
+  <data name="ServerStopped" xml:space="preserve">
+    <value>Parado</value>
+  </data>
+  <data name="ServerFailedOn" xml:space="preserve">
+    <value>Parado: porta {0} indisponível.</value>
+  </data>
+  <data name="PortApplied" xml:space="preserve">
+    <value>Porta aplicada.</value>
+  </data>
+  <data name="ServerRestarted" xml:space="preserve">
+    <value>Servidor reiniciado.</value>
+  </data>
+  <data name="ServerRestartFailed" xml:space="preserve">
+    <value>O servidor não pôde ser reiniciado.</value>
+  </data>
+  <data name="RequireTokenOffTitle" xml:space="preserve">
+    <value>Desligar a exigência de token?</value>
+  </data>
+  <data name="RequireTokenOffText" xml:space="preserve">
+    <value>Qualquer programa deste computador poderá usar o Doorman.</value>
+  </data>
+  <data name="RequireTokenOffConfirm" xml:space="preserve">
+    <value>Desligar</value>
+  </data>
+  <data name="UnlockWithWindowsTitle" xml:space="preserve">
+    <value>Desligar a senha mestra ao abrir?</value>
+  </data>
+  <data name="UnlockWithWindowsText" xml:space="preserve">
+    <value>Qualquer programa no seu usuário, inclusive uma IA, conseguirá ler as senhas.</value>
+  </data>
+  <data name="UnlockWithWindowsConfirm" xml:space="preserve">
+    <value>Desligar</value>
+  </data>
+  <data name="UnlockWithWindowsEnabled" xml:space="preserve">
+    <value>O cofre abre sem senha.</value>
+  </data>
+  <data name="UnlockWithWindowsDisabled" xml:space="preserve">
+    <value>A senha mestra será pedida ao abrir.</value>
+  </data>
+  <data name="CreateMasterPassword" xml:space="preserve">
+    <value>Criar senha mestra</value>
+  </data>
+  <data name="ChangeMasterPassword" xml:space="preserve">
+    <value>Trocar senha mestra</value>
+  </data>
+  <data name="CreateMasterPasswordTitle" xml:space="preserve">
+    <value>Criar senha mestra</value>
+  </data>
+  <data name="CreateMasterPasswordAction" xml:space="preserve">
+    <value>Criar</value>
+  </data>
+  <data name="ChangeMasterPasswordTitle" xml:space="preserve">
+    <value>Trocar senha mestra</value>
+  </data>
+  <data name="ChangeMasterPasswordAction" xml:space="preserve">
+    <value>Trocar</value>
+  </data>
+  <data name="MasterPasswordChanged" xml:space="preserve">
+    <value>Senha mestra alterada.</value>
+  </data>
+  <data name="MasterPasswordCreated" xml:space="preserve">
+    <value>Senha mestra criada.</value>
+  </data>
+  <data name="CurrentPasswordWrong" xml:space="preserve">
+    <value>Senha atual incorreta.</value>
+  </data>
+  <data name="SecurityFailed" xml:space="preserve">
+    <value>Não foi possível alterar.</value>
+  </data>
+  <data name="ClearHistoryTitle" xml:space="preserve">
+    <value>Limpar o histórico?</value>
+  </data>
+  <data name="ClearHistoryText" xml:space="preserve">
+    <value>Não dá para desfazer.</value>
+  </data>
+  <data name="ClearHistoryConfirm" xml:space="preserve">
+    <value>Limpar</value>
+  </data>
+  <data name="HistoryClearedMessage" xml:space="preserve">
+    <value>Histórico apagado.</value>
+  </data>
+  <data name="ClearHistoryFailed" xml:space="preserve">
+    <value>Não foi possível limpar o histórico.</value>
+  </data>
+  <data name="StartupFailed" xml:space="preserve">
+    <value>Não foi possível alterar.</value>
+  </data>
+</root>

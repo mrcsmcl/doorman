@@ -1,0 +1,80 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Doorman.App.Services;
+using Doorman.App.Views.Shared;
+using Doorman.Core;
+using Microsoft.UI.Xaml.Media;
+
+namespace Doorman.App.ViewModels;
+
+/// <summary>One pending approval, shown as a card on "Em uso" and as the content of the approval dialog.</summary>
+public sealed partial class ApprovalItemViewModel : ObservableObject
+{
+    private readonly Action<Guid, bool>? _decide;
+
+    /// <param name="request">The waiting request.</param>
+    /// <param name="decide">Called with the id and the answer when a button is pressed; null when the caller handles answers itself.</param>
+    public ApprovalItemViewModel(ApprovalRequest request, Action<Guid, bool>? decide)
+    {
+        Request = request;
+        _decide = decide;
+        ClientName = request.Client.Name;
+        AgentText = Formatting.Agent(request.Client);
+        ConnectionName = request.ConnectionName;
+        EnvironmentText = Loc.Enum(request.Environment);
+        EnvironmentBackground = UiBindings.EnvironmentBackground(request.Environment);
+        EnvironmentForeground = UiBindings.EnvironmentForeground(request.Environment);
+        OperationsText = Formatting.OperationList(request.Operations);
+        PermissionsText = request.Permissions.Count == 0 ? Formatting.Dash : Formatting.PermissionList(request.Permissions);
+        Sql = request.Sql;
+        Refresh(DateTimeOffset.UtcNow);
+    }
+
+    public ApprovalRequest Request { get; }
+
+    public Guid Id => Request.Id;
+
+    public DateTimeOffset ExpiresAt => Request.ExpiresAt;
+
+    public string ClientName { get; }
+
+    /// <summary>Agent name and version reported by the AI, e.g. "Claude Code 2.1"; empty when unknown.</summary>
+    public string AgentText { get; }
+
+    public string ConnectionName { get; }
+
+    public string EnvironmentText { get; }
+
+    public Brush EnvironmentBackground { get; }
+
+    public Brush EnvironmentForeground { get; }
+
+    public string OperationsText { get; }
+
+    public string PermissionsText { get; }
+
+    public string Sql { get; }
+
+    /// <summary>"expira em 1:45", updated every second while it is shown.</summary>
+    [ObservableProperty]
+    public partial string CountdownText { get; set; } = "";
+
+    public bool HasExpired(DateTimeOffset now) => now >= ExpiresAt;
+
+    public void Refresh(DateTimeOffset now)
+    {
+        var remaining = ExpiresAt - now;
+        if (remaining < TimeSpan.Zero)
+        {
+            remaining = TimeSpan.Zero;
+        }
+
+        CountdownText = Loc.Format("Approvals", "Countdown", $"{(int)remaining.TotalMinutes}:{remaining.Seconds:00}");
+    }
+
+    [RelayCommand]
+    private void Approve() => _decide?.Invoke(Id, true);
+
+    [RelayCommand]
+    private void Deny() => _decide?.Invoke(Id, false);
+}

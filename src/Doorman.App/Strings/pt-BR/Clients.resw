@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Warning.Title" xml:space="preserve">
+    <value>Tokens não são exigidos</value>
+  </data>
+  <data name="Warning.Message" xml:space="preserve">
+    <value>Token desligado: qualquer programa deste computador pode usar o Doorman.</value>
+  </data>
+  <data name="NewClient.Content" xml:space="preserve">
+    <value>Novo cliente</value>
+  </data>
+  <data name="EmptyTitle.Text" xml:space="preserve">
+    <value>Nenhum cliente de IA</value>
+  </data>
+  <data name="EmptyText.Text" xml:space="preserve">
+    <value>Cada IA recebe o seu token.</value>
+  </data>
+  <data name="EmptyNewClient.Content" xml:space="preserve">
+    <value>Novo cliente</value>
+  </data>
+  <data name="ActiveSwitch.OnContent" xml:space="preserve">
+    <value>Ativo</value>
+  </data>
+  <data name="ActiveSwitch.OffContent" xml:space="preserve">
+    <value>Desativado</value>
+  </data>
+  <data name="MenuEdit.Text" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="MenuShowConfig.Text" xml:space="preserve">
+    <value>Ver configuração</value>
+  </data>
+  <data name="MenuRegenerate.Text" xml:space="preserve">
+    <value>Gerar novo token</value>
+  </data>
+  <data name="MenuDelete.Text" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="EditorName.Header" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="EditorName.PlaceholderText" xml:space="preserve">
+    <value>ex.: Claude Code</value>
+  </data>
+  <data name="EditorKind.Header" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="EditorScopeField.Header" xml:space="preserve">
+    <value>Conexões</value>
+  </data>
+  <data name="TokenHeader.Text" xml:space="preserve">
+    <value>Token</value>
+  </data>
+  <data name="TokenWarning.Title" xml:space="preserve">
+    <value>Guarde agora</value>
+  </data>
+  <data name="TokenWarning.Message" xml:space="preserve">
+    <value>Copie agora: o token não aparece de novo.</value>
+  </data>
+  <data name="CopyToken.Content" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="ConfigHeader.Text" xml:space="preserve">
+    <value>Configuração</value>
+  </data>
+  <data name="CopyConfig.Content" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="ConfigPlaceholderNote.Text" xml:space="preserve">
+    <value>Troque &lt;SEU_TOKEN&gt; pelo token.</value>
+  </data>
+  <data name="NewClientTitle" xml:space="preserve">
+    <value>Novo cliente</value>
+  </data>
+  <data name="EditClientTitle" xml:space="preserve">
+    <value>Editar cliente</value>
+  </data>
+  <data name="CreateButton" xml:space="preserve">
+    <value>Criar</value>
+  </data>
+  <data name="SaveButton" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="CancelButton" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CloseButton" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="TokenTitle" xml:space="preserve">
+    <value>Token do cliente</value>
+  </data>
+  <data name="ConfigTitle" xml:space="preserve">
+    <value>Configuração de {0}</value>
+  </data>
+  <data name="AllConnections" xml:space="preserve">
+    <value>Todas as conexões</value>
+  </data>
+  <data name="NeverSeen" xml:space="preserve">
+    <value>Nunca usado</value>
+  </data>
+  <data name="ScopeChoose" xml:space="preserve">
+    <value>Escolher</value>
+  </data>
+  <data name="LastSeen" xml:space="preserve">
+    <value>Último uso: {0}</value>
+  </data>
+  <data name="TokenStart" xml:space="preserve">
+    <value>{0}…</value>
+  </data>
+  <data name="RegenerateTitle" xml:space="preserve">
+    <value>Gerar novo token?</value>
+  </data>
+  <data name="RegenerateText" xml:space="preserve">
+    <value>O token atual para de funcionar.</value>
+  </data>
+  <data name="RegenerateConfirm" xml:space="preserve">
+    <value>Gerar token</value>
+  </data>
+  <data name="DeleteTitle" xml:space="preserve">
+    <value>Excluir cliente?</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>"{0}" perde o acesso.</value>
+  </data>
+  <data name="DeleteConfirm" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>Informe um nome.</value>
+  </data>
+  <data name="ChooseConnections" xml:space="preserve">
+    <value>Escolha pelo menos uma conexão.</value>
+  </data>
+  <data name="ConfigHint_ClaudeCode" xml:space="preserve">
+    <value>Rode no terminal.</value>
+  </data>
+  <data name="ConfigHint_ClaudeDesktop" xml:space="preserve">
+    <value>Adicione em %APPDATA%\Claude\claude_desktop_config.json.</value>
+  </data>
+  <data name="ConfigHint_Cursor" xml:space="preserve">
+    <value>Adicione em ~/.cursor/mcp.json.</value>
+  </data>
+  <data name="ConfigHint_VsCode" xml:space="preserve">
+    <value>Adicione em .vscode/mcp.json, na pasta do projeto.</value>
+  </data>
+  <data name="ConfigHint_CodexCli" xml:space="preserve">
+    <value>Adicione em ~/.codex/config.toml e defina DOORMAN_TOKEN com o token.</value>
+  </data>
+  <data name="ConfigHint_GeminiCli" xml:space="preserve">
+    <value>Adicione em ~/.gemini/settings.json.</value>
+  </data>
+  <data name="ConfigHint_Other" xml:space="preserve">
+    <value>URL e cabeçalho para a sua ferramenta.</value>
+  </data>
+</root>

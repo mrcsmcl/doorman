@@ -1,0 +1,297 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="DatabaseKind_Oracle" xml:space="preserve">
+    <value>Oracle</value>
+  </data>
+  <data name="DatabaseKind_SqlServer" xml:space="preserve">
+    <value>SQL Server</value>
+  </data>
+  <data name="EnvironmentKind_Development" xml:space="preserve">
+    <value>Desenvolvimento</value>
+  </data>
+  <data name="EnvironmentKind_Staging" xml:space="preserve">
+    <value>Homologação</value>
+  </data>
+  <data name="EnvironmentKind_Production" xml:space="preserve">
+    <value>Produção</value>
+  </data>
+  <data name="SqlPermission_Insert" xml:space="preserve">
+    <value>Inserir registros</value>
+  </data>
+  <data name="SqlPermission_Update" xml:space="preserve">
+    <value>Alterar registros</value>
+  </data>
+  <data name="SqlPermission_Delete" xml:space="preserve">
+    <value>Excluir registros</value>
+  </data>
+  <data name="SqlPermission_Merge" xml:space="preserve">
+    <value>Mesclar registros</value>
+  </data>
+  <data name="SqlPermission_Ddl" xml:space="preserve">
+    <value>Alterar estrutura</value>
+  </data>
+  <data name="SqlPermission_ProceduralCode" xml:space="preserve">
+    <value>Executar código</value>
+  </data>
+  <data name="SqlPermission_MultipleStatements" xml:space="preserve">
+    <value>Várias instruções por chamada</value>
+  </data>
+  <data name="SqlPermission_RowLocking" xml:space="preserve">
+    <value>Travar registros</value>
+  </data>
+  <data name="SqlPermission_RemoteObjects" xml:space="preserve">
+    <value>Acessar outros bancos</value>
+  </data>
+  <data name="StatementKind_Select" xml:space="preserve">
+    <value>Consulta</value>
+  </data>
+  <data name="StatementKind_Insert" xml:space="preserve">
+    <value>Inclusão</value>
+  </data>
+  <data name="StatementKind_Update" xml:space="preserve">
+    <value>Alteração</value>
+  </data>
+  <data name="StatementKind_Delete" xml:space="preserve">
+    <value>Exclusão</value>
+  </data>
+  <data name="StatementKind_Merge" xml:space="preserve">
+    <value>Mesclagem</value>
+  </data>
+  <data name="StatementKind_Ddl" xml:space="preserve">
+    <value>Estrutura</value>
+  </data>
+  <data name="StatementKind_ProceduralBlock" xml:space="preserve">
+    <value>Bloco de código</value>
+  </data>
+  <data name="StatementKind_Execute" xml:space="preserve">
+    <value>Procedimento</value>
+  </data>
+  <data name="StatementKind_TransactionControl" xml:space="preserve">
+    <value>Controle de transação</value>
+  </data>
+  <data name="StatementKind_Other" xml:space="preserve">
+    <value>Outra</value>
+  </data>
+  <data name="RequestOutcome_Executed" xml:space="preserve">
+    <value>Executada</value>
+  </data>
+  <data name="RequestOutcome_Blocked" xml:space="preserve">
+    <value>Bloqueada</value>
+  </data>
+  <data name="RequestOutcome_Denied" xml:space="preserve">
+    <value>Negada</value>
+  </data>
+  <data name="RequestOutcome_Failed" xml:space="preserve">
+    <value>Erro</value>
+  </data>
+  <data name="RequestOutcome_Cancelled" xml:space="preserve">
+    <value>Cancelada</value>
+  </data>
+  <data name="BlockReason_VaultLocked" xml:space="preserve">
+    <value>Cofre bloqueado</value>
+  </data>
+  <data name="BlockReason_Paused" xml:space="preserve">
+    <value>Doorman pausado</value>
+  </data>
+  <data name="BlockReason_UnknownConnection" xml:space="preserve">
+    <value>Conexão inexistente</value>
+  </data>
+  <data name="BlockReason_ConnectionDisabled" xml:space="preserve">
+    <value>Conexão desativada</value>
+  </data>
+  <data name="BlockReason_ClientNotAllowed" xml:space="preserve">
+    <value>Cliente sem acesso a esta conexão</value>
+  </data>
+  <data name="BlockReason_RateLimited" xml:space="preserve">
+    <value>Limite de pedidos por minuto</value>
+  </data>
+  <data name="BlockReason_ParseError" xml:space="preserve">
+    <value>SQL inválido</value>
+  </data>
+  <data name="BlockReason_StatementNotAllowed" xml:space="preserve">
+    <value>Instrução não permitida</value>
+  </data>
+  <data name="BlockReason_RunQueryRequiresSingleSelect" xml:space="preserve">
+    <value>run_query aceita só um SELECT</value>
+  </data>
+  <data name="BlockReason_SchemaNotAllowed" xml:space="preserve">
+    <value>Esquema não permitido</value>
+  </data>
+  <data name="BlockReason_TableBlocked" xml:space="preserve">
+    <value>Tabela bloqueada</value>
+  </data>
+  <data name="BlockReason_DdlMustBeAlone" xml:space="preserve">
+    <value>DDL precisa estar sozinha</value>
+  </data>
+  <data name="BlockReason_PermissionDenied" xml:space="preserve">
+    <value>Permissão não liberada</value>
+  </data>
+  <data name="BlockReason_ApprovalDenied" xml:space="preserve">
+    <value>Negada por você</value>
+  </data>
+  <data name="BlockReason_ApprovalExpired" xml:space="preserve">
+    <value>Aprovação expirou</value>
+  </data>
+  <data name="BlockReason_Timeout" xml:space="preserve">
+    <value>Tempo esgotado</value>
+  </data>
+  <data name="BlockReason_CancelledByUser" xml:space="preserve">
+    <value>Cancelada</value>
+  </data>
+  <data name="BlockReason_AffectedRowsLimitExceeded" xml:space="preserve">
+    <value>Passou do limite de linhas afetadas</value>
+  </data>
+  <data name="BlockReason_DatabaseError" xml:space="preserve">
+    <value>Erro do banco</value>
+  </data>
+  <data name="AppEventType_VaultCreated" xml:space="preserve">
+    <value>Cofre criado</value>
+  </data>
+  <data name="AppEventType_VaultUnlocked" xml:space="preserve">
+    <value>Cofre desbloqueado</value>
+  </data>
+  <data name="AppEventType_VaultLocked" xml:space="preserve">
+    <value>Cofre bloqueado</value>
+  </data>
+  <data name="AppEventType_VaultUnlockFailed" xml:space="preserve">
+    <value>Senha mestra incorreta</value>
+  </data>
+  <data name="AppEventType_VaultErased" xml:space="preserve">
+    <value>Cofre apagado</value>
+  </data>
+  <data name="AppEventType_MasterPasswordChanged" xml:space="preserve">
+    <value>Senha mestra alterada</value>
+  </data>
+  <data name="AppEventType_WindowsUnlockEnabled" xml:space="preserve">
+    <value>Abrir sem senha mestra: ligado</value>
+  </data>
+  <data name="AppEventType_WindowsUnlockDisabled" xml:space="preserve">
+    <value>Abrir sem senha mestra: desligado</value>
+  </data>
+  <data name="AppEventType_ConnectionCreated" xml:space="preserve">
+    <value>Conexão criada</value>
+  </data>
+  <data name="AppEventType_ConnectionUpdated" xml:space="preserve">
+    <value>Conexão alterada</value>
+  </data>
+  <data name="AppEventType_ConnectionDeleted" xml:space="preserve">
+    <value>Conexão excluída</value>
+  </data>
+  <data name="AppEventType_ConnectionEnabled" xml:space="preserve">
+    <value>Conexão ativada</value>
+  </data>
+  <data name="AppEventType_ConnectionDisabled" xml:space="preserve">
+    <value>Conexão desativada</value>
+  </data>
+  <data name="AppEventType_PermissionsChanged" xml:space="preserve">
+    <value>Permissões alteradas</value>
+  </data>
+  <data name="AppEventType_ClientCreated" xml:space="preserve">
+    <value>Cliente de IA criado</value>
+  </data>
+  <data name="AppEventType_ClientUpdated" xml:space="preserve">
+    <value>Cliente de IA alterado</value>
+  </data>
+  <data name="AppEventType_ClientTokenRegenerated" xml:space="preserve">
+    <value>Novo token gerado</value>
+  </data>
+  <data name="AppEventType_ClientDeleted" xml:space="preserve">
+    <value>Cliente de IA excluído</value>
+  </data>
+  <data name="AppEventType_SettingsChanged" xml:space="preserve">
+    <value>Configurações alteradas</value>
+  </data>
+  <data name="AppEventType_ServerStarted" xml:space="preserve">
+    <value>Servidor MCP iniciado</value>
+  </data>
+  <data name="AppEventType_ServerStopped" xml:space="preserve">
+    <value>Servidor MCP parado</value>
+  </data>
+  <data name="AppEventType_ServerFailed" xml:space="preserve">
+    <value>Servidor MCP não iniciou</value>
+  </data>
+  <data name="AppEventType_Paused" xml:space="preserve">
+    <value>Doorman pausado</value>
+  </data>
+  <data name="AppEventType_Resumed" xml:space="preserve">
+    <value>Doorman retomado</value>
+  </data>
+  <data name="AppEventType_ApprovalGranted" xml:space="preserve">
+    <value>Pedido aprovado</value>
+  </data>
+  <data name="AppEventType_ApprovalDenied" xml:space="preserve">
+    <value>Pedido negado</value>
+  </data>
+  <data name="AppEventType_HistoryCleared" xml:space="preserve">
+    <value>Histórico apagado</value>
+  </data>
+  <data name="AppEventType_BackupExported" xml:space="preserve">
+    <value>Backup exportado</value>
+  </data>
+  <data name="AppEventType_BackupImported" xml:space="preserve">
+    <value>Backup importado</value>
+  </data>
+  <data name="AiClientKind_ClaudeCode" xml:space="preserve">
+    <value>Claude Code</value>
+  </data>
+  <data name="AiClientKind_ClaudeDesktop" xml:space="preserve">
+    <value>Claude Desktop</value>
+  </data>
+  <data name="AiClientKind_Cursor" xml:space="preserve">
+    <value>Cursor</value>
+  </data>
+  <data name="AiClientKind_VsCode" xml:space="preserve">
+    <value>VS Code (Copilot)</value>
+  </data>
+  <data name="AiClientKind_CodexCli" xml:space="preserve">
+    <value>Codex CLI</value>
+  </data>
+  <data name="AiClientKind_GeminiCli" xml:space="preserve">
+    <value>Gemini CLI</value>
+  </data>
+  <data name="AiClientKind_Other" xml:space="preserve">
+    <value>Outro</value>
+  </data>
+  <data name="AppTheme_System" xml:space="preserve">
+    <value>Igual ao Windows</value>
+  </data>
+  <data name="AppTheme_Light" xml:space="preserve">
+    <value>Claro</value>
+  </data>
+  <data name="AppTheme_Dark" xml:space="preserve">
+    <value>Escuro</value>
+  </data>
+  <data name="VaultState_NotInitialized" xml:space="preserve">
+    <value>Não criado</value>
+  </data>
+  <data name="VaultState_Locked" xml:space="preserve">
+    <value>Bloqueado</value>
+  </data>
+  <data name="VaultState_Unlocked" xml:space="preserve">
+    <value>Desbloqueado</value>
+  </data>
+  <data name="ApprovalDecision_Approved" xml:space="preserve">
+    <value>Aprovado</value>
+  </data>
+  <data name="ApprovalDecision_Denied" xml:space="preserve">
+    <value>Negado</value>
+  </data>
+  <data name="ApprovalDecision_Expired" xml:space="preserve">
+    <value>Expirou</value>
+  </data>
+  <data name="ApprovalDecision_Cancelled" xml:space="preserve">
+    <value>Cancelado</value>
+  </data>
+</root>

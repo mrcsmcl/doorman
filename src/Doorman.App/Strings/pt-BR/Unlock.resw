@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Title.Text" xml:space="preserve">
+    <value>O Doorman está bloqueado</value>
+  </data>
+  <data name="Password.Header" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="Password.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha mestra</value>
+  </data>
+  <data name="UnlockButton.Content" xml:space="preserve">
+    <value>Desbloquear</value>
+  </data>
+  <data name="WindowsUnlockButton.Content" xml:space="preserve">
+    <value>Desbloquear</value>
+  </data>
+  <data name="ForgotButton.Content" xml:space="preserve">
+    <value>Esqueci a senha mestra</value>
+  </data>
+  <data name="EraseDialog.Title" xml:space="preserve">
+    <value>Apagar o cofre?</value>
+  </data>
+  <data name="EraseDialog.PrimaryButtonText" xml:space="preserve">
+    <value>Apagar o cofre</value>
+  </data>
+  <data name="EraseDialog.CloseButtonText" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="EraseText.Text" xml:space="preserve">
+    <value>A senha mestra não pode ser recuperada. Apagar o cofre remove as senhas das conexões e o SQL do histórico; o resto fica.</value>
+  </data>
+  <data name="EraseWarning.Title" xml:space="preserve">
+    <value>Esta ação não pode ser desfeita</value>
+  </data>
+  <data name="EraseWarning.Message" xml:space="preserve">
+    <value>As senhas salvas serão perdidas.</value>
+  </data>
+  <data name="EraseConfirm.Header" xml:space="preserve">
+    <value>Digite APAGAR para confirmar</value>
+  </data>
+  <data name="EraseConfirm.PlaceholderText" xml:space="preserve">
+    <value>APAGAR</value>
+  </data>
+  <data name="EraseKeyword" xml:space="preserve">
+    <value>APAGAR</value>
+  </data>
+  <data name="WrongPassword" xml:space="preserve">
+    <value>Senha incorreta. Tente de novo.</value>
+  </data>
+  <data name="WindowsUnlockFailed" xml:space="preserve">
+    <value>Não foi possível desbloquear.</value>
+  </data>
+  <data name="UnlockFailed" xml:space="preserve">
+    <value>Não foi possível desbloquear o cofre.</value>
+  </data>
+  <data name="EraseFailed" xml:space="preserve">
+    <value>Não foi possível apagar o cofre: {0}</value>
+  </data>
+</root>

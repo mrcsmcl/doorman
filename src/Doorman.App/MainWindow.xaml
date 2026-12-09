@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Doorman.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:tb="using:H.NotifyIcon">
+
+  <Window.SystemBackdrop>
+    <MicaBackdrop />
+  </Window.SystemBackdrop>
+
+
+  <Grid x:Name="RootGrid">
+    <!-- The tray icon is not a UIElement, so it lives in the resources; ForceCreate() shows it in code-behind. -->
+    <Grid.Resources>
+
+    <tb:TaskbarIcon
+        x:Name="TrayIcon"
+        ToolTipText="{x:Bind Status.TrayToolTip, Mode=OneWay}"
+        LeftClickCommand="{x:Bind Tray.ShowCommand}"
+        DoubleClickCommand="{x:Bind Tray.ShowCommand}"
+        ContextMenuMode="SecondWindow">
+      <tb:TaskbarIcon.ContextFlyout>
+        <MenuFlyout>
+          <MenuFlyoutItem x:Uid="/Shell/TrayOpen" Command="{x:Bind Tray.ShowCommand}" />
+          <MenuFlyoutItem Text="{x:Bind Status.PauseText, Mode=OneWay}" Command="{x:Bind Status.TogglePauseCommand}" />
+          <MenuFlyoutItem x:Uid="/Shell/TrayLock" Command="{x:Bind Status.LockCommand}" />
+          <MenuFlyoutSeparator />
+          <MenuFlyoutItem x:Uid="/Shell/TrayQuit" Command="{x:Bind Tray.QuitCommand}" />
+        </MenuFlyout>
+      </tb:TaskbarIcon.ContextFlyout>
+    </tb:TaskbarIcon>
+    </Grid.Resources>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="48" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Custom title bar: the right padding leaves room for the caption buttons. -->
+    <Border
+        x:Name="TitleBarArea"
+        Height="48"
+        Padding="16,0,144,0"
+        Background="Transparent">
+      <!-- Icon, name and status on the left, like Windows 11 apps; the right side stays clear for the caption buttons. -->
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <Image
+            x:Name="DoorImage"
+            Width="18"
+            Height="18"
+            VerticalAlignment="Center"
+            Source="ms-appx:///Assets/Doorman.png" />
+
+        <TextBlock
+            x:Uid="/Shell/AppTitle"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            VerticalAlignment="Center" />
+
+        <Border
+            Margin="4,0,0,0"
+            Padding="8,2,10,3"
+            VerticalAlignment="Center"
+            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+            BorderThickness="1"
+            CornerRadius="10"
+            ToolTipService.ToolTip="{x:Bind Status.StatusTooltip, Mode=OneWay}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Ellipse
+                Width="7"
+                Height="7"
+                VerticalAlignment="Center"
+                Fill="{x:Bind local:ViewHelpers.StatusBrush(Status.Kind), Mode=OneWay}" />
+            <TextBlock
+                FontSize="11"
+                VerticalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="{x:Bind Status.StatusText, Mode=OneWay}" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <Frame x:Name="RootFrame" Grid.Row="1" />
+  </Grid>
+</Window>

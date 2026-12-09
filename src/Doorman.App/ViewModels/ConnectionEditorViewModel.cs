@@ -1,0 +1,451 @@
+using System.Security.Cryptography;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Doorman.App.Services;
+using Doorman.Core;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Doorman.App.ViewModels;
+
+/// <summary>
+/// The connection editor: the form, its validation, the two database checks (test, privileges) and saving.
+/// The password is only held here while typing; it is encrypted on save and never shown again.
+/// </summary>
+public sealed partial class ConnectionEditorViewModel : ObservableObject
+{
+    private const string LineBreak = "\r\n";
+
+    private static readonly EnvironmentKind[] EnvironmentOrder =
+        [EnvironmentKind.Development, EnvironmentKind.Staging, EnvironmentKind.Production];
+
+    private static readonly DatabaseKind[] KindOrder = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+
+    private readonly IConnectionRepository _connections;
+    private readonly IEventLog _events;
+    private readonly IVault _vault;
+    private readonly ConnectionChecker _checker;
+    private readonly TimeProvider _time;
+    private ConnectionProfile? _existing;
+    private Guid _id = Guid.NewGuid();
+    private bool _loading;
+
+    public ConnectionEditorViewModel(
+        IConnectionRepository connections,
+        IEventLog events,
+        IVault vault,
+        IDatabaseProviderFactory providers,
+        TimeProvider time)
+    {
+        _connections = connections;
+        _events = events;
+        _vault = vault;
+        _time = time;
+        _checker = new ConnectionChecker(providers, vault);
+        EnvironmentLabels = EnvironmentOrder.Select(kind => Loc.Enum(kind)).ToArray();
+        KindLabels = KindOrder.Select(kind => Loc.Enum(kind)).ToArray();
+    }
+
+    /// <summary>Raised after a successful save; the page goes back.</summary>
+    public event EventHandler? Saved;
+
+    public IReadOnlyList<string> EnvironmentLabels { get; }
+
+    public IReadOnlyList<string> KindLabels { get; }
+
+    [ObservableProperty]
+    public partial bool IsNew { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string Title { get; set; } = "";
+
+    // Identification
+    [ObservableProperty]
+    public partial string Name { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string NameError { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string Description { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProduction))]
+    public partial int EnvironmentIndex { get; set; }
+
+    // Server
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials))]
+    public partial int KindIndex { get; set; }
+
+    [ObservableProperty]
+    public partial string DataSource { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string DataSourceError { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string Database { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials))]
+    public partial bool UseWindowsAuthentication { get; set; }
+
+    [ObservableProperty]
+    public partial string Username { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string UsernameError { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedPassword), nameof(ShowPasswordEditor))]
+    public partial bool HasSavedPassword { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedPassword), nameof(ShowPasswordEditor))]
+    public partial bool IsChangingPassword { get; set; }
+
+    /// <summary>Typed password, held only until save or check. Never displayed back.</summary>
+    public string Password { get; set; } = "";
+
+    // Rules
+    [ObservableProperty]
+    public partial double RowLimit { get; set; } = 500;
+
+    [ObservableProperty]
+    public partial double TimeoutValue { get; set; } = 30;
+
+    [ObservableProperty]
+    public partial double RateLimitValue { get; set; } = 30;
+
+    [ObservableProperty]
+    public partial double AffectedLimit { get; set; } = 100;
+
+    [ObservableProperty]
+    public partial bool RequireApprovalForReads { get; set; }
+
+    [ObservableProperty]
+    public partial string AllowedSchemasText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string BlockedTablesText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string MaskedColumnsText { get; set; } = "";
+
+    // Results of the checks and of the save
+    [ObservableProperty]
+    public partial bool HasResult { get; set; }
+
+    [ObservableProperty]
+    public partial InfoBarSeverity ResultSeverity { get; set; } = InfoBarSeverity.Informational;
+
+    [ObservableProperty]
+    public partial string ResultText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial bool IsBusy { get; set; }
+
+    public bool IsSqlServer => KindIndex == 1;
+
+    public bool IsProduction => EnvironmentOrder[EnvironmentIndex] == EnvironmentKind.Production;
+
+    /// <summary>Username and password are hidden only for SQL Server with Windows authentication.</summary>
+    public bool ShowCredentials => !(IsSqlServer && UseWindowsAuthentication);
+
+    public bool ShowSavedPassword => HasSavedPassword && !IsChangingPassword;
+
+    public bool ShowPasswordEditor => !HasSavedPassword || IsChangingPassword;
+
+    public string DataSourcePlaceholder => Loc.Get(
+        "Connections",
+        IsSqlServer ? "DataSourcePlaceholderSqlServer" : "DataSourcePlaceholderOracle");
+
+    /// <summary>Loads the editor for an existing connection, or an empty form for a new one.</summary>
+    public void Load(Guid? id)
+    {
+        _loading = true;
+        try
+        {
+            var profile = id is null ? null : _connections.GetById(id.Value);
+            _existing = profile;
+            _id = profile?.Id ?? Guid.NewGuid();
+            IsNew = profile is null;
+            Title = profile is null
+                ? Loc.Get("Connections", "EditorTitleNew")
+                : Loc.Format("Connections", "EditorTitleEdit", profile.Name);
+
+            Name = profile?.Name ?? "";
+            Description = profile?.Description ?? "";
+            EnvironmentIndex = Array.IndexOf(EnvironmentOrder, profile?.Environment ?? EnvironmentKind.Development);
+            KindIndex = Array.IndexOf(KindOrder, profile?.Kind ?? DatabaseKind.Oracle);
+            DataSource = profile?.DataSource ?? "";
+            Database = profile?.Database ?? "";
+            UseWindowsAuthentication = profile?.UseWindowsAuthentication ?? false;
+            Username = profile?.Username ?? "";
+            HasSavedPassword = profile?.EncryptedPassword is not null;
+            IsChangingPassword = !HasSavedPassword;
+            Password = "";
+
+            var rules = profile?.Rules ?? ConnectionRules.DefaultsFor(EnvironmentOrder[EnvironmentIndex]);
+            RowLimit = rules.MaxRows;
+            TimeoutValue = rules.TimeoutSeconds;
+            RateLimitValue = rules.MaxRequestsPerMinute;
+            AffectedLimit = rules.MaxAffectedRows;
+            RequireApprovalForReads = rules.RequireApprovalForReads;
+            AllowedSchemasText = string.Join(LineBreak, rules.AllowedSchemas);
+            BlockedTablesText = string.Join(LineBreak, rules.BlockedTables);
+            MaskedColumnsText = string.Join(LineBreak, rules.MaskedColumnPatterns);
+
+            NameError = "";
+            DataSourceError = "";
+            UsernameError = "";
+            HasResult = false;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>Choosing Produção on a new connection turns on the approval for reads (PLAN section 7).</summary>
+    partial void OnEnvironmentIndexChanged(int value)
+    {
+        if (!_loading && IsNew && EnvironmentOrder[value] == EnvironmentKind.Production)
+        {
+            RequireApprovalForReads = true;
+        }
+    }
+
+    [RelayCommand]
+    private void StartChangingPassword()
+    {
+        Password = "";
+        IsChangingPassword = true;
+    }
+
+    [RelayCommand]
+    private void RestoreDefaultMaskedColumns() =>
+        MaskedColumnsText = string.Join(LineBreak, ConnectionRules.DefaultMaskedColumnPatterns);
+
+    private bool CanCheck() => !IsBusy;
+
+    [RelayCommand(CanExecute = nameof(CanCheck))]
+    private async Task TestConnectionAsync()
+    {
+        if (!ValidateForCheck())
+        {
+            return;
+        }
+
+        var existingPassword = _existing?.EncryptedPassword;
+        var profile = BuildProfile(existingPassword);
+        IsBusy = true;
+        try
+        {
+            var password = _checker.ResolvePassword(profile, Password);
+            var outcome = await _checker.TestAsync(profile, password);
+            if (outcome.Error is null)
+            {
+                ShowResult(InfoBarSeverity.Success, Loc.Format("Connections", "TestOk", outcome.Value));
+            }
+            else
+            {
+                ShowResult(InfoBarSeverity.Error, outcome.TimedOut ? outcome.Error : Loc.Format("Connections", "TestFailed", outcome.Error));
+            }
+        }
+        catch (CryptographicException)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "TestFailed", Loc.Get("Connections", "SavedPasswordUnreadable")));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanCheck))]
+    private async Task CheckPrivilegesAsync()
+    {
+        if (!ValidateForCheck())
+        {
+            return;
+        }
+
+        var profile = BuildProfile(_existing?.EncryptedPassword);
+        IsBusy = true;
+        try
+        {
+            var password = _checker.ResolvePassword(profile, Password);
+            var outcome = await _checker.PrivilegesAsync(profile, password);
+            if (outcome.Error is not null)
+            {
+                ShowResult(InfoBarSeverity.Error, outcome.TimedOut ? outcome.Error : Loc.Format("Connections", "PrivilegesFailed", outcome.Error));
+            }
+            else if (outcome.Value is { CanWrite: true } report)
+            {
+                var findings = string.Join(LineBreak, report.Findings.Select(finding => "• " + finding));
+                ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "PrivilegesWritable", findings));
+            }
+            else
+            {
+                ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "PrivilegesReadOnly"));
+            }
+        }
+        catch (CryptographicException)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "PrivilegesFailed", Loc.Get("Connections", "SavedPasswordUnreadable")));
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private void Save()
+    {
+        if (!ValidateForSave())
+        {
+            return;
+        }
+
+        byte[]? encrypted = _existing?.EncryptedPassword;
+        if (IsSqlServer && UseWindowsAuthentication)
+        {
+            encrypted = null;
+        }
+        else if (!string.IsNullOrEmpty(Password))
+        {
+            encrypted = _vault.Encrypt(Password);
+        }
+
+        var profile = BuildProfile(encrypted);
+        try
+        {
+            _connections.Save(profile);
+        }
+        catch (InvalidOperationException)
+        {
+            NameError = Loc.Get("Connections", "NameDuplicate");
+            return;
+        }
+        catch (Exception ex)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "SaveFailed", ex.Message));
+            return;
+        }
+
+        _events.Add(IsNew ? AppEventType.ConnectionCreated : AppEventType.ConnectionUpdated, profile.Name);
+        Password = "";
+        Saved?.Invoke(this, EventArgs.Empty);
+    }
+
+    private ConnectionProfile BuildProfile(byte[]? encryptedPassword)
+    {
+        var now = _time.GetUtcNow();
+        var environment = EnvironmentOrder[EnvironmentIndex];
+        var windowsAuthentication = IsSqlServer && UseWindowsAuthentication;
+        var rules = (_existing?.Rules ?? ConnectionRules.DefaultsFor(environment)) with
+        {
+            MaxRows = ClampToInt(RowLimit, 1, 100_000),
+            TimeoutSeconds = ClampToInt(TimeoutValue, 1, 3600),
+            MaxRequestsPerMinute = ClampToInt(RateLimitValue, 1, 1000),
+            MaxAffectedRows = ClampToInt(AffectedLimit, 0, 1_000_000),
+            RequireApprovalForReads = RequireApprovalForReads,
+            AllowedSchemas = Lines(AllowedSchemasText),
+            BlockedTables = Lines(BlockedTablesText),
+            MaskedColumnPatterns = Lines(MaskedColumnsText),
+        };
+
+        return new ConnectionProfile
+        {
+            Id = _id,
+            Name = Name.Trim(),
+            Description = Description.Trim(),
+            Kind = KindOrder[KindIndex],
+            Environment = environment,
+            DataSource = DataSource.Trim(),
+            Database = IsSqlServer ? NullIfBlank(Database) : null,
+            Username = windowsAuthentication ? null : NullIfBlank(Username),
+            UseWindowsAuthentication = windowsAuthentication,
+            EncryptedPassword = encryptedPassword,
+            IsEnabled = _existing?.IsEnabled ?? false,
+            EnabledUntil = _existing?.EnabledUntil,
+            LastUsedAt = _existing?.LastUsedAt,
+            Rules = rules,
+            Permissions = _existing?.Permissions ?? PermissionSet.ReadOnly,
+            CreatedAt = _existing?.CreatedAt ?? now,
+            UpdatedAt = now,
+        };
+    }
+
+    private bool ValidateForSave()
+    {
+        var valid = ValidateForCheck();
+        var name = Name.Trim();
+        if (name.Length == 0)
+        {
+            NameError = Loc.Get("Connections", "NameRequired");
+            valid = false;
+        }
+        else
+        {
+            var other = _connections.GetByName(name);
+            if (other is not null && other.Id != _id)
+            {
+                NameError = Loc.Get("Connections", "NameDuplicate");
+                valid = false;
+            }
+            else
+            {
+                NameError = "";
+            }
+        }
+
+        return valid;
+    }
+
+    private bool ValidateForCheck()
+    {
+        var valid = true;
+        if (DataSource.Trim().Length == 0)
+        {
+            DataSourceError = Loc.Get("Connections", "DataSourceRequired");
+            valid = false;
+        }
+        else
+        {
+            DataSourceError = "";
+        }
+
+        var needsUsername = ShowCredentials;
+        if (needsUsername && Username.Trim().Length == 0)
+        {
+            UsernameError = Loc.Get("Connections", "UsernameRequired");
+            valid = false;
+        }
+        else
+        {
+            UsernameError = "";
+        }
+
+        return valid;
+    }
+
+    private void ShowResult(InfoBarSeverity severity, string text)
+    {
+        ResultSeverity = severity;
+        ResultText = text;
+        HasResult = true;
+    }
+
+    private static int ClampToInt(double value, int min, int max) =>
+        double.IsNaN(value) ? min : (int)Math.Clamp(Math.Round(value), min, max);
+
+    private static IReadOnlyList<string> Lines(string text) =>
+        text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+    private static string? NullIfBlank(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+}

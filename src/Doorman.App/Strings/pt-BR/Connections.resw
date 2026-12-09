@@ -1,0 +1,425 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NewConnection.Content" xml:space="preserve">
+    <value>Nova conexão</value>
+  </data>
+  <data name="EmptyTitle.Text" xml:space="preserve">
+    <value>Nenhuma conexão</value>
+  </data>
+  <data name="EmptyText.Text" xml:space="preserve">
+    <value>A senha fica cifrada e nunca chega à IA.</value>
+  </data>
+  <data name="EmptyNewConnection.Content" xml:space="preserve">
+    <value>Nova conexão</value>
+  </data>
+  <data name="ActiveSwitch.OnContent" xml:space="preserve">
+    <value>Ativa</value>
+  </data>
+  <data name="ActiveSwitch.OffContent" xml:space="preserve">
+    <value>Inativa</value>
+  </data>
+  <data name="ActivateFor.Content" xml:space="preserve">
+    <value>Ativar por</value>
+  </data>
+  <data name="ActivateOneHour.Text" xml:space="preserve">
+    <value>1 hora</value>
+  </data>
+  <data name="ActivateFourHours.Text" xml:space="preserve">
+    <value>4 horas</value>
+  </data>
+  <data name="ActivateEndOfDay.Text" xml:space="preserve">
+    <value>Até o fim do dia</value>
+  </data>
+  <data name="ActivateUntilOff.Text" xml:space="preserve">
+    <value>Até desligar</value>
+  </data>
+  <data name="MenuEdit.Text" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="MenuDuplicate.Text" xml:space="preserve">
+    <value>Duplicar</value>
+  </data>
+  <data name="MenuDelete.Text" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="Back.ToolTipService.ToolTip" xml:space="preserve">
+    <value>Voltar</value>
+  </data>
+  <data name="Save.Content" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="Cancel.Content" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="TestConnection.Content" xml:space="preserve">
+    <value>Testar conexão</value>
+  </data>
+  <data name="CheckPrivileges.Content" xml:space="preserve">
+    <value>Verificar privilégios</value>
+  </data>
+  <data name="SectionIdentity.Text" xml:space="preserve">
+    <value>Identificação</value>
+  </data>
+  <data name="SectionServer.Text" xml:space="preserve">
+    <value>Servidor</value>
+  </data>
+  <data name="SectionRules.Text" xml:space="preserve">
+    <value>Regras</value>
+  </data>
+  <data name="Name.Header" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="Name.Description" xml:space="preserve">
+    <value>Usado pela IA. Único.</value>
+  </data>
+  <data name="NameBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: VENDAS_DEV</value>
+  </data>
+  <data name="Description.Header" xml:space="preserve">
+    <value>Descrição</value>
+  </data>
+  <data name="Description.Description" xml:space="preserve">
+    <value>Lida pela IA.</value>
+  </data>
+  <data name="DescriptionBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: Banco de vendas (desenvolvimento)</value>
+  </data>
+  <data name="Environment.Header" xml:space="preserve">
+    <value>Ambiente</value>
+  </data>
+  <data name="Kind.Header" xml:space="preserve">
+    <value>Tipo de banco</value>
+  </data>
+  <data name="DataSource.Header" xml:space="preserve">
+    <value>Fonte de dados</value>
+  </data>
+  <data name="Database.Header" xml:space="preserve">
+    <value>Banco</value>
+  </data>
+  <data name="DatabaseBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: ESTOQUE</value>
+  </data>
+  <data name="WindowsAuth.Header" xml:space="preserve">
+    <value>Autenticação do Windows</value>
+  </data>
+  <data name="Username.Header" xml:space="preserve">
+    <value>Usuário</value>
+  </data>
+  <data name="Username.Description" xml:space="preserve">
+    <value>Prefira um usuário só de leitura.</value>
+  </data>
+  <data name="UsernameBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: IA_LEITURA</value>
+  </data>
+  <data name="Password.Header" xml:space="preserve">
+    <value>Senha</value>
+  </data>
+  <data name="SavedPassword.Text" xml:space="preserve">
+    <value>Senha salva</value>
+  </data>
+  <data name="ChangePassword.Content" xml:space="preserve">
+    <value>Trocar senha</value>
+  </data>
+  <data name="PasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha</value>
+  </data>
+  <data name="MaxRows.Header" xml:space="preserve">
+    <value>Máximo de linhas</value>
+  </data>
+  <data name="MaxRows.Description" xml:space="preserve">
+    <value>Por consulta.</value>
+  </data>
+  <data name="Timeout.Header" xml:space="preserve">
+    <value>Tempo limite (segundos)</value>
+  </data>
+  <data name="RatePerMinute.Header" xml:space="preserve">
+    <value>Pedidos por minuto</value>
+  </data>
+  <data name="MaxAffected.Header" xml:space="preserve">
+    <value>Máximo de linhas alteradas</value>
+  </data>
+  <data name="MaxAffected.Description" xml:space="preserve">
+    <value>Acima disso, tudo é desfeito.</value>
+  </data>
+  <data name="RequireApproval.Header" xml:space="preserve">
+    <value>Pedir aprovação para leitura</value>
+  </data>
+  <data name="Schemas.Header" xml:space="preserve">
+    <value>Esquemas permitidos</value>
+  </data>
+  <data name="Schemas.Description" xml:space="preserve">
+    <value>Um por linha. Vazio = todos.</value>
+  </data>
+  <data name="SchemasBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: VENDAS</value>
+  </data>
+  <data name="Blocked.Header" xml:space="preserve">
+    <value>Tabelas bloqueadas</value>
+  </data>
+  <data name="Blocked.Description" xml:space="preserve">
+    <value>Um por linha. Aceita * (ex.: LOG_*).</value>
+  </data>
+  <data name="Masked.Header" xml:space="preserve">
+    <value>Colunas mascaradas</value>
+  </data>
+  <data name="Masked.Description" xml:space="preserve">
+    <value>Um padrão por linha. Aceita *.</value>
+  </data>
+  <data name="RestoreDefaults.Content" xml:space="preserve">
+    <value>Restaurar padrão</value>
+  </data>
+  <data name="NeverUsed" xml:space="preserve">
+    <value>Nunca usada</value>
+  </data>
+  <data name="LastUsed" xml:space="preserve">
+    <value>Último uso: {0}</value>
+  </data>
+  <data name="RelativeNow" xml:space="preserve">
+    <value>agora</value>
+  </data>
+  <data name="RelativeMinutes" xml:space="preserve">
+    <value>há {0} min</value>
+  </data>
+  <data name="RelativeHours" xml:space="preserve">
+    <value>há {0} h</value>
+  </data>
+  <data name="RelativeYesterday" xml:space="preserve">
+    <value>ontem às {0}</value>
+  </data>
+  <data name="RelativeDays" xml:space="preserve">
+    <value>há {0} dias</value>
+  </data>
+  <data name="StatusActive" xml:space="preserve">
+    <value>Ativa</value>
+  </data>
+  <data name="StatusActiveUntil" xml:space="preserve">
+    <value>Ativa até {0}</value>
+  </data>
+  <data name="StatusActiveUntilDate" xml:space="preserve">
+    <value>Ativa até {0} às {1}</value>
+  </data>
+  <data name="StatusInactive" xml:space="preserve">
+    <value>Inativa</value>
+  </data>
+  <data name="CancelButton" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="DeleteConfirm" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="DeleteTitle" xml:space="preserve">
+    <value>Excluir conexão?</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>"{0}" e a senha guardada serão removidas.</value>
+  </data>
+  <data name="DuplicateName" xml:space="preserve">
+    <value>{0} (cópia)</value>
+  </data>
+  <data name="DuplicateNameNumbered" xml:space="preserve">
+    <value>{0} (cópia {1})</value>
+  </data>
+  <data name="EditorTitleNew" xml:space="preserve">
+    <value>Nova conexão</value>
+  </data>
+  <data name="EditorTitleEdit" xml:space="preserve">
+    <value>Editar {0}</value>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>Informe um nome.</value>
+  </data>
+  <data name="NameDuplicate" xml:space="preserve">
+    <value>Já existe uma conexão com este nome.</value>
+  </data>
+  <data name="DataSourceRequired" xml:space="preserve">
+    <value>Informe a fonte de dados.</value>
+  </data>
+  <data name="UsernameRequired" xml:space="preserve">
+    <value>Informe o usuário.</value>
+  </data>
+  <data name="DataSourcePlaceholderOracle" xml:space="preserve">
+    <value>servidor:1521/SERVICO ou descritor TNS</value>
+  </data>
+  <data name="DataSourcePlaceholderSqlServer" xml:space="preserve">
+    <value>servidor\instância ou servidor,porta</value>
+  </data>
+  <data name="SaveFailed" xml:space="preserve">
+    <value>Não foi possível salvar: {0}</value>
+  </data>
+  <data name="TestOk" xml:space="preserve">
+    <value>Conexão feita. Versão do servidor: {0}</value>
+  </data>
+  <data name="TestFailed" xml:space="preserve">
+    <value>Não foi possível conectar: {0}</value>
+  </data>
+  <data name="TimedOut" xml:space="preserve">
+    <value>Tempo esgotado (30 s).</value>
+  </data>
+  <data name="PrivilegesReadOnly" xml:space="preserve">
+    <value>Somente leitura.</value>
+  </data>
+  <data name="PrivilegesWritable" xml:space="preserve">
+    <value>O usuário pode gravar:
+{0}</value>
+  </data>
+  <data name="PrivilegesFailed" xml:space="preserve">
+    <value>Não foi possível verificar: {0}</value>
+  </data>
+  <data name="SavedPasswordUnreadable" xml:space="preserve">
+    <value>a senha salva não pode ser lida</value>
+  </data>
+  <data name="ExportButton.Content" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="ImportButton.Content" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="ExportChooseHeader.Text" xml:space="preserve">
+    <value>Conexões</value>
+  </data>
+  <data name="ExportSelectAll.Content" xml:space="preserve">
+    <value>Selecionar todas</value>
+  </data>
+  <data name="ExportNothingSelected.Title" xml:space="preserve">
+    <value>Nenhuma conexão selecionada</value>
+  </data>
+  <data name="ExportNothingSelected.Message" xml:space="preserve">
+    <value>Marque ao menos uma conexão.</value>
+  </data>
+  <data name="ExportPasswords.Header" xml:space="preserve">
+    <value>Incluir senhas</value>
+  </data>
+  <data name="ExportPasswordsSwitch.OnContent" xml:space="preserve">
+    <value>Sim</value>
+  </data>
+  <data name="ExportPasswordsSwitch.OffContent" xml:space="preserve">
+    <value>Não</value>
+  </data>
+  <data name="ExportPasswordNote.Text" xml:space="preserve">
+    <value>Envie essa senha por outro canal.</value>
+  </data>
+  <data name="ExportFilePassword.Header" xml:space="preserve">
+    <value>Senha do arquivo</value>
+  </data>
+  <data name="ExportFilePassword.PlaceholderText" xml:space="preserve">
+    <value>Mínimo de 8 caracteres</value>
+  </data>
+  <data name="ExportFilePasswordConfirm.Header" xml:space="preserve">
+    <value>Confirmar senha do arquivo</value>
+  </data>
+  <data name="ExportFilePasswordConfirm.PlaceholderText" xml:space="preserve">
+    <value>Repita a senha</value>
+  </data>
+  <data name="ImportPasswordText.Text" xml:space="preserve">
+    <value>Digite a senha do arquivo.</value>
+  </data>
+  <data name="ImportFilePassword.Header" xml:space="preserve">
+    <value>Senha do arquivo</value>
+  </data>
+  <data name="ImportFilePassword.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha do arquivo</value>
+  </data>
+  <data name="ExportTitle" xml:space="preserve">
+    <value>Exportar conexões</value>
+  </data>
+  <data name="ExportAction" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="FileTypeName" xml:space="preserve">
+    <value>Arquivo do Doorman</value>
+  </data>
+  <data name="ExportDone" xml:space="preserve">
+    <value>Arquivo salvo com {0} conexões.</value>
+  </data>
+  <data name="ExportDoneOne" xml:space="preserve">
+    <value>Arquivo salvo com 1 conexão.</value>
+  </data>
+  <data name="ExportFailed" xml:space="preserve">
+    <value>Não foi possível salvar o arquivo.</value>
+  </data>
+  <data name="ImportFailed" xml:space="preserve">
+    <value>Não foi possível ler o arquivo.</value>
+  </data>
+  <data name="ImportTitle" xml:space="preserve">
+    <value>Importar conexões</value>
+  </data>
+  <data name="ImportAction" xml:space="preserve">
+    <value>Importar</value>
+  </data>
+  <data name="ImportSummary" xml:space="preserve">
+    <value>Entram desativadas.</value>
+  </data>
+  <data name="ImportPartial" xml:space="preserve">
+    <value>{0} importadas, {1} com erro.</value>
+  </data>
+  <data name="ImportOne" xml:space="preserve">
+    <value>1 conexão importada (desativada).</value>
+  </data>
+  <data name="ImportMany" xml:space="preserve">
+    <value>{0} conexões importadas (desativadas).</value>
+  </data>
+  <data name="ImportNothing" xml:space="preserve">
+    <value>Nenhuma conexão foi importada.</value>
+  </data>
+  <data name="InvalidFileTitle" xml:space="preserve">
+    <value>Arquivo inválido</value>
+  </data>
+  <data name="InvalidFileText" xml:space="preserve">
+    <value>Arquivo inválido ou de uma versão mais nova.</value>
+  </data>
+  <data name="OkButton" xml:space="preserve">
+    <value>OK</value>
+  </data>
+  <data name="FilePasswordWrong" xml:space="preserve">
+    <value>Senha incorreta.</value>
+  </data>
+  <data name="ImportPasswordTitle" xml:space="preserve">
+    <value>Senha do arquivo</value>
+  </data>
+  <data name="ImportPasswordAction" xml:space="preserve">
+    <value>Continuar</value>
+  </data>
+  <data name="ImportNoPassword" xml:space="preserve">
+    <value>sem senha</value>
+  </data>
+  <data name="ImportWithPassword" xml:space="preserve">
+    <value>com senha</value>
+  </data>
+  <data name="ImportReadOnly" xml:space="preserve">
+    <value>Somente leitura</value>
+  </data>
+  <data name="ImportCanWrite" xml:space="preserve">
+    <value>Pode alterar: {0}</value>
+  </data>
+  <data name="ImportWillBeNamed" xml:space="preserve">
+    <value>Será importada como {0}, desativada.</value>
+  </data>
+  <data name="ImportWillReplace" xml:space="preserve">
+    <value>Substitui a existente.</value>
+  </data>
+  <data name="ImportWillSkip" xml:space="preserve">
+    <value>Não será importada.</value>
+  </data>
+  <data name="ImportWillDisabled" xml:space="preserve">
+    <value>Entra desativada.</value>
+  </data>
+  <data name="ImportActionRename" xml:space="preserve">
+    <value>Renomear</value>
+  </data>
+  <data name="ImportActionReplace" xml:space="preserve">
+    <value>Substituir</value>
+  </data>
+  <data name="ImportActionSkip" xml:space="preserve">
+    <value>Pular</value>
+  </data>
+  <data name="ImportNameNumbered" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="TnsAliasNotFound" xml:space="preserve">
+    <value>ORA-12154: apelido não encontrado em nenhum tnsnames.ora.</value>
+  </data>
+</root>

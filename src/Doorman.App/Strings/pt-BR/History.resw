@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="TabQueries.Text" xml:space="preserve"><value>Consultas</value></data>
+  <data name="TabEvents.Text" xml:space="preserve"><value>Eventos</value></data>
+
+  <data name="FromDate.Header" xml:space="preserve"><value>De</value></data>
+  <data name="ToDate.Header" xml:space="preserve"><value>Até</value></data>
+  <data name="ConnectionFilter.Header" xml:space="preserve"><value>Conexão</value></data>
+  <data name="ClientFilter.Header" xml:space="preserve"><value>Cliente</value></data>
+  <data name="OutcomeFilter.Header" xml:space="preserve"><value>Situação</value></data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve"><value>Buscar no SQL</value></data>
+  <data name="ClearFilters.Content" xml:space="preserve"><value>Limpar filtros</value></data>
+  <data name="ExportText.Text" xml:space="preserve"><value>Exportar CSV</value></data>
+  <data name="LoadMore.Content" xml:space="preserve"><value>Carregar mais</value></data>
+  <data name="QueriesEmpty.Text" xml:space="preserve"><value>Nenhum pedido.</value></data>
+
+  <data name="DetailTitle.Text" xml:space="preserve"><value>Detalhes do pedido</value></data>
+  <data name="LabelClient.Text" xml:space="preserve"><value>Cliente</value></data>
+  <data name="LabelConnection.Text" xml:space="preserve"><value>Conexão</value></data>
+  <data name="LabelTool.Text" xml:space="preserve"><value>Ferramenta</value></data>
+  <data name="LabelOperations.Text" xml:space="preserve"><value>Operações</value></data>
+  <data name="LabelDuration.Text" xml:space="preserve"><value>Duração</value></data>
+  <data name="LabelRows.Text" xml:space="preserve"><value>Linhas</value></data>
+  <data name="LabelAffected.Text" xml:space="preserve"><value>Linhas alteradas</value></data>
+  <data name="LabelReason.Text" xml:space="preserve"><value>Motivo</value></data>
+  <data name="LabelReasonDetail.Text" xml:space="preserve"><value>Detalhe</value></data>
+  <data name="DetailEmpty.Text" xml:space="preserve"><value>Selecione um pedido.</value></data>
+  <data name="ColTime.Text" xml:space="preserve"><value>Data e hora</value></data>
+  <data name="ColOutcome.Text" xml:space="preserve"><value>Situação</value></data>
+  <data name="ColClient.Text" xml:space="preserve"><value>Cliente</value></data>
+  <data name="ColConnection.Text" xml:space="preserve"><value>Conexão</value></data>
+  <data name="ColTool.Text" xml:space="preserve"><value>Ferramenta</value></data>
+  <data name="ColDuration.Text" xml:space="preserve"><value>Duração</value></data>
+  <data name="ColRows.Text" xml:space="preserve"><value>Linhas</value></data>
+  <data name="ColEvent.Text" xml:space="preserve"><value>Evento</value></data>
+  <data name="ColSubject.Text" xml:space="preserve"><value>Assunto</value></data>
+  <data name="LabelSql.Text" xml:space="preserve"><value>SQL</value></data>
+  <data name="LabelError.Text" xml:space="preserve"><value>Erro do banco</value></data>
+  <data name="CopySql.Content" xml:space="preserve"><value>Copiar</value></data>
+
+  <data name="EventFromDate.Header" xml:space="preserve"><value>De</value></data>
+  <data name="EventToDate.Header" xml:space="preserve"><value>Até</value></data>
+  <data name="EventTypeFilter.Header" xml:space="preserve"><value>Tipo de evento</value></data>
+  <data name="EventsEmpty.Text" xml:space="preserve"><value>Nenhum evento.</value></data>
+  <data name="EventsLoadMore.Content" xml:space="preserve"><value>Carregar mais</value></data>
+
+  <data name="AllConnections" xml:space="preserve"><value>Todas as conexões</value></data>
+  <data name="AllClients" xml:space="preserve"><value>Todos os clientes</value></data>
+  <data name="AllOutcomes" xml:space="preserve"><value>Todas as situações</value></data>
+  <data name="AllEventTypes" xml:space="preserve"><value>Todos os tipos</value></data>
+  <data name="ShowingCount" xml:space="preserve"><value>Mostrando {0} de {1}</value></data>
+  <data name="SearchResults" xml:space="preserve"><value>{0} de {1} pedidos</value></data>
+  <data name="EventsShowing" xml:space="preserve"><value>Mostrando {0} eventos</value></data>
+  <data name="DecryptFailed" xml:space="preserve"><value>Não foi possível decifrar.</value></data>
+  <data name="RowsCount" xml:space="preserve"><value>{0} linhas</value></data>
+
+  <data name="CsvFileType" xml:space="preserve"><value>Arquivo CSV</value></data>
+  <data name="CsvDate" xml:space="preserve"><value>Data e hora</value></data>
+  <data name="CsvClient" xml:space="preserve"><value>Cliente</value></data>
+  <data name="CsvConnection" xml:space="preserve"><value>Conexão</value></data>
+  <data name="CsvTool" xml:space="preserve"><value>Ferramenta</value></data>
+  <data name="CsvOperations" xml:space="preserve"><value>Operações</value></data>
+  <data name="CsvOutcome" xml:space="preserve"><value>Situação</value></data>
+  <data name="CsvReason" xml:space="preserve"><value>Motivo</value></data>
+  <data name="CsvReasonDetail" xml:space="preserve"><value>Detalhe do motivo</value></data>
+  <data name="CsvDuration" xml:space="preserve"><value>Duração (ms)</value></data>
+  <data name="CsvRows" xml:space="preserve"><value>Linhas</value></data>
+  <data name="CsvAffectedRows" xml:space="preserve"><value>Linhas alteradas</value></data>
+  <data name="CsvSql" xml:space="preserve"><value>SQL</value></data>
+  <data name="CsvError" xml:space="preserve"><value>Erro do banco</value></data>
+</root>

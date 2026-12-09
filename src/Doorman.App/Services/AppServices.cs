@@ -1,0 +1,114 @@
+using Doorman.App.ViewModels;
+using Doorman.Core;
+using Doorman.Gateway;
+using Doorman.Mcp;
+using Doorman.Providers;
+using Doorman.Security;
+using Doorman.SqlAnalysis;
+using Doorman.Storage;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Serilog;
+
+namespace Doorman.App.Services;
+
+/// <summary>Composition root. Built once at startup; pages and view models resolve services from it.</summary>
+internal sealed class AppServices : IAsyncDisposable
+{
+    private readonly ServiceProvider _provider;
+
+    private AppServices(ServiceProvider provider, string dataDirectory)
+    {
+        _provider = provider;
+        DataDirectory = dataDirectory;
+    }
+
+    public static AppServices Current { get; private set; } = null!;
+
+    public string DataDirectory { get; }
+
+    public string LogDirectory => Path.Combine(DataDirectory, "logs");
+
+    public T Get<T>() where T : notnull => _provider.GetRequiredService<T>();
+
+    public static AppServices Create(string dataDirectory)
+    {
+        var database = new DoormanDatabase(Path.Combine(dataDirectory, Services.DataDirectory.DatabaseFileName));
+        database.Initialize();
+
+        var serilog = new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .WriteTo.File(
+                Path.Combine(dataDirectory, "logs", "doorman-.log"),
+                rollingInterval: RollingInterval.Day,
+                retainedFileCountLimit: 14)
+            .CreateLogger();
+
+        var services = new ServiceCollection();
+        services.AddLogging(builder => builder.AddSerilog(serilog, dispose: true));
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(database);
+
+        // Storage
+        services.AddSingleton<IVaultKeyStore, SqliteVaultKeyStore>();
+        services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
+        services.AddSingleton<IClientRepository, SqliteClientRepository>();
+        services.AddSingleton<IHistoryRepository, SqliteHistoryRepository>();
+        services.AddSingleton<IEventLog, SqliteEventLog>();
+        services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
+
+        // Security and analysis
+        services.AddSingleton<IVault, Vault>();
+        services.AddSingleton<IClientTokenService, ClientTokenService>();
+        services.AddSingleton<IConnectionPackageService, ConnectionPackageService>();
+        services.AddSingleton<ISqlAnalyzer, SqlAnalyzer>();
+
+        // Databases
+        services.AddSingleton<OracleProvider>();
+        services.AddSingleton<SqlServerProvider>();
+        services.AddSingleton<IDatabaseProviderFactory, DatabaseProviderFactory>();
+
+        // Gateway and MCP
+        services.AddSingleton<IGatewayControl, GatewayControl>();
+        services.AddSingleton<IApprovalBroker, ApprovalBroker>();
+        services.AddSingleton<IActivityMonitor, ActivityMonitor>();
+        services.AddSingleton<IQueryGateway, QueryGateway>();
+        services.AddSingleton<IMcpServer, DoormanMcpServer>();
+
+        // App background services
+        services.AddSingleton<IdleLockMonitor>();
+        services.AddSingleton<HistoryJanitor>();
+        services.AddSingleton<AppEventWiring>();
+
+        // UI: shared state (created once), then screens (new instance per page)
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<AppStatusViewModel>();
+        services.AddSingleton<TrayViewModel>();
+        services.AddSingleton<ApprovalDecisions>();
+        services.AddSingleton<ApprovalNotifier>();
+        services.AddSingleton<ApprovalPresenter>();
+        services.AddTransient<ShellViewModel>();
+        services.AddTransient<SetupViewModel>();
+        services.AddTransient<UnlockViewModel>();
+        services.AddTransient<DashboardViewModel>();
+        services.AddTransient<ConnectionsViewModel>();
+        services.AddTransient<ConnectionEditorViewModel>();
+        services.AddTransient<PermissionsViewModel>();
+        services.AddTransient<ClientsViewModel>();
+        services.AddTransient<ActivityViewModel>();
+        services.AddTransient<HistoryViewModel>();
+        services.AddTransient<SettingsViewModel>();
+        services.AddTransient<ConnectionExportViewModel>();
+        services.AddTransient<ConnectionImportViewModel>();
+
+        var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
+        Current = new AppServices(provider, dataDirectory);
+        return Current;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _provider.DisposeAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+    }
+}

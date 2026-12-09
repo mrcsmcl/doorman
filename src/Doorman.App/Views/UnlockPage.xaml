@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.UnlockPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    Background="Transparent">
+
+  <Grid Padding="32">
+    <Border
+        Style="{StaticResource CardBorderStyle}"
+        Width="400"
+        Padding="32"
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center">
+
+      <StackPanel Spacing="16">
+        <FontIcon
+            Glyph="&#xE72E;"
+            FontSize="40"
+            HorizontalAlignment="Center"
+            Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+
+        <TextBlock
+            x:Uid="/Unlock/Title"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            TextAlignment="Center"
+            TextWrapping="Wrap" />
+
+
+        <InfoBar
+            Severity="Error"
+            IsClosable="False"
+            IsOpen="{x:Bind ViewModel.HasError, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" />
+
+        <!-- Master password: Enter submits -->
+        <StackPanel
+            Spacing="16"
+            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.UnlocksWithWindows), Mode=OneWay}">
+          <PasswordBox
+              x:Name="PasswordInput"
+              x:Uid="/Unlock/Password"
+              PasswordChanged="PasswordInput_PasswordChanged"
+              KeyDown="PasswordInput_KeyDown"
+              MaxLength="256" />
+
+          <Button
+              x:Uid="/Unlock/UnlockButton"
+              Style="{StaticResource AccentButtonStyle}"
+              HorizontalAlignment="Stretch"
+              Command="{x:Bind ViewModel.UnlockCommand}"
+              IsEnabled="{x:Bind ViewModel.CanUnlock, Mode=OneWay}" />
+
+          <HyperlinkButton
+              x:Uid="/Unlock/ForgotButton"
+              HorizontalAlignment="Center"
+              Click="ForgotPassword_Click" />
+        </StackPanel>
+
+        <!-- Windows-unlocked vault: a single button -->
+        <Button
+            x:Uid="/Unlock/WindowsUnlockButton"
+            Style="{StaticResource AccentButtonStyle}"
+            HorizontalAlignment="Stretch"
+            Command="{x:Bind ViewModel.UnlockWithWindowsCommand}"
+            IsEnabled="{x:Bind ViewModel.CanUnlockWithWindows, Mode=OneWay}"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.UnlocksWithWindows), Mode=OneWay}" />
+
+        <ProgressRing
+            Width="24"
+            Height="24"
+            HorizontalAlignment="Center"
+            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Confirmation for erasing the vault -->
+    <ContentDialog
+        x:Name="EraseDialog"
+        Style="{StaticResource DefaultContentDialogStyle}"
+        x:Uid="/Unlock/EraseDialog"
+        DefaultButton="Close"
+        IsPrimaryButtonEnabled="{x:Bind ViewModel.CanConfirmErase, Mode=OneWay}">
+      <StackPanel Spacing="12">
+        <TextBlock x:Uid="/Unlock/EraseText" TextWrapping="Wrap" />
+        <InfoBar
+            Severity="Warning"
+            IsClosable="False"
+            IsOpen="True"
+            x:Uid="/Unlock/EraseWarning" />
+        <TextBox
+            x:Name="EraseConfirmBox"
+            x:Uid="/Unlock/EraseConfirm"
+            TextChanged="EraseConfirmBox_TextChanged" />
+      </StackPanel>
+    </ContentDialog>
+  </Grid>
+</Page>

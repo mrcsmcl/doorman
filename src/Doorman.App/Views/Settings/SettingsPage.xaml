@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    Background="Transparent">
+
+  <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+    <!-- One left edge: the column starts at the page gutter, like the title in the shell header. -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="{StaticResource PageListMaxWidth}" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+    <StackPanel Spacing="{StaticResource GroupSpacing}">
+      <StackPanel.ChildrenTransitions>
+        <TransitionCollection>
+          <EntranceThemeTransition IsStaggeringEnabled="True" />
+        </TransitionCollection>
+      </StackPanel.ChildrenTransitions>
+
+      <!-- Result of the last action -->
+      <InfoBar
+          Severity="{x:Bind ViewModel.StatusSeverity, Mode=OneWay}"
+          Message="{x:Bind ViewModel.StatusText, Mode=OneWay}"
+          IsOpen="{x:Bind ViewModel.HasStatus, Mode=TwoWay}"
+          IsClosable="True" />
+      <TextBlock
+          Text="{x:Bind ViewModel.StatusDetail, Mode=OneWay}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasStatusDetail), Mode=OneWay}"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          TextWrapping="Wrap"
+          IsTextSelectionEnabled="True" />
+
+      <!-- Servidor MCP -->
+      <TextBlock x:Uid="/Settings/SectionServer" Style="{StaticResource SectionTitleTextStyle}" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/ServerPort">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <NumberBox
+                            Width="160"
+              Minimum="1024"
+              Maximum="65535"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.PortValue, Mode=TwoWay}" />
+          <Button
+              x:Uid="/Settings/PortApply"
+              IsEnabled="{x:Bind ViewModel.CanApplyPort, Mode=OneWay}"
+              Command="{x:Bind ViewModel.ApplyPortCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/ServerStatus">
+        <StackPanel Spacing="4" HorizontalAlignment="Right" MaxWidth="460">
+          <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+            <ProgressRing
+                IsActive="{x:Bind ViewModel.IsServerBusy, Mode=OneWay}"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsServerBusy), Mode=OneWay}"
+                Width="16"
+                Height="16" />
+            <TextBlock
+                Text="{x:Bind ViewModel.ServerStatusText, Mode=OneWay}"
+                Style="{StaticResource BodyStrongTextBlockStyle}"
+                VerticalAlignment="Center" />
+            <Button
+                x:Uid="/Settings/ServerRestart"
+                IsEnabled="{x:Bind ViewModel.CanRestartServer, Mode=OneWay}"
+                Command="{x:Bind ViewModel.RestartServerCommand}" />
+          </StackPanel>
+          <TextBlock
+              Text="{x:Bind ViewModel.ServerDetail, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasServerDetail), Mode=OneWay}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              TextWrapping="Wrap"
+              TextAlignment="Right"
+              IsTextSelectionEnabled="True" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/StartServerWithApp">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.StartServerWithApp, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/RequireClientToken">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.RequireClientToken, Mode=OneWay}"
+            Toggled="RequireClientToken_Toggled" />
+      </toolkit:SettingsCard>
+
+      <!-- Segurança -->
+      <TextBlock x:Uid="/Settings/SectionSecurity" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/AskMasterPassword">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsEnabled="{x:Bind ViewModel.IsSecurityIdle, Mode=OneWay}"
+            IsOn="{x:Bind ViewModel.AskForMasterPassword, Mode=OneWay}"
+            Toggled="AskForMasterPassword_Toggled" />
+      </toolkit:SettingsCard>
+      <InfoBar
+          x:Uid="/Settings/UnlockWarning"
+          Severity="Warning"
+          IsClosable="False"
+          IsOpen="True"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowUnlockWarning), Mode=OneWay}" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/MasterPassword">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ProgressRing
+              IsActive="{x:Bind ViewModel.IsSecurityBusy, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSecurityBusy), Mode=OneWay}"
+              Width="16"
+              Height="16" />
+          <Button
+              Content="{x:Bind ViewModel.MasterPasswordButtonText, Mode=OneWay}"
+              IsEnabled="{x:Bind ViewModel.IsSecurityIdle, Mode=OneWay}"
+              Command="{x:Bind ViewModel.ChangeMasterPasswordCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AutoLock">
+        <ComboBox
+                        Width="200"
+            ItemsSource="{x:Bind ViewModel.AutoLockChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.AutoLockMinutes, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/LockWithWindows">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.LockWithWindows, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/LockNow">
+        <Button
+            x:Uid="/Settings/LockNowButton"
+            IsEnabled="{x:Bind ViewModel.CanLockNow, Mode=OneWay}"
+            Command="{x:Bind ViewModel.LockNowCommand}" />
+      </toolkit:SettingsCard>
+
+      <!-- Aprovações -->
+      <TextBlock x:Uid="/Settings/SectionApprovals" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/ApprovalTimeout">
+        <ComboBox
+                        Width="200"
+            ItemsSource="{x:Bind ViewModel.ApprovalTimeoutChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.ApprovalTimeoutSeconds, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/NotifyBlocked">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.NotifyBlockedRequests, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <!-- Histórico -->
+      <TextBlock x:Uid="/Settings/SectionHistory" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/Retention">
+        <ComboBox
+                        Width="200"
+            ItemsSource="{x:Bind ViewModel.RetentionChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.HistoryRetentionDays, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/ClearHistory">
+        <Button
+            x:Uid="/Settings/ClearHistoryButton"
+            Command="{x:Bind ViewModel.ClearHistoryCommand}" />
+      </toolkit:SettingsCard>
+
+      <!-- Aparência -->
+      <TextBlock x:Uid="/Settings/SectionAppearance" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/Theme">
+        <toolkit:Segmented SelectedIndex="{x:Bind ViewModel.ThemeIndex, Mode=TwoWay}">
+          <toolkit:SegmentedItem x:Uid="/Settings/ThemeSystem" />
+          <toolkit:SegmentedItem x:Uid="/Settings/ThemeLight" />
+          <toolkit:SegmentedItem x:Uid="/Settings/ThemeDark" />
+        </toolkit:Segmented>
+      </toolkit:SettingsCard>
+
+      <!-- Inicialização -->
+      <TextBlock x:Uid="/Settings/SectionStartup" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/StartWithWindows">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.StartWithWindows, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/StartMinimized">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.StartMinimized, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/CloseToTray">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <!-- Sobre -->
+      <TextBlock x:Uid="/Settings/SectionAbout" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/Version">
+        <TextBlock Text="{x:Bind ViewModel.VersionText, Mode=OneTime}" Style="{StaticResource BodyTextBlockStyle}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/DataFolder">
+        <StackPanel Spacing="8" HorizontalAlignment="Right" MaxWidth="460">
+          <TextBlock
+              Text="{x:Bind ViewModel.DataDirectoryPath, Mode=OneTime}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              FontFamily="Cascadia Mono"
+              TextWrapping="Wrap"
+              TextAlignment="Right"
+              IsTextSelectionEnabled="True" />
+          <Button
+              x:Uid="/Settings/OpenDataFolder"
+              HorizontalAlignment="Right"
+              Command="{x:Bind ViewModel.OpenDataFolderCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <InfoBar
+          x:Uid="/Settings/BackupReminder"
+          Severity="Informational"
+          IsClosable="False"
+          IsOpen="True" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/LogFolder">
+        <Button
+            x:Uid="/Settings/OpenLogFolder"
+            Command="{x:Bind ViewModel.OpenLogFolderCommand}" />
+      </toolkit:SettingsCard>
+
+    </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</Page>

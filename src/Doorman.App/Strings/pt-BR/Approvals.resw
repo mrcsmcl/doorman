@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="DialogTitle" xml:space="preserve"><value>Uma IA quer executar isto</value></data>
+  <data name="ApproveButton" xml:space="preserve"><value>Aprovar</value></data>
+  <data name="DenyButton" xml:space="preserve"><value>Negar</value></data>
+  <data name="Countdown" xml:space="preserve"><value>expira em {0}</value></data>
+  <data name="ClientLabel.Text" xml:space="preserve"><value>Cliente</value></data>
+  <data name="ConnectionLabel.Text" xml:space="preserve"><value>Conexão</value></data>
+  <data name="OperationsLabel.Text" xml:space="preserve"><value>Operações</value></data>
+  <data name="PermissionsLabel.Text" xml:space="preserve"><value>Permissões</value></data>
+  <data name="SqlLabel.Text" xml:space="preserve"><value>SQL</value></data>
+
+  <data name="NotificationTitle" xml:space="preserve"><value>Aprovação pendente</value></data>
+  <data name="NotificationText" xml:space="preserve"><value>{0} quer executar {1} em {2}</value></data>
+  <data name="BlockedText" xml:space="preserve"><value>{0}: pedido bloqueado em {1} — {2}</value></data>
+  <data name="UnknownConnection" xml:space="preserve"><value>conexão desconhecida</value></data>
+</root>

@@ -1,0 +1,310 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.ConnectionEditorPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:shared="using:Doorman.App.Views.Shared"
+    Background="Transparent">
+
+  <Grid RowSpacing="0">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header: back and title -->
+    <StackPanel
+        Grid.Row="0"
+        Orientation="Horizontal"
+        Spacing="12"
+        Padding="32,0,32,16">
+      <Button
+          x:Uid="/Connections/Back"
+          Click="Back_Click"
+          Padding="10,6">
+        <FontIcon Glyph="&#xE72B;" FontSize="14" />
+      </Button>
+      <TextBlock
+          Text="{x:Bind ViewModel.Title, Mode=OneWay}"
+          Style="{StaticResource SubtitleTextBlockStyle}"
+          VerticalAlignment="Center" />
+    </StackPanel>
+
+    <!-- Form -->
+    <ScrollViewer Grid.Row="1" Padding="32,0,32,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="{StaticResource PageListMaxWidth}" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+      <StackPanel Spacing="4">
+
+        <!-- Identificação -->
+        <TextBlock
+            x:Uid="/Connections/SectionIdentity"
+            Style="{StaticResource SectionTitleTextStyle}"
+            Margin="0,8,0,8" />
+
+        <toolkit:SettingsCard x:Uid="/Connections/Name">
+          <TextBox
+              x:Uid="/Connections/NameBox"
+              Width="360"
+              Text="{x:Bind ViewModel.Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </toolkit:SettingsCard>
+        <TextBlock
+            Text="{x:Bind ViewModel.NameError, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.NameError), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCriticalBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Margin="16,0,0,0" />
+
+        <toolkit:SettingsCard x:Uid="/Connections/Description">
+          <TextBox
+              x:Uid="/Connections/DescriptionBox"
+              Width="560"
+              HorizontalAlignment="Left"
+              Text="{x:Bind ViewModel.Description, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/Environment">
+          <ComboBox
+              Width="240"
+              ItemsSource="{x:Bind ViewModel.EnvironmentLabels, Mode=OneWay}"
+              SelectedIndex="{x:Bind ViewModel.EnvironmentIndex, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <!-- Servidor -->
+        <TextBlock
+            x:Uid="/Connections/SectionServer"
+            Style="{StaticResource BodyStrongTextBlockStyle}"
+            Margin="0,20,0,8" />
+
+        <toolkit:SettingsCard x:Uid="/Connections/Kind">
+          <ComboBox
+              Width="240"
+              ItemsSource="{x:Bind ViewModel.KindLabels, Mode=OneWay}"
+              SelectedIndex="{x:Bind ViewModel.KindIndex, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/DataSource">
+          <TextBox
+              Width="560"
+              HorizontalAlignment="Left"
+              FontFamily="Cascadia Mono"
+              PlaceholderText="{x:Bind ViewModel.DataSourcePlaceholder, Mode=OneWay}"
+              Text="{x:Bind ViewModel.DataSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </toolkit:SettingsCard>
+        <TextBlock
+            Text="{x:Bind ViewModel.DataSourceError, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.DataSourceError), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCriticalBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Margin="16,0,0,0" />
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/Database"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSqlServer), Mode=OneWay}">
+          <TextBox
+              x:Uid="/Connections/DatabaseBox"
+              Width="240"
+              Text="{x:Bind ViewModel.Database, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/WindowsAuth"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSqlServer), Mode=OneWay}">
+          <ToggleSwitch IsOn="{x:Bind ViewModel.UseWindowsAuthentication, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/Username"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowCredentials), Mode=OneWay}">
+          <TextBox
+              x:Uid="/Connections/UsernameBox"
+              Width="240"
+              Text="{x:Bind ViewModel.Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </toolkit:SettingsCard>
+        <TextBlock
+            Text="{x:Bind ViewModel.UsernameError, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.UsernameError), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCriticalBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Margin="16,0,0,0" />
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/Password"
+
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowCredentials), Mode=OneWay}">
+          <StackPanel Spacing="10">
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowSavedPassword), Mode=OneWay}">
+              <FontIcon
+                  Glyph="&#xE72E;"
+                  FontSize="14"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBlock
+                  x:Uid="/Connections/SavedPassword"
+                  VerticalAlignment="Center"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <Button
+                  x:Uid="/Connections/ChangePassword"
+                  Command="{x:Bind ViewModel.StartChangingPasswordCommand}" />
+            </StackPanel>
+            <PasswordBox
+                x:Name="PasswordInput"
+                x:Uid="/Connections/PasswordBox"
+                Width="360"
+                HorizontalAlignment="Left"
+                PasswordChanged="PasswordInput_PasswordChanged"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowPasswordEditor), Mode=OneWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+
+        <!-- Regras -->
+        <TextBlock
+            x:Uid="/Connections/SectionRules"
+            Style="{StaticResource BodyStrongTextBlockStyle}"
+            Margin="0,20,0,8" />
+
+        <toolkit:SettingsCard x:Uid="/Connections/MaxRows">
+          <NumberBox
+              Width="160"
+              Minimum="1"
+              Maximum="100000"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.RowLimit, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/Timeout">
+          <NumberBox
+              Width="160"
+              Minimum="1"
+              Maximum="3600"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.TimeoutValue, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/RatePerMinute">
+          <NumberBox
+              Width="160"
+              Minimum="1"
+              Maximum="1000"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.RateLimitValue, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/MaxAffected">
+          <NumberBox
+              Width="160"
+              Minimum="0"
+              Maximum="1000000"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.AffectedLimit, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/RequireApproval">
+          <ToggleSwitch IsOn="{x:Bind ViewModel.RequireApprovalForReads, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/Schemas">
+          <TextBox
+              x:Uid="/Connections/SchemasBox"
+              Width="560"
+              MinHeight="88"
+              HorizontalAlignment="Left"
+              AcceptsReturn="True"
+              TextWrapping="Wrap"
+              FontFamily="Cascadia Mono"
+              Text="{x:Bind ViewModel.AllowedSchemasText, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/Blocked">
+          <TextBox
+              Width="560"
+              MinHeight="88"
+              HorizontalAlignment="Left"
+              AcceptsReturn="True"
+              TextWrapping="Wrap"
+              FontFamily="Cascadia Mono"
+              Text="{x:Bind ViewModel.BlockedTablesText, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/Masked">
+          <StackPanel Spacing="8">
+            <TextBox
+                Width="560"
+                MinHeight="120"
+                HorizontalAlignment="Left"
+                AcceptsReturn="True"
+                TextWrapping="Wrap"
+                FontFamily="Cascadia Mono"
+                Text="{x:Bind ViewModel.MaskedColumnsText, Mode=TwoWay}" />
+            <Button
+                x:Uid="/Connections/RestoreDefaults"
+                Command="{x:Bind ViewModel.RestoreDefaultMaskedColumnsCommand}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+
+        <Border Height="16" />
+      </StackPanel>
+      </Grid>
+    </ScrollViewer>
+
+    <!-- Footer: checks on the left, save on the right -->
+    <StackPanel
+        Grid.Row="2"
+        Spacing="12"
+        Padding="32,12,32,16"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="0,1,0,0">
+      <InfoBar
+          IsOpen="{x:Bind ViewModel.HasResult, Mode=OneWay}"
+          Severity="{x:Bind ViewModel.ResultSeverity, Mode=OneWay}"
+          Message="{x:Bind ViewModel.ResultText, Mode=OneWay}"
+          IsClosable="False" />
+
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <Button
+            Grid.Column="0"
+            x:Uid="/Connections/TestConnection"
+            Command="{x:Bind ViewModel.TestConnectionCommand}" />
+        <Button
+            Grid.Column="1"
+            Margin="8,0,0,0"
+            x:Uid="/Connections/CheckPrivileges"
+            Command="{x:Bind ViewModel.CheckPrivilegesCommand}" />
+        <ProgressRing
+            Grid.Column="2"
+            Width="20"
+            Height="20"
+            Margin="12,0,0,0"
+            IsActive="{x:Bind ViewModel.IsBusy, Mode=OneWay}" />
+
+        <Button
+            Grid.Column="4"
+            x:Uid="/Connections/Cancel"
+            Click="Back_Click" />
+        <Button
+            Grid.Column="5"
+            Margin="8,0,0,0"
+            x:Uid="/Connections/Save"
+            Style="{StaticResource AccentButtonStyle}"
+            Command="{x:Bind ViewModel.SaveCommand}" />
+      </Grid>
+    </StackPanel>
+  </Grid>
+</Page>

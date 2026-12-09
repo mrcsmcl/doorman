@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="WelcomeTitle.Text" xml:space="preserve">
+    <value>Bem-vindo ao Doorman</value>
+  </data>
+  <data name="WelcomeText.Text" xml:space="preserve">
+    <value>Guarda as senhas dos seus bancos e deixa as IAs consultarem sem vê-las.</value>
+  </data>
+  <data name="ProtectionTitle.Text" xml:space="preserve">
+    <value>Proteção do cofre</value>
+  </data>
+  <data name="OptionMasterTitle.Text" xml:space="preserve">
+    <value>Senha mestra (recomendado)</value>
+  </data>
+  <data name="OptionMasterText.Text" xml:space="preserve">
+    <value>Pede a senha ao abrir.</value>
+  </data>
+  <data name="OptionNoPasswordTitle.Text" xml:space="preserve">
+    <value>Sem senha mestra</value>
+  </data>
+  <data name="OptionNoPasswordText.Text" xml:space="preserve">
+    <value>Abre sozinho.</value>
+  </data>
+  <data name="NoPasswordWarning.Title" xml:space="preserve">
+    <value>Atenção</value>
+  </data>
+  <data name="NoPasswordWarning.Message" xml:space="preserve">
+    <value>Qualquer programa no seu usuário, inclusive uma IA, conseguirá ler as senhas.</value>
+  </data>
+  <data name="PasswordTitle.Text" xml:space="preserve">
+    <value>Crie a senha mestra</value>
+  </data>
+  <data name="PasswordText.Text" xml:space="preserve">
+    <value>Sem ela, não há como recuperar as senhas.</value>
+  </data>
+  <data name="Password.Header" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="Password.PlaceholderText" xml:space="preserve">
+    <value>Pelo menos 8 caracteres</value>
+  </data>
+  <data name="Confirm.Header" xml:space="preserve">
+    <value>Confirmar senha</value>
+  </data>
+  <data name="Confirm.PlaceholderText" xml:space="preserve">
+    <value>Repita a senha</value>
+  </data>
+  <data name="ServerTitle.Text" xml:space="preserve">
+    <value>Servidor MCP</value>
+  </data>
+  <data name="ServerText.Text" xml:space="preserve">
+    <value>As IAs se conectam em http://127.0.0.1:&lt;porta&gt;/mcp.</value>
+  </data>
+  <data name="Port.Header" xml:space="preserve">
+    <value>Porta</value>
+  </data>
+  <data name="PortHint.Text" xml:space="preserve">
+    <value>Padrão: 7410.</value>
+  </data>
+  <data name="AutoStart.Header" xml:space="preserve">
+    <value>Iniciar o servidor junto com o Doorman</value>
+  </data>
+  <data name="AutoStart.OnContent" xml:space="preserve">
+    <value>Ligado</value>
+  </data>
+  <data name="AutoStart.OffContent" xml:space="preserve">
+    <value>Desligado</value>
+  </data>
+  <data name="BackButton.Content" xml:space="preserve">
+    <value>Voltar</value>
+  </data>
+  <data name="NextButton.Content" xml:space="preserve">
+    <value>Próximo</value>
+  </data>
+  <data name="FinishButton.Content" xml:space="preserve">
+    <value>Concluir</value>
+  </data>
+  <data name="BusyText.Text" xml:space="preserve">
+    <value>Criando o cofre…</value>
+  </data>
+  <data name="StepCounter" xml:space="preserve">
+    <value>Passo {0} de {1}</value>
+  </data>
+  <data name="StrengthFormat" xml:space="preserve">
+    <value>Força da senha: {0}</value>
+  </data>
+  <data name="Strength0" xml:space="preserve">
+    <value>digite uma senha</value>
+  </data>
+  <data name="Strength1" xml:space="preserve">
+    <value>fraca</value>
+  </data>
+  <data name="Strength2" xml:space="preserve">
+    <value>razoável</value>
+  </data>
+  <data name="Strength3" xml:space="preserve">
+    <value>boa</value>
+  </data>
+  <data name="Strength4" xml:space="preserve">
+    <value>forte</value>
+  </data>
+  <data name="PasswordTooShort" xml:space="preserve">
+    <value>Use pelo menos 8 caracteres.</value>
+  </data>
+  <data name="PasswordMismatch" xml:space="preserve">
+    <value>As senhas não coincidem.</value>
+  </data>
+  <data name="InitializeFailed" xml:space="preserve">
+    <value>Não foi possível criar o cofre: {0}</value>
+  </data>
+  <data name="MasterPasswordOption.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Senha mestra (recomendado)</value>
+  </data>
+  <data name="NoPasswordOption.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Sem senha mestra</value>
+  </data>
+</root>

@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="ConnectionPicker.Header" xml:space="preserve">
+    <value>Conexão</value>
+  </data>
+  <data name="Info.Title" xml:space="preserve">
+    <value>Prefira um usuário de banco só de leitura</value>
+  </data>
+  <data name="Info.Message" xml:space="preserve">
+    <value>O que ele não puder fazer, a IA também não faz.</value>
+  </data>
+  <data name="VerifyPrivileges.Content" xml:space="preserve">
+    <value>Verificar privilégios</value>
+  </data>
+  <data name="ReadCard.Header" xml:space="preserve">
+    <value>Leitura (SELECT)</value>
+  </data>
+  <data name="ReadCard.Description" xml:space="preserve">
+    <value>Sempre permitida.</value>
+  </data>
+  <data name="ReadApproval.Content" xml:space="preserve">
+    <value>Pedir aprovação para leitura</value>
+  </data>
+  <data name="AllowSwitch.OnContent" xml:space="preserve">
+    <value>Permitido</value>
+  </data>
+  <data name="AllowSwitch.OffContent" xml:space="preserve">
+    <value>Negado</value>
+  </data>
+  <data name="RequireApproval.Content" xml:space="preserve">
+    <value>Pedir aprovação</value>
+  </data>
+  <data name="Warning.Title" xml:space="preserve">
+    <value>Produção sem aprovação</value>
+  </data>
+  <data name="Warning.Message" xml:space="preserve">
+    <value>Produção com permissões sem aprovação.</value>
+  </data>
+  <data name="CopyFrom.Content" xml:space="preserve">
+    <value>Copiar de outra conexão</value>
+  </data>
+  <data name="BlockAll.Content" xml:space="preserve">
+    <value>Bloquear tudo</value>
+  </data>
+  <data name="EmptyTitle.Text" xml:space="preserve">
+    <value>Nenhuma conexão</value>
+  </data>
+  <data name="EmptyText.Text" xml:space="preserve">
+    <value>Cadastre uma em Conexões.</value>
+  </data>
+  <data name="NoOtherConnections" xml:space="preserve">
+    <value>Não há outras conexões.</value>
+  </data>
+  <data name="BlockAllTitle" xml:space="preserve">
+    <value>Bloquear tudo?</value>
+  </data>
+  <data name="BlockAllText" xml:space="preserve">
+    <value>Tudo volta a ser só leitura.</value>
+  </data>
+  <data name="BlockAllConfirm" xml:space="preserve">
+    <value>Bloquear tudo</value>
+  </data>
+  <data name="PrivilegeCheckedAt" xml:space="preserve">
+    <value>Verificado às {0}</value>
+  </data>
+  <data name="Perm_Insert" xml:space="preserve">
+    <value>INSERT</value>
+  </data>
+  <data name="Perm_Update" xml:space="preserve">
+    <value>UPDATE</value>
+  </data>
+  <data name="Perm_Delete" xml:space="preserve">
+    <value>DELETE</value>
+  </data>
+  <data name="Perm_Merge" xml:space="preserve">
+    <value>MERGE</value>
+  </data>
+  <data name="Perm_Ddl" xml:space="preserve">
+    <value>CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT, SELECT INTO</value>
+  </data>
+  <data name="Perm_ProceduralCode" xml:space="preserve">
+    <value>Blocos PL/SQL e T-SQL, EXEC, CALL</value>
+  </data>
+  <data name="Perm_MultipleStatements" xml:space="preserve">
+    <value>Mais de uma instrução por chamada</value>
+  </data>
+  <data name="Perm_RowLocking" xml:space="preserve">
+    <value>FOR UPDATE, UPDLOCK, XLOCK, HOLDLOCK, TABLOCKX</value>
+  </data>
+  <data name="Perm_RemoteObjects" xml:space="preserve">
+    <value>Database links, linked servers, OPENQUERY, OPENROWSET</value>
+  </data>
+  <data name="NoteDdl" xml:space="preserve">
+    <value>No Oracle não dá para desfazer. Roda sozinha.</value>
+  </data>
+  <data name="NoteProcedural" xml:space="preserve">
+    <value>Não é inspecionado e pode fazer commit sozinho.</value>
+  </data>
+  <data name="NoteMultiple" xml:space="preserve">
+    <value>Tudo numa transação.</value>
+  </data>
+</root>

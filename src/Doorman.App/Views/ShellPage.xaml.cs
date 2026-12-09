@@ -1,0 +1,94 @@
+using Doorman.App.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+
+namespace Doorman.App.Views;
+
+/// <summary>Main screen after unlocking: navigation pane, header row and the content frame.</summary>
+public sealed partial class ShellPage : Page
+{
+    /// <summary>Navigation tag to page. Tags are also the suffix of the PageTitle* resources in Shell.resw.</summary>
+    private static readonly IReadOnlyDictionary<string, Type> Pages = new Dictionary<string, Type>
+    {
+        ["Dashboard"] = typeof(DashboardPage),
+        ["Connections"] = typeof(ConnectionsPage),
+        ["Permissions"] = typeof(PermissionsPage),
+        ["Clients"] = typeof(ClientsPage),
+        ["Activity"] = typeof(ActivityPage),
+        ["History"] = typeof(HistoryPage),
+        ["Settings"] = typeof(SettingsPage),
+    };
+
+    private bool _started;
+
+    public ShellPage()
+    {
+        ViewModel = App.Current.Services.Get<ShellViewModel>();
+        InitializeComponent();
+        Current = this;
+        Loaded += OnLoaded;
+        Unloaded += (_, _) =>
+        {
+            if (ReferenceEquals(Current, this))
+            {
+                Current = null;
+            }
+        };
+    }
+
+    /// <summary>The shell that is on screen (null while the vault is locked or being set up). Lets a page open another screen.</summary>
+    public static ShellPage? Current { get; private set; }
+
+    public ShellViewModel ViewModel { get; }
+
+    /// <summary>Opens the screen with this navigation tag, the same as clicking its menu item.</summary>
+    public void NavigateTo(string tag)
+    {
+        if (Pages.ContainsKey(tag))
+        {
+            Navigate(tag);
+        }
+    }
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_started)
+        {
+            return;
+        }
+
+        _started = true;
+
+        // The start page is requested once (first run opens Connections); later unlocks open the Dashboard.
+        var requested = App.Current.StartPage;
+        App.Current.StartPage = null;
+        Navigate(requested is not null && Pages.ContainsKey(requested) ? requested : "Dashboard");
+    }
+
+    private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer is { Tag: string tag })
+        {
+            Navigate(tag);
+        }
+    }
+
+    private void Navigate(string tag)
+    {
+        var pageType = Pages[tag];
+        if (ContentFrame.SourcePageType != pageType)
+        {
+            ContentFrame.Navigate(pageType);
+        }
+
+        ViewModel.ShowPage(tag);
+
+        var item = Nav.MenuItems.Concat(Nav.FooterMenuItems)
+            .OfType<NavigationViewItem>()
+            .FirstOrDefault(i => i.Tag as string == tag);
+        if (item is not null)
+        {
+            Nav.SelectedItem = item;
+        }
+    }
+}

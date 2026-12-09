@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.PermissionsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:vm="using:Doorman.App.ViewModels"
+    xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
+    xmlns:shared="using:Doorman.App.Views.Shared"
+    Background="Transparent">
+
+  <Page.Resources>
+    <DataTemplate x:Key="PermissionCardTemplate" x:DataType="vm:PermissionItemViewModel">
+      <StackPanel Spacing="4">
+        <toolkit:SettingsCard
+            Header="{x:Bind Title, Mode=OneTime}"
+            Description="{x:Bind Description, Mode=OneTime}">
+          <toolkit:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="{x:Bind Glyph, Mode=OneTime}" />
+          </toolkit:SettingsCard.HeaderIcon>
+          <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
+            <ToggleSwitch
+                x:Uid="/Permissions/AllowSwitch"
+                IsOn="{x:Bind IsAllowed, Mode=TwoWay}" />
+            <CheckBox
+                x:Uid="/Permissions/RequireApproval"
+                IsChecked="{x:Bind RequiresApproval, Mode=TwoWay}"
+                IsEnabled="{x:Bind IsAllowed, Mode=OneWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+        <InfoBar
+            Severity="Warning"
+            IsClosable="False"
+            IsOpen="True"
+            Message="{x:Bind Note, Mode=OneTime}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(Note), Mode=OneTime}" />
+      </StackPanel>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ConnectionOptionTemplate" x:DataType="vm:ConnectionOption">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="{x:Bind Name, Mode=OneTime}" VerticalAlignment="Center" />
+        <Border Style="{StaticResource StatusBadgeBorderStyle}" Background="{x:Bind EnvironmentBackground, Mode=OneTime}">
+          <TextBlock
+              Text="{x:Bind EnvironmentText, Mode=OneTime}"
+              Foreground="{x:Bind EnvironmentForeground, Mode=OneTime}"
+              Style="{StaticResource CaptionTextBlockStyle}" />
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+  </Page.Resources>
+
+  <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+    <!-- One left edge: the column starts at the page gutter, like the title in the shell header. -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="{StaticResource PageListMaxWidth}" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+    <StackPanel Spacing="{StaticResource CardSpacing}">
+      <StackPanel.ChildrenTransitions>
+        <TransitionCollection>
+          <EntranceThemeTransition IsStaggeringEnabled="True" />
+        </TransitionCollection>
+      </StackPanel.ChildrenTransitions>
+
+      <!-- Empty state -->
+      <StackPanel
+          Spacing="12"
+          Margin="0,48,0,0"
+          HorizontalAlignment="Center"
+          Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasConnections), Mode=OneWay}">
+        <FontIcon
+            Glyph="&#xE8D7;"
+            FontSize="40"
+            HorizontalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock
+            x:Uid="/Permissions/EmptyTitle"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center" />
+        <TextBlock
+            x:Uid="/Permissions/EmptyText"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center"
+            TextWrapping="Wrap"
+            MaxWidth="480" />
+      </StackPanel>
+
+      <StackPanel Spacing="12" Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasConnections), Mode=OneWay}">
+
+        <!-- Connection picker -->
+        <toolkit:SettingsCard x:Uid="/Permissions/ConnectionPicker">
+          <ComboBox
+              Width="320"
+              ItemsSource="{x:Bind ViewModel.ConnectionOptions, Mode=OneWay}"
+              SelectedItem="{x:Bind ViewModel.SelectedConnection, Mode=TwoWay}"
+              ItemTemplate="{StaticResource ConnectionOptionTemplate}" />
+        </toolkit:SettingsCard>
+
+        <!-- Reminder about the database user -->
+        <InfoBar
+            x:Uid="/Permissions/Info"
+            Severity="Informational"
+            IsClosable="False"
+            IsOpen="True">
+          <InfoBar.ActionButton>
+            <Button
+                x:Uid="/Permissions/VerifyPrivileges"
+                Command="{x:Bind ViewModel.VerifyPrivilegesCommand}" />
+          </InfoBar.ActionButton>
+        </InfoBar>
+
+        <!-- Result of the privilege check, inline -->
+        <InfoBar
+            Severity="{x:Bind ViewModel.ResultSeverity, Mode=OneWay}"
+            Message="{x:Bind ViewModel.ResultText, Mode=OneWay}"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasResult), Mode=OneWay}"
+            IsOpen="True"
+            IsClosable="False" />
+        <TextBlock
+            Text="{x:Bind ViewModel.CheckedAtText, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.CheckedAtText), Mode=OneWay}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+
+        <!-- Production without approval -->
+        <InfoBar
+            x:Uid="/Permissions/Warning"
+            Severity="Warning"
+            IsClosable="False"
+            IsOpen="True"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowProductionWarning), Mode=OneWay}" />
+
+        <!-- Read rule -->
+        <toolkit:SettingsCard
+            x:Uid="/Permissions/ReadCard">
+          <toolkit:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE8F1;" />
+          </toolkit:SettingsCard.HeaderIcon>
+          <CheckBox
+              x:Uid="/Permissions/ReadApproval"
+              IsChecked="{x:Bind ViewModel.RequireApprovalForReads, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
+        <!-- One card per SqlPermission -->
+        <ItemsControl
+            ItemsSource="{x:Bind ViewModel.Items}"
+            ItemTemplate="{StaticResource PermissionCardTemplate}">
+          <ItemsControl.ItemContainerTransitions>
+            <TransitionCollection>
+              <AddDeleteThemeTransition />
+              <RepositionThemeTransition />
+            </TransitionCollection>
+          </ItemsControl.ItemContainerTransitions>
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="8" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+        </ItemsControl>
+
+        <!-- Bulk actions -->
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,12,0,0">
+          <Button
+              x:Uid="/Permissions/CopyFrom"
+              Click="CopyFrom_Click" />
+          <Button
+              x:Uid="/Permissions/BlockAll"
+              Click="BlockAll_Click" />
+        </StackPanel>
+      </StackPanel>
+    </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</Page>

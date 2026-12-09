@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+
+  <data name="HeroActive" xml:space="preserve"><value>O Doorman está ativo</value></data>
+  <data name="HeroPaused" xml:space="preserve"><value>O Doorman está pausado</value></data>
+  <data name="HeroLocked" xml:space="preserve"><value>O Doorman está bloqueado</value></data>
+  <data name="HeroServerStopped" xml:space="preserve"><value>O servidor está parado</value></data>
+  <data name="HeroConnectionsNone" xml:space="preserve"><value>Nenhuma conexão ativa</value></data>
+  <data name="HeroConnectionsOne" xml:space="preserve"><value>1 conexão ativa</value></data>
+  <data name="HeroConnectionsMany" xml:space="preserve"><value>{0} conexões ativas</value></data>
+  <data name="HeroClientsNone" xml:space="preserve"><value>Nenhum cliente conectado</value></data>
+  <data name="HeroClientsOne" xml:space="preserve"><value>1 cliente conectado</value></data>
+  <data name="HeroClientsMany" xml:space="preserve"><value>{0} clientes conectados</value></data>
+  <data name="CopyAddressText.Text" xml:space="preserve"><value>Copiar endereço</value></data>
+  <data name="RestartServer.Content" xml:space="preserve"><value>Reiniciar servidor</value></data>
+
+  <data name="PendingBanner.Title" xml:space="preserve"><value>Aprovação pendente</value></data>
+  <data name="PendingBannerOne" xml:space="preserve"><value>1 pedido aguarda a sua resposta.</value></data>
+  <data name="PendingBannerMany" xml:space="preserve"><value>{0} pedidos aguardam a sua resposta.</value></data>
+  <data name="SeePending.Content" xml:space="preserve"><value>Ver pedidos</value></data>
+
+  <data name="VaultDetailNotCreated" xml:space="preserve"><value>O cofre ainda não foi criado.</value></data>
+  <data name="VaultDetailPassword" xml:space="preserve"><value>Protegido pela senha mestra.</value></data>
+  <data name="VaultDetailBoth" xml:space="preserve"><value>Senha mestra e usuário do Windows.</value></data>
+  <data name="VaultDetailWindows" xml:space="preserve"><value>Abre com o usuário do Windows.</value></data>
+  <data name="ServerRunning" xml:space="preserve"><value>Em execução</value></data>
+  <data name="ServerStopped" xml:space="preserve"><value>Parado</value></data>
+  <data name="ClientsNone" xml:space="preserve"><value>Nenhum nos últimos 15 minutos.</value></data>
+  <data name="PendingWaiting" xml:space="preserve"><value>Aguardando a sua resposta.</value></data>
+  <data name="PendingNone" xml:space="preserve"><value>Nenhuma aguardando.</value></data>
+
+  <data name="TodayTitle.Text" xml:space="preserve"><value>Hoje</value></data>
+  <data name="KpiTotal.Text" xml:space="preserve"><value>Pedidos</value></data>
+  <data name="KpiExecuted.Text" xml:space="preserve"><value>Executadas</value></data>
+  <data name="KpiBlocked.Text" xml:space="preserve"><value>Bloqueadas</value></data>
+  <data name="KpiDenied.Text" xml:space="preserve"><value>Negadas</value></data>
+  <data name="KpiFailed.Text" xml:space="preserve"><value>Erros</value></data>
+  <data name="KpiAverage.Text" xml:space="preserve"><value>Tempo médio</value></data>
+
+  <data name="ChartTitle.Text" xml:space="preserve"><value>Últimas 24 horas</value></data>
+  <data name="LegendExecuted.Text" xml:space="preserve"><value>Executadas</value></data>
+  <data name="LegendNotExecuted.Text" xml:space="preserve"><value>Não executadas</value></data>
+  <data name="HourLabel" xml:space="preserve"><value>{0:00}h</value></data>
+  <data name="BarTooltip" xml:space="preserve"><value>{0}: {1} executadas, {2} não executadas</value></data>
+
+  <data name="ActiveConnectionsTitle.Text" xml:space="preserve"><value>Conexões ativas</value></data>
+  <data name="SeeConnections.Content" xml:space="preserve"><value>Ver conexões</value></data>
+  <data name="ActiveConnectionsEmpty.Text" xml:space="preserve"><value>Nenhuma conexão ativa.</value></data>
+  <data name="ConnectionUntil" xml:space="preserve"><value>até {0}</value></data>
+  <data name="ConnectionUntilDate" xml:space="preserve"><value>até {0} {1}</value></data>
+
+  <data name="RecentTitle.Text" xml:space="preserve"><value>Pedidos recentes</value></data>
+  <data name="SeeHistory.Content" xml:space="preserve"><value>Ver histórico</value></data>
+  <data name="RecentEmpty.Text" xml:space="preserve"><value>Nenhum pedido ainda.</value></data>
+  <data name="ColTime.Text" xml:space="preserve"><value>Data e hora</value></data>
+  <data name="ColClient.Text" xml:space="preserve"><value>Cliente</value></data>
+  <data name="ColConnection.Text" xml:space="preserve"><value>Conexão</value></data>
+  <data name="ColTool.Text" xml:space="preserve"><value>Ferramenta</value></data>
+  <data name="ColOutcome.Text" xml:space="preserve"><value>Situação</value></data>
+  <data name="ColReason.Text" xml:space="preserve"><value>Motivo</value></data>
+</root>

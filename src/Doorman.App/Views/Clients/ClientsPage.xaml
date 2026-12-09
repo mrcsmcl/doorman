@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.ClientsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:vm="using:Doorman.App.ViewModels"
+    xmlns:shared="using:Doorman.App.Views.Shared"
+    Background="Transparent">
+
+  <Page.Resources>
+    <DataTemplate x:Key="ClientCardTemplate" x:DataType="vm:ClientItemViewModel">
+      <Border Style="{StaticResource CardBorderStyle}">
+        <Grid ColumnSpacing="16">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <!-- Kind icon -->
+          <Border
+              Grid.Column="0"
+              Width="40"
+              Height="40"
+              VerticalAlignment="Top"
+              Background="{ThemeResource ControlFillColorSecondaryBrush}"
+              CornerRadius="8">
+            <FontIcon
+                Glyph="{x:Bind Glyph, Mode=OneWay}"
+                FontSize="18"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center" />
+          </Border>
+
+          <!-- Name, kind, token, last seen, connections -->
+          <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock
+                  Text="{x:Bind Name, Mode=OneWay}"
+                  Style="{StaticResource BodyStrongTextBlockStyle}"
+                  VerticalAlignment="Center" />
+              <Border Style="{StaticResource StatusBadgeBorderStyle}" Background="{ThemeResource ControlFillColorSecondaryBrush}">
+                <TextBlock
+                    Text="{x:Bind KindText, Mode=OneWay}"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
+              </Border>
+            </StackPanel>
+            <TextBlock
+                Text="{x:Bind TokenText, Mode=OneWay}"
+                FontFamily="Cascadia Mono"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock
+                Text="{x:Bind LastSeenText, Mode=OneWay}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock
+                Text="{x:Bind ConnectionsText, Mode=OneWay}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                TextWrapping="Wrap" />
+          </StackPanel>
+
+          <!-- Controls -->
+          <StackPanel
+              Grid.Column="2"
+              Orientation="Horizontal"
+              Spacing="12"
+              VerticalAlignment="Center">
+            <ToggleSwitch
+                x:Uid="/Clients/ActiveSwitch"
+                IsOn="{x:Bind IsEnabled, Mode=OneWay}"
+                Toggled="ActiveSwitch_Toggled" />
+
+            <Button Padding="10,6">
+              <FontIcon Glyph="&#xE712;" FontSize="14" />
+              <Button.Flyout>
+                <MenuFlyout>
+                  <MenuFlyoutItem x:Uid="/Clients/MenuEdit" Command="{x:Bind EditCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE70F;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutItem x:Uid="/Clients/MenuShowConfig" Command="{x:Bind ShowConfigCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE943;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutItem x:Uid="/Clients/MenuRegenerate" Command="{x:Bind RegenerateCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE72C;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem x:Uid="/Clients/MenuDelete" Command="{x:Bind DeleteCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE74D;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </DataTemplate>
+  </Page.Resources>
+
+  <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
+    <!-- One left edge: the column starts at the page gutter, like the title in the shell header. -->
+    <Grid>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MaxWidth="{StaticResource PageListMaxWidth}" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+    <StackPanel Spacing="{StaticResource CardSpacing}">
+      <StackPanel.ChildrenTransitions>
+        <TransitionCollection>
+          <EntranceThemeTransition IsStaggeringEnabled="True" />
+        </TransitionCollection>
+      </StackPanel.ChildrenTransitions>
+
+      <!-- Warning when tokens are not required -->
+      <InfoBar
+          x:Uid="/Clients/Warning"
+          Severity="Warning"
+          IsClosable="False"
+          IsOpen="{x:Bind ViewModel.ShowTokenWarning, Mode=OneWay}" />
+
+      <Grid>
+        <Button
+            x:Uid="/Clients/NewClient"
+            HorizontalAlignment="Right"
+            Style="{StaticResource AccentButtonStyle}"
+            Click="NewClient_Click" />
+      </Grid>
+
+      <!-- Empty state -->
+      <StackPanel
+          Spacing="12"
+          Margin="0,48,0,0"
+          HorizontalAlignment="Center"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsEmpty), Mode=OneWay}">
+        <FontIcon
+            Glyph="&#xE77B;"
+            FontSize="40"
+            HorizontalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock
+            x:Uid="/Clients/EmptyTitle"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center" />
+        <TextBlock
+            x:Uid="/Clients/EmptyText"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center"
+            TextWrapping="Wrap"
+            MaxWidth="480" />
+        <Button
+            x:Uid="/Clients/EmptyNewClient"
+            HorizontalAlignment="Center"
+            Style="{StaticResource AccentButtonStyle}"
+            Click="NewClient_Click" />
+      </StackPanel>
+
+      <!-- Cards -->
+      <ItemsControl
+          ItemsSource="{x:Bind ViewModel.Items}"
+          ItemTemplate="{StaticResource ClientCardTemplate}"
+          Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.IsEmpty), Mode=OneWay}">
+        <ItemsControl.ItemContainerTransitions>
+          <TransitionCollection>
+            <AddDeleteThemeTransition />
+            <RepositionThemeTransition />
+          </TransitionCollection>
+        </ItemsControl.ItemContainerTransitions>
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="12" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+      </ItemsControl>
+    </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</Page>
