@@ -38,7 +38,8 @@ public sealed class DoormanTools
         "Lists the database connections this client may use in Doorman. Use the returned 'name' as the " +
         "'connection' argument of the other tools. Hosts, users and passwords are never returned. " +
         "'allowedOperations' lists what execute_sql may do on that connection. 'approvalRequired' lists " +
-        "operations that wait for the user's approval in Doorman, which can take up to a few minutes.")]
+        "operations that wait for the user's approval in Doorman, which can take up to a few minutes. " +
+        "'instructions' holds the user's notes about that connection; read them and follow them when you use it.")]
     public Task<CallToolResult> ListConnectionsAsync(McpServer server, CancellationToken cancellationToken) =>
         InvokeAsync(
             server,

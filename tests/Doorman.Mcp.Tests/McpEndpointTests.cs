@@ -153,6 +153,20 @@ public sealed class McpEndpointTests
     }
 
     [Fact]
+    public async Task ListConnectionsReturnsInstructions()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: false);
+        await using var mcp = await ConnectAsync(harness.Port, token: null);
+
+        var result = await mcp.CallToolAsync("list_connections", cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        var item = payload["connections"]!.AsArray()[0]!;
+        Assert.Equal("Orders tables start with ORD_.", item["instructions"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task AnonymousCallUsesAgentNameWhenTokensAreOptional()
     {
         await using var harness = await Harness.StartAsync(requireToken: false);

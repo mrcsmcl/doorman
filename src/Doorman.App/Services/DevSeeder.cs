@@ -32,6 +32,7 @@ internal static class DevSeeder
         {
             Name = "VENDAS_DEV",
             Description = "Banco de vendas (desenvolvimento)",
+            AiInstructions = "Tabelas de pedidos começam com PED_. Use sempre o filtro de data nas consultas de vendas.",
             Kind = DatabaseKind.Oracle,
             Environment = EnvironmentKind.Development,
             DataSource = "db-dev:1521/VENDAS",
