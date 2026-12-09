@@ -78,6 +78,7 @@ public partial class App : Application
 
         Services.Get<IdleLockMonitor>().Start();
         Services.Get<HistoryJanitor>().Start();
+        Services.Get<UpdateService>().Start();
 
         // A second Doorman.exe redirects its activation here (see Program.cs): show the window.
         AppInstance.GetCurrent().Activated += (_, _) => _dispatcher.TryEnqueue(ShowWindow);

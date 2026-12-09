@@ -268,4 +268,37 @@
   <data name="StartupFailed" xml:space="preserve">
     <value>Não foi possível alterar.</value>
   </data>
+  <data name="SectionUpdates.Text" xml:space="preserve">
+    <value>Atualizações</value>
+  </data>
+  <data name="UpdatesVersion.Header" xml:space="preserve">
+    <value>Versão atual</value>
+  </data>
+  <data name="CheckForUpdates.Header" xml:space="preserve">
+    <value>Procurar atualizações automaticamente</value>
+  </data>
+  <data name="CheckNowButton.Content" xml:space="preserve">
+    <value>Procurar agora</value>
+  </data>
+  <data name="UpdateStatusIdle" xml:space="preserve">
+    <value>Procurar novas versões</value>
+  </data>
+  <data name="UpdateStatusChecking" xml:space="preserve">
+    <value>Procurando...</value>
+  </data>
+  <data name="UpdateStatusUpToDate" xml:space="preserve">
+    <value>Você está na versão mais recente</value>
+  </data>
+  <data name="UpdateStatusAvailable" xml:space="preserve">
+    <value>Versão {0} disponível</value>
+  </data>
+  <data name="UpdateStatusFailed" xml:space="preserve">
+    <value>Não foi possível procurar agora</value>
+  </data>
+  <data name="UpdateStatusNoRepository" xml:space="preserve">
+    <value>Atualização indisponível nesta cópia (compilação local)</value>
+  </data>
+  <data name="UpdateStatusNotInstalled" xml:space="preserve">
+    <value>Atualização indisponível nesta cópia (não instalada pelo MSI)</value>
+  </data>
 </root>
