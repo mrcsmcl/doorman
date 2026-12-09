@@ -1,0 +1,98 @@
+namespace Doorman.Gateway;
+
+using Doorman.Core;
+
+/// <summary>English messages addressed to the AI. They say what the user has to enable in Doorman.</summary>
+internal static class GatewayMessages
+{
+    public const string VaultLocked = "Doorman is locked. Ask the user to unlock it.";
+
+    public const string Paused = "Doorman is paused by the user. Ask the user to resume it.";
+
+    public const string NoStatement = "No SQL statement was found in the text sent.";
+
+    public const string RunQuerySingleSelect =
+        "run_query accepts exactly one plain SELECT or WITH statement. Use execute_sql for other statements; " +
+        "the user may need to enable the matching permissions in Doorman.";
+
+    public const string DdlMustBeAlone =
+        "DDL statements (CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT) must be sent alone, " +
+        "in their own execute_sql call.";
+
+    public const string ApprovalCancelled = "The request was cancelled while waiting for the user's approval.";
+
+    public const string Cancelled = "The request was cancelled.";
+
+    public const string Unexpected =
+        "Doorman could not complete the request because of an internal error. The user can read the Doorman log.";
+
+    public static string UnknownConnection(string name) =>
+        $"No connection named '{name}' exists in Doorman. Call list_connections to see the connections you can use.";
+
+    public static string ConnectionDisabled(string connection) =>
+        $"Connection '{connection}' is disabled in Doorman. The user can enable it in Doorman.";
+
+    public static string ClientNotAllowed(string connection) =>
+        $"This client is not allowed to use connection '{connection}'. The user can allow it in Doorman.";
+
+    public static string RateLimited(string connection, int maxPerMinute) =>
+        $"Connection '{connection}' accepts at most {maxPerMinute} requests per minute. Wait a minute before trying again.";
+
+    public static string ParseError(string? analysisError) =>
+        string.IsNullOrWhiteSpace(analysisError) ? "The SQL could not be read." : analysisError;
+
+    public static string StatementNotAllowed(StatementKind kind) =>
+        $"Statements of kind '{kind}' are never allowed. Doorman manages transactions itself: " +
+        "COMMIT, ROLLBACK, SAVEPOINT, SET TRANSACTION and ALTER SESSION are refused.";
+
+    public static string SchemaNotAllowed(string connection, string objectName) =>
+        $"The schema of '{objectName}' is not allowed on connection '{connection}'. " +
+        "The user can change the allowed schemas in Doorman.";
+
+    public static string TableBlocked(string connection, string objectName) =>
+        $"Table '{objectName}' is blocked on connection '{connection}'. The user can change the blocked tables in Doorman.";
+
+    public static string PermissionDenied(string connection, SqlPermission permission) =>
+        $"{OperationName(permission)} is not allowed on connection '{connection}'. " +
+        "The user can enable it in Doorman, screen Permissões.";
+
+    public static string ApprovalDenied(string connection) =>
+        $"The user denied this request for connection '{connection}' in Doorman. " +
+        "Do not retry it unless the user asks you to.";
+
+    public static string ApprovalExpired(string connection) =>
+        $"The approval request for connection '{connection}' expired without an answer. " +
+        "Ask the user to approve it in Doorman, then try again.";
+
+    public static string Timeout(string connection, int seconds) =>
+        $"The query on connection '{connection}' did not finish within {seconds} seconds and was stopped. " +
+        "The user can raise the timeout in Doorman.";
+
+    public static string AffectedRowsLimitExceeded(string connection, int actual, int limit) =>
+        $"The statements would affect {actual} rows, above the limit of {limit} for connection '{connection}'. " +
+        "Everything was rolled back. The user can raise the limit in Doorman.";
+
+    public static string DatabaseError(string connection, string databaseMessage) =>
+        $"The database returned an error on connection '{connection}': {databaseMessage}";
+
+    public static string TableNotFound(string table) =>
+        $"Table '{table}' was not found or is not visible to the database user.";
+
+    /// <summary>Upper snake case name of a permission, as used in the list_connections operations.</summary>
+    public static string OperationName(SqlPermission permission)
+    {
+        var name = permission.ToString();
+        var chars = new List<char>(name.Length + 4);
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (i > 0 && char.IsUpper(name[i]))
+            {
+                chars.Add('_');
+            }
+
+            chars.Add(char.ToUpperInvariant(name[i]));
+        }
+
+        return new string(chars.ToArray());
+    }
+}

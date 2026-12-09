@@ -1,0 +1,66 @@
+namespace Doorman.Gateway.Tests.Fakes;
+
+using Doorman.Core;
+
+/// <summary>Records calls and returns configurable results. Honors cancellation tokens.</summary>
+internal sealed class FakeProvider : IDatabaseProvider
+{
+    public DatabaseKind Kind => DatabaseKind.Oracle;
+
+    public List<ExecutionRequest> Requests { get; } = [];
+
+    public List<string?> Passwords { get; } = [];
+
+    public List<(string? Schema, string? NameFilter, int MaxResults)> ListCalls { get; } = [];
+
+    public List<string> DescribeCalls { get; } = [];
+
+    /// <summary>Behaviour of ExecuteAsync. Defaults to <see cref="Result"/>.</summary>
+    public Func<ExecutionRequest, CancellationToken, Task<ExecutionResult>>? OnExecute { get; set; }
+
+    public ExecutionResult Result { get; set; } = new();
+
+    public IReadOnlyList<TableInfo> Tables { get; set; } = [];
+
+    /// <summary>Null means "not found".</summary>
+    public TableDescription? Description { get; set; }
+
+    public string BuildConnectionString(ConnectionProfile profile, string? password) => throw new NotSupportedException();
+
+    public Task<string> TestConnectionAsync(ConnectionProfile profile, string? password, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<PrivilegeReport> CheckPrivilegesAsync(ConnectionProfile profile, string? password, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<IReadOnlyList<TableInfo>> ListTablesAsync(
+        ConnectionProfile profile, string? password, string? schema, string? nameFilter, int maxResults,
+        CancellationToken cancellationToken)
+    {
+        ListCalls.Add((schema, nameFilter, maxResults));
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Tables);
+    }
+
+    public Task<TableDescription?> DescribeTableAsync(
+        ConnectionProfile profile, string? password, string table, CancellationToken cancellationToken)
+    {
+        DescribeCalls.Add(table);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Description);
+    }
+
+    public async Task<ExecutionResult> ExecuteAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request, CancellationToken cancellationToken)
+    {
+        Requests.Add(request);
+        Passwords.Add(password);
+        if (OnExecute is not null)
+        {
+            return await OnExecute(request, cancellationToken).ConfigureAwait(false);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return Result;
+    }
+}
