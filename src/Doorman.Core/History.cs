@@ -1,0 +1,106 @@
+namespace Doorman.Core;
+
+public enum RequestOutcome
+{
+    Executed,
+
+    /// <summary>Stopped by a rule (vault locked, paused, permission, limits...).</summary>
+    Blocked,
+
+    /// <summary>The user denied the approval or let it expire.</summary>
+    Denied,
+
+    /// <summary>Database error or timeout.</summary>
+    Failed,
+
+    /// <summary>Cancelled by the user from the "Em uso" screen.</summary>
+    Cancelled,
+}
+
+/// <summary>Why a request did not execute. Translated in the UI by enum name.</summary>
+public enum BlockReason
+{
+    VaultLocked,
+    Paused,
+    UnknownConnection,
+    ConnectionDisabled,
+    ClientNotAllowed,
+    RateLimited,
+    ParseError,
+    StatementNotAllowed,
+    RunQueryRequiresSingleSelect,
+    SchemaNotAllowed,
+    TableBlocked,
+    DdlMustBeAlone,
+    PermissionDenied,
+    ApprovalDenied,
+    ApprovalExpired,
+    Timeout,
+    CancelledByUser,
+    AffectedRowsLimitExceeded,
+    DatabaseError,
+}
+
+/// <summary>One request made by an AI. Query results are never stored.</summary>
+public sealed record HistoryEntry
+{
+    public long Id { get; init; }
+    public DateTimeOffset Timestamp { get; init; }
+    public Guid? ClientId { get; init; }
+    public required string ClientName { get; init; }
+    public Guid? ConnectionId { get; init; }
+    public string? ConnectionName { get; init; }
+
+    /// <summary>MCP tool name: list_connections, list_tables, describe_table, run_query, execute_sql.</summary>
+    public required string Tool { get; init; }
+
+    /// <summary>Comma-separated <see cref="StatementKind"/> names, e.g. "Update,Select". Empty when there was no SQL.</summary>
+    public string Operations { get; init; } = "";
+
+    /// <summary>SQL text encrypted by the vault. Null when there was no SQL or the vault was locked.</summary>
+    public byte[]? EncryptedSql { get; init; }
+
+    public long? DurationMs { get; init; }
+    public int? RowCount { get; init; }
+    public int? AffectedRows { get; init; }
+    public RequestOutcome Outcome { get; init; }
+    public BlockReason? Reason { get; init; }
+
+    /// <summary>Non-sensitive detail for the reason, e.g. the permission or table name.</summary>
+    public string? ReasonDetail { get; init; }
+
+    /// <summary>Database error message encrypted by the vault (it may contain data values).</summary>
+    public byte[]? EncryptedError { get; init; }
+}
+
+public sealed record HistoryFilter
+{
+    public DateTimeOffset? From { get; init; }
+    public DateTimeOffset? To { get; init; }
+    public Guid? ConnectionId { get; init; }
+    public Guid? ClientId { get; init; }
+    public RequestOutcome? Outcome { get; init; }
+    public int Skip { get; init; }
+    public int Take { get; init; } = 100;
+}
+
+/// <summary>Items ordered newest first.</summary>
+public sealed record HistoryPage(IReadOnlyList<HistoryEntry> Items, int TotalCount);
+
+public sealed record HourlyBucket(DateTimeOffset HourStart, int Executed, int NotExecuted);
+
+public sealed record HistoryStats
+{
+    public int Total { get; init; }
+    public int Executed { get; init; }
+    public int Blocked { get; init; }
+    public int Denied { get; init; }
+    public int Failed { get; init; }
+    public int Cancelled { get; init; }
+
+    /// <summary>Average duration of executed requests; 0 when none.</summary>
+    public double AverageDurationMs { get; init; }
+
+    /// <summary>One bucket per hour from the hour containing "since" up to the hour containing "until", zero-filled.</summary>
+    public IReadOnlyList<HourlyBucket> PerHour { get; init; } = [];
+}

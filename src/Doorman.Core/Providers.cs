@@ -1,0 +1,84 @@
+namespace Doorman.Core;
+
+public sealed record TableInfo(string Schema, string Name, string Type, string? Comment);
+
+public sealed record ColumnDescription
+{
+    public required string Name { get; init; }
+    public required string DataType { get; init; }
+    public bool IsNullable { get; init; }
+    public int? Length { get; init; }
+    public int? Precision { get; init; }
+    public int? Scale { get; init; }
+    public string? Comment { get; init; }
+}
+
+public sealed record ForeignKeyDescription(
+    string Name,
+    IReadOnlyList<string> Columns,
+    string ReferencedTable,
+    IReadOnlyList<string> ReferencedColumns);
+
+public sealed record IndexDescription(string Name, IReadOnlyList<string> Columns, bool IsUnique);
+
+public sealed record TableDescription
+{
+    public required string Schema { get; init; }
+    public required string Name { get; init; }
+
+    /// <summary>"TABLE" or "VIEW".</summary>
+    public required string Type { get; init; }
+
+    public string? Comment { get; init; }
+    public IReadOnlyList<ColumnDescription> Columns { get; init; } = [];
+    public IReadOnlyList<string> PrimaryKey { get; init; } = [];
+    public IReadOnlyList<ForeignKeyDescription> ForeignKeys { get; init; } = [];
+    public IReadOnlyList<IndexDescription> Indexes { get; init; } = [];
+}
+
+/// <summary>Result of checking what the database user is allowed to do.</summary>
+public sealed record PrivilegeReport
+{
+    /// <summary>True when the user can change data or structure somewhere.</summary>
+    public bool CanWrite { get; init; }
+
+    /// <summary>Short technical facts (privilege/role names), e.g. "INSERT ANY TABLE", "db_datawriter".</summary>
+    public IReadOnlyList<string> Findings { get; init; } = [];
+
+    /// <summary>Server version string, for display.</summary>
+    public string? ServerVersion { get; init; }
+}
+
+/// <summary>
+/// Talks to one database engine. Implementations open a new connection per call and never log SQL,
+/// passwords or results. Database errors propagate as <see cref="System.Data.Common.DbException"/>;
+/// cancellation and timeouts as <see cref="OperationCanceledException"/>.
+/// </summary>
+public interface IDatabaseProvider
+{
+    DatabaseKind Kind { get; }
+
+    string BuildConnectionString(ConnectionProfile profile, string? password);
+
+    /// <summary>Opens and closes a connection. Returns the server version.</summary>
+    Task<string> TestConnectionAsync(ConnectionProfile profile, string? password, CancellationToken cancellationToken);
+
+    Task<PrivilegeReport> CheckPrivilegesAsync(ConnectionProfile profile, string? password, CancellationToken cancellationToken);
+
+    /// <summary>Tables and views. <paramref name="nameFilter"/> uses LIKE syntax ('%').</summary>
+    Task<IReadOnlyList<TableInfo>> ListTablesAsync(
+        ConnectionProfile profile, string? password, string? schema, string? nameFilter, int maxResults,
+        CancellationToken cancellationToken);
+
+    /// <summary><paramref name="table"/> is "SCHEMA.TABLE" or "TABLE". Null when not found.</summary>
+    Task<TableDescription?> DescribeTableAsync(
+        ConnectionProfile profile, string? password, string table, CancellationToken cancellationToken);
+
+    Task<ExecutionResult> ExecuteAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request, CancellationToken cancellationToken);
+}
+
+public interface IDatabaseProviderFactory
+{
+    IDatabaseProvider Get(DatabaseKind kind);
+}

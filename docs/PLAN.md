@@ -1,0 +1,427 @@
+# Doorman — Plano
+
+> Documento de referência do projeto. Vale para quem programa (pessoas ou agentes):
+> **código, identificadores e comentários em inglês; textos da interface em pt-BR**, sempre em
+> arquivos `.resw`, nunca escritos direto no XAML ou no C#.
+
+## 1. Objetivo
+
+O Doorman é um aplicativo de Windows que guarda credenciais de bancos Oracle e SQL Server e deixa
+**qualquer IA compatível com MCP** consultar (e, se você liberar, alterar) esses bancos **sem nunca
+receber a credencial**. A IA só enxerga ferramentas (`list_connections`, `run_query`...). Quem abre
+a conexão é o Doorman, que aplica as regras, pede sua aprovação quando configurado e registra tudo.
+
+## 2. Decisões já tomadas
+
+| Tema | Decisão |
+|---|---|
+| Interface | WinUI 3 (Windows App SDK), .NET 10, sem pacote MSIX (*unpackaged*), *self-contained*. Sai uma pasta com `Doorman.exe` e DLLs. |
+| Idioma | Código em inglês. Interface em pt-BR via `Strings\pt-BR\*.resw`. |
+| Dados | Um SQLite, `doorman.db`, ao lado do executável (configuração, conexões, clientes, histórico, eventos). |
+| Cofre | Criptografia por envelope: uma chave de dados aleatória, protegida pela senha mestra e/ou pelo Windows (DPAPI). A senha mestra é **opcional** (configurável). |
+| Protocolo | MCP *Streamable HTTP* em `http://127.0.0.1:7410/mcp`, dentro do processo do app. Só escuta em loopback. |
+| Qualquer IA | Cada IA é cadastrada como **cliente**, com token próprio. Para quem só fala stdio, há o `Doorman.Bridge.exe`. |
+| Gerenciamento | Nunca exposto por HTTP. A porta serve **só** o endpoint MCP. |
+| Escrita | Bloqueada por padrão. Liberada por conexão e por tipo de operação na tela **Permissões**. |
+
+## 3. Arquitetura
+
+```
+ IA (Claude Code, Cursor, VS Code, Codex, Gemini...)
+        │  MCP HTTP + Authorization: Bearer <token do cliente>
+        ▼
+ ┌──────────────────────── Doorman.exe ────────────────────────┐
+ │ Doorman.Mcp ─► Doorman.Gateway ─► Doorman.Providers ─► Oracle / SQL Server
+ │   (auth,         (regras, permissões,  (ODP.NET,            │
+ │    ferramentas)   aprovação, máscara,   SqlClient)          │
+ │                   histórico)                                │
+ │        ▲               │                                     │
+ │        │      Doorman.Security (cofre)   Doorman.Storage (doorman.db)
+ │ Doorman.App (WinUI 3: telas, bandeja, notificações)          │
+ └──────────────────────────────────────────────────────────────┘
+ IA só-stdio ─► Doorman.Bridge.exe ─► (HTTP) ─► Doorman.Mcp
+```
+
+### Projetos
+
+| Projeto | Conteúdo | Depende de |
+|---|---|---|
+| `Doorman.Core` | Modelos, enums e interfaces (contratos). Sem lógica pesada. | — |
+| `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
+| `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
+| `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
+| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. | Core |
+| `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
+| `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
+| `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
+| `Doorman.Bridge` | Console: ponte stdio ↔ HTTP para IAs que só falam stdio. | — |
+| `tests\*.Tests` | xUnit, um por biblioteca. | — |
+
+Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.19041.0`, x64.
+
+## 4. Cofre e senha mestra
+
+- **Chave de dados (DEK):** 32 bytes aleatórios, gerados na criação do cofre. Cifra senhas de
+  conexão, o SQL do histórico e as mensagens de erro do banco.
+- **Formato cifrado:** `[versão 1 byte][nonce 12][texto cifrado][tag 16]`, AES-256-GCM.
+- **Proteções da DEK** (uma ou as duas, guardadas na tabela `vault`):
+  - **Senha mestra:** KEK = PBKDF2-SHA256(senha, salt 16 bytes, 600.000 iterações, 32 bytes);
+    DEK cifrada com AES-GCM pela KEK.
+  - **Windows (DPAPI):** DEK protegida com `ProtectedData.Protect`, escopo `CurrentUser`, entropia
+    fixa `Doorman.Vault.v1`.
+- **Modos (configuração "Pedir senha mestra ao abrir"):**
+
+| Modo | Proteções gravadas | Ao abrir | Observação |
+|---|---|---|---|
+| Com senha mestra (recomendado) | só senha | pede a senha | A chave só existe na memória. |
+| Sem senha mestra | DPAPI (+ senha, se você já tinha criado uma) | desbloqueia sozinho | Qualquer programa com o seu usuário do Windows — **inclusive o terminal de uma IA** — consegue decifrar. A tela mostra esse aviso. |
+
+- Se existir senha mestra, ela continua valendo para **restaurar backup em outro computador**
+  (a proteção DPAPI só funciona no mesmo usuário do Windows). Sem senha mestra, o backup só
+  restaura no mesmo usuário; a tela avisa.
+- Trocar o modo ou a senha **não recifra os dados**: só reembrulha a DEK.
+- Esqueceu a senha mestra (e não há DPAPI): não há recuperação. A tela oferece **apagar o cofre**
+  (exige digitar `APAGAR`), o que limpa conexões e o SQL cifrado do histórico.
+- **Bloqueio automático:** após N minutos sem teclado/mouse no Windows (`GetLastInputInfo`), e
+  opcionalmente quando o Windows é bloqueado (Win+L). No modo sem senha, "bloquear" funciona como
+  uma pausa: desbloquear não pede nada.
+
+## 5. Qualquer IA: clientes e tokens
+
+- Endpoint: `http://127.0.0.1:<porta>/mcp` (padrão 7410), MCP *Streamable HTTP*.
+- **Clientes de IA** cadastrados no app. Cada um recebe um token `dmn_<43 caracteres base64url>`
+  (32 bytes aleatórios). O banco guarda só o SHA-256 e os 8 primeiros caracteres (para
+  identificar). O token aparece **uma vez**, ao criar ou gerar de novo.
+- Requisições sem token, com token desconhecido ou de cliente desativado: HTTP 401.
+  Configuração "Exigir token dos clientes" (padrão: ligada). Desligada, aceita anônimos, que
+  aparecem no histórico pelo nome que a IA informa no `initialize` do MCP.
+- Cada cliente pode ser limitado a algumas conexões (vazio = todas).
+- **Proteção contra DNS rebinding:** requisição com cabeçalho `Origin` que não seja
+  `http://127.0.0.1:<porta>` ou `http://localhost:<porta>` é recusada (403).
+- O token **não é credencial de banco**: serve para identificar a IA e permitir desligá-la.
+  Ele fica na configuração da IA, que pode lê-lo.
+- **Configuração pronta para copiar** (tela Clientes), conferindo a sintaxe na documentação de cada
+  ferramenta na hora de implementar:
+  - Claude Code: `claude mcp add --transport http doorman http://127.0.0.1:7410/mcp --header "Authorization: Bearer <token>"`
+  - Cursor (`mcp.json`), VS Code / Copilot (`mcp.json`, `"type": "http"`), Gemini CLI
+    (`settings.json`, `httpUrl` + `headers`), Codex CLI (`config.toml`).
+  - Claude Desktop e outras só-stdio: `Doorman.Bridge.exe --url http://127.0.0.1:7410/mcp`
+    com o token na variável `DOORMAN_TOKEN`.
+  - Genérico: URL + cabeçalho.
+
+## 6. Ferramentas MCP
+
+Respostas em JSON (texto). Recusas voltam com `isError: true` e um JSON
+`{ "outcome", "reason", "detail", "message" }`, com `message` em inglês explicando o que a pessoa
+precisa liberar no Doorman.
+
+| Ferramenta | Parâmetros | O que faz | Anotações MCP |
+|---|---|---|---|
+| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `maxRows`, `allowedOperations`, `approvalRequired`. Nunca servidor, usuário ou senha. | read-only |
+| `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
+| `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
+| `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
+| `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. | destructive |
+
+Formato de `run_query`:
+
+```json
+{ "columns": [{ "name": "HANDLE", "type": "NUMBER" }], "rows": [[1], [2]],
+  "rowCount": 2, "truncated": false, "maskedColumns": ["CPF"], "elapsedMs": 35 }
+```
+
+Formato de `execute_sql`:
+
+```json
+{ "committed": true, "statements": [
+  { "index": 0, "kind": "Update", "affectedRows": 3, "elapsedMs": 12 },
+  { "index": 1, "kind": "Select", "result": { "columns": [], "rows": [], "rowCount": 0, "truncated": false, "maskedColumns": [] } } ] }
+```
+
+Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto); datas →
+ISO 8601; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
+
+## 7. Permissões (tela Permissões)
+
+Por conexão. Leitura (SELECT/WITH) é sempre permitida. Cada item abaixo tem **Permitir** (padrão:
+desligado) e **Pedir aprovação** (padrão ao ligar: marcado).
+
+| Permissão (`SqlPermission`) | Tela | Cobre |
+|---|---|---|
+| `Insert` | Inserir registros | INSERT |
+| `Update` | Alterar registros | UPDATE |
+| `Delete` | Excluir registros | DELETE |
+| `Merge` | Mesclar registros | MERGE |
+| `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server |
+| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL` |
+| `MultipleStatements` | Várias instruções por chamada | Mais de uma instrução no mesmo `sql` |
+| `RowLocking` | Travar registros | `SELECT ... FOR UPDATE`, dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
+| `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE` |
+
+Regras de execução:
+
+- **Uma chamada = uma transação.** Leitura: Oracle `SET TRANSACTION READ ONLY` + rollback;
+  SQL Server transação + rollback. Escrita: transação; commit só se tudo deu certo.
+- **Máx. de linhas afetadas** (regra da conexão, padrão 100): somando as instruções, se passar,
+  rollback de tudo e recusa com `AffectedRowsLimitExceeded`.
+- **DDL só sozinha** na chamada (no Oracle a DDL confirma tudo na hora e não tem como desfazer).
+  A tela avisa.
+- **Executar código** não tem como ser inspecionado por dentro: o limite de linhas afetadas não se
+  aplica e o bloco pode fazer commit por conta própria. A tela avisa.
+- `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `SET TRANSACTION`, `ALTER SESSION` e instruções não
+  reconhecidas: **sempre recusadas** (o Doorman controla a transação).
+- Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
+  "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
+- Conexão de Produção com permissão de escrita sem aprovação: a tela mostra alerta.
+- Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
+  privilégios" diz se ele consegue gravar.
+
+## 8. Pipeline de cada pedido (`QueryGateway`)
+
+Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o motivo
+(`BlockReason`):
+
+1. Cofre desbloqueado → `VaultLocked`
+2. Doorman não pausado → `Paused`
+3. Conexão existe (nome, sem diferenciar maiúsculas) → `UnknownConnection`
+4. Conexão ativa e dentro do prazo de "Ativar por" → `ConnectionDisabled`
+5. Cliente pode usar essa conexão → `ClientNotAllowed`
+6. Limite de pedidos por minuto (janela deslizante de 60 s, por conexão) → `RateLimited`
+7. SQL analisado sem erro → `ParseError` / `StatementNotAllowed`
+8. `run_query` só aceita um único SELECT de leitura → `RunQueryRequiresSingleSelect`
+9. Esquemas permitidos e tabelas bloqueadas → `SchemaNotAllowed` / `TableBlocked`
+10. DDL sozinha → `DdlMustBeAlone`
+11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
+12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`
+13. Execução com timeout e cancelamento → `Timeout` / `CancelledByUser` / `AffectedRowsLimitExceeded` /
+    `DatabaseError`
+14. Máscara de colunas e corte de linhas
+15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
+
+`list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
+
+## 9. Análise de SQL (`SqlAnalyzer`)
+
+Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário do banco.
+
+- **Tokenizador** que ignora comentários (`--`, `/* */`, incluindo dicas `/*+ */`), textos
+  (`'...'` com `''`, `N'...'`, Oracle `q'[...]'`, `q'{...}'`, `q'(...)'`, `q'<...>'`, `q'!...!'`),
+  identificadores entre aspas (`"..."`) e colchetes (`[...]`).
+- **Separação:** `;` no nível zero. Oracle: blocos que começam com `BEGIN`, `DECLARE` ou
+  `CREATE [OR REPLACE] PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE` vão até uma linha só com `/` ou o
+  fim. SQL Server: linhas só com `GO` separam lotes; lote com `DECLARE`, `BEGIN`, `IF`, `WHILE`,
+  `SET @`, `PRINT`, `THROW`, `RAISERROR` vira um único `ProceduralBlock`. `;` soltos no começo
+  (`;WITH`) são ignorados. Texto vazio → erro.
+- **Classificação** pela primeira palavra de cada instrução: `SELECT` / `WITH` (no `WITH`, achar a
+  instrução principal depois das CTEs, no nível zero de parênteses: SELECT, INSERT, UPDATE,
+  DELETE, MERGE), `INSERT`, `UPDATE`, `DELETE`, `MERGE`, DDL, `BEGIN`/`DECLARE` (bloco),
+  `EXEC`/`EXECUTE`/`CALL`, `COMMIT`/`ROLLBACK`/`SAVEPOINT`/`SET TRANSACTION` (controle de
+  transação), o resto → `Other`.
+- **Sinais extras:** `FOR UPDATE` no nível zero, dicas de trava; `@` depois de
+  identificador fora de texto no Oracle (database link); nome com 4 partes ou `OPENQUERY` /
+  `OPENROWSET` / `OPENDATASOURCE` no SQL Server; `SELECT ... INTO` no SQL Server.
+- **Objetos referenciados:** identificadores depois de `FROM`, `JOIN`, `INTO`, `UPDATE`,
+  `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e listas com vírgula no `FROM`; sem nomes de CTE.
+  Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas).
+- **Permissões exigidas** derivadas da classificação (seção 7). `TransactionControl` e `Other` →
+  `StatementNotAllowed`.
+
+## 10. Dados (`doorman.db`)
+
+SQLite com WAL, uma conexão por operação, datas em texto ISO 8601 UTC, GUIDs em texto.
+
+```sql
+schema_version(version INTEGER NOT NULL)
+settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)
+vault(id INTEGER PRIMARY KEY CHECK (id = 1), salt BLOB NOT NULL, iterations INTEGER NOT NULL,
+      password_wrapped_key BLOB, windows_wrapped_key BLOB, created_at TEXT NOT NULL)
+connections(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL,
+      kind TEXT NOT NULL, environment TEXT NOT NULL, data_source TEXT NOT NULL, database TEXT,
+      username TEXT, use_windows_auth INTEGER NOT NULL, encrypted_password BLOB,
+      is_enabled INTEGER NOT NULL, enabled_until TEXT, last_used_at TEXT,
+      rules_json TEXT NOT NULL, permissions_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)
+ai_clients(id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, token_hash BLOB NOT NULL UNIQUE,
+      token_prefix TEXT NOT NULL, is_enabled INTEGER NOT NULL, allowed_connections_json TEXT NOT NULL,
+      created_at TEXT NOT NULL, last_seen_at TEXT)
+history(id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, client_id TEXT, client_name TEXT NOT NULL,
+      connection_id TEXT, connection_name TEXT, tool TEXT NOT NULL, operations TEXT NOT NULL,
+      encrypted_sql BLOB, duration_ms INTEGER, row_count INTEGER, affected_rows INTEGER,
+      outcome TEXT NOT NULL, reason TEXT, reason_detail TEXT, encrypted_error BLOB)
+      -- índices: timestamp, connection_id, client_id, outcome
+events(id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, type TEXT NOT NULL, subject TEXT)
+```
+
+- O resultado das consultas **nunca** é gravado.
+- Busca por texto no SQL do histórico: feita em memória sobre o filtro já aplicado (o SQL é
+  cifrado), limitada aos 5.000 registros mais recentes do filtro.
+- Limpeza diária do histórico conforme a retenção (padrão 90 dias).
+
+## 11. Telas (pt-BR)
+
+Visual Windows 11: `NavigationView` à esquerda, fundo Mica, barra de título própria com o nome, um
+selo de situação (Ativo / Pausado / Bloqueado) e o botão Pausar. Cartões no estilo do app
+Configurações (`CommunityToolkit.WinUI.Controls.SettingsControls`). Tema Sistema/Claro/Escuro.
+Fonte de SQL: Cascadia Mono.
+
+1. **Primeira execução (assistente)** — boas-vindas → escolher proteção: "Senha mestra
+   (recomendado)" ou "Sem senha mestra" (com o aviso da seção 4) → criar senha com confirmação e
+   medidor de força → porta → "Cadastre sua primeira conexão".
+2. **Desbloqueio** — campo de senha, Enter desbloqueia, erro em `InfoBar`; "Esqueci a senha" leva
+   ao apagar cofre.
+3. **Painel** — cartões de situação (cofre, servidor MCP com porta e botão copiar URL, clientes
+   conectados, aprovações pendentes); números do dia (consultas, bloqueadas, negadas, erros, tempo
+   médio); gráfico de barras das últimas 24 h; últimas 10 consultas.
+4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
+   Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
+   "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); editar, duplicar, excluir.
+   **Editor** (página): Identificação (nome, descrição, ambiente) · Servidor (tipo, fonte de dados
+   com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
+   autenticação do Windows no SQL Server) · Regras (máx. linhas, timeout, pedidos por minuto,
+   máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
+   mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
+   privilégios** (lista o que o usuário pode gravar).
+5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
+   sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
+   aprovação**; avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
+   "Bloquear tudo"; lembrete sobre o usuário do banco com o resultado da última verificação.
+6. **Clientes de IA** — cartões com nome, tipo, início do token, chave Ativo, último uso,
+   conexões permitidas. "Novo cliente": nome, tipo (Claude Code, Claude Desktop, Cursor,
+   VS Code, Codex CLI, Gemini CLI, Outro), conexões (todas ou escolhidas). Depois de criar:
+   token (uma vez só) e a configuração pronta do tipo escolhido, com botão Copiar. Ações: gerar
+   novo token, desativar, excluir. Aviso no topo se "Exigir token" estiver desligado.
+7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar); consultas em
+   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos).
+8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
+   selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
+   segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
+   (padrão 2 min): negado.
+9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
+   lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
+   SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
+10. **Configurações** — Servidor MCP (porta, iniciar com o app, exigir token, situação, reiniciar)
+    · Segurança (pedir senha mestra ao abrir + aviso, criar/trocar senha mestra, bloqueio
+    automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
+    (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
+    (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
+    · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    abrir pasta de logs).
+
+Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
+traduzidos na interface pelo `.resw` (chave = nome do enum). O código não monta frases em
+português.
+
+## 12. Bandeja, notificações e inicialização
+
+- **Bandeja** (`H.NotifyIcon.WinUI`): ícone verde (ativo), amarelo (pausado ou aprovação
+  pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
+  manda para a bandeja (configurável).
+- **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
+- **Instância única** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a janela.
+- **Iniciar com o Windows:** valor em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` com
+  `--minimized`.
+- **Pasta de dados:** a do executável; `--data-dir <pasta>` ou `DOORMAN_DATA_DIR` para
+  desenvolvimento. Se não der para gravar, mensagem e saída.
+
+## 13. Logs técnicos
+
+Serilog em `<pasta de dados>\logs\doorman-AAAAMMDD.log`, 14 arquivos. Nunca registrar SQL,
+senhas, tokens ou resultados — só eventos técnicos e erros.
+
+## 14. Testes
+
+- **Unitários (xUnit)**:
+  - Security: cifrar/decifrar, senha errada, troca de senha, liga/desliga DPAPI, dado adulterado,
+    tokens.
+  - SqlAnalysis: tabela grande de casos dos dois dialetos (comentários e textos com palavras-chave,
+    `q'[...]'`, CTE + DML, `SELECT INTO`, `FOR UPDATE`, dicas, database link, 4 partes,
+    `OPENQUERY`, várias instruções, blocos PL/SQL com `;` dentro, `/`, `GO`, controle de transação).
+  - Storage: CRUD, migrações, filtros e paginação do histórico, estatísticas, limpeza.
+  - Gateway: cada passo do pipeline com provedor falso, aprovação (aprova/nega/expira), máscara,
+    corte, limite de linhas afetadas, histórico cifrado.
+  - Mcp: 401 sem token/token ruim/cliente desativado, 403 por `Origin`, formato das respostas.
+- **Ponta a ponta local:** subir o app e chamar o MCP por HTTP (`initialize`, `tools/list`,
+  recusas por cofre bloqueado, pausa, conexão inexistente).
+- **Com banco real:** só você, pelo roteiro da seção 17 (este ambiente não usa credenciais de banco).
+
+## 15. Fases e divisão do trabalho
+
+| Fase | Quem | Entrega |
+|---|---|---|
+| 0 | Opus (revisor) | Solução, projetos, pacotes, contratos do `Doorman.Core`, app WinUI mínimo compilando. |
+| 1 | 6 agentes Haiku em paralelo | Security, SqlAnalysis, Storage, Providers, Gateway, Mcp — cada um com testes. |
+| R1 | Opus | Revisão do código e dos testes, correções. Foco: SqlAnalysis, cofre, pipeline, autenticação. |
+| 2 | Opus | Composição no App (DI, dados, cofre, servidor), teste ponta a ponta do MCP. |
+| 3 | Haiku, em sequência (mesmo projeto) | UI-A: casca, assistente, desbloqueio, Configurações, bandeja, ícones. UI-B: Conexões, Permissões, Clientes. UI-C: Painel, Em uso, Aprovação, Histórico. |
+| R3 | Opus | Revisão das telas, rodar o app. |
+| 4 | Haiku | `Doorman.Bridge`, `publish.ps1`, `README.md` em pt-BR. |
+| RF | Opus | Revisão final e roteiro de testes para você. |
+
+Regras para os agentes: cada um só mexe nos arquivos do seu projeto; compila com
+`--artifacts-path` próprio para não brigar com os outros; não altera `Doorman.Core` (se precisar,
+descreve no relatório); não faz commit.
+
+## 16. Riscos e limites
+
+- **A análise de SQL é melhor esforço.** O que realmente impede escrita é o usuário do banco.
+- **A máscara olha o nome da coluna no resultado.** `SELECT CPF AS X` passa. Em produção, use
+  views mascaradas.
+- **Executar código** e **DDL** escapam das garantias de transação.
+- **Sem senha mestra**, qualquer programa com o seu usuário do Windows decifra as senhas.
+- **Aprovação demorada** pode estourar o tempo limite de ferramenta da IA.
+- **Tamanho:** WinUI 3 + ASP.NET Core *self-contained* dá uma pasta grande (~150–250 MB).
+- **Oracle `SET TRANSACTION READ ONLY` com ODP.NET** precisa ser confirmado no teste real.
+
+## 17. Roteiro de testes com banco real (você)
+
+1. Criar no banco um usuário só de leitura (ou usar um existente) e cadastrar a conexão.
+2. Testar conexão e Verificar privilégios.
+3. Cadastrar o cliente Claude Code e colar a configuração.
+4. Pedir à IA para listar conexões, tabelas, descrever uma tabela e fazer um SELECT.
+5. Pedir um UPDATE: deve ser recusado com o motivo.
+6. Liberar UPDATE com aprovação: aprovar uma vez, negar outra, deixar expirar.
+7. Conferir máscara de CPF, corte de linhas e o histórico.
+8. Pausar, bloquear e desativar a conexão: a IA deve receber o motivo certo.
+9. Trocar para "sem senha mestra", fechar e abrir; voltar.
+10. Exportar conexões para um `.doorman` (com e sem senhas) e importar em outra pasta de dados.
+
+## 19. Compartilhar conexões (e backup)
+
+**Backup** não é um recurso do app: o `doorman.db` fica ao lado do executável, então basta **fechar o
+Doorman e copiar o arquivo** (fechado, o SQLite já incorporou o `-wal`; copiar com o app aberto pode levar
+uma cópia desatualizada). A cópia abre com a sua senha mestra em qualquer computador; sem senha mestra, só
+no mesmo usuário do Windows. A tela Configurações → Sobre mostra a pasta de dados, com um botão para abri-la
+e esse lembrete.
+
+**Compartilhar conexões** é o recurso para mandar conexões a um colega ou outro computador:
+
+| | Compartilhar conexões |
+|---|---|
+| Onde | Tela Conexões: botões **Exportar** e **Importar** |
+| Arquivo | `.doorman` (JSON legível) |
+| Conteúdo | Conexões escolhidas: definição, regras e permissões; senhas **opcionais** |
+| Senhas | Só se marcar "Incluir senhas": protegidas por uma **senha do arquivo** (PBKDF2-SHA256 600.000 + AES-256-GCM), que você passa ao colega por outro canal |
+| Nunca vai junto | Histórico, eventos, clientes de IA/tokens, configurações, estado local (ativa, último uso) |
+
+Formato do `.doorman`:
+
+```json
+{ "format": "doorman-connections", "version": 1, "exportedAt": "2026-11-27T12:00:00Z",
+  "protection": { "kdf": "PBKDF2-SHA256", "iterations": 600000, "salt": "<base64>", "check": "<base64>" },
+  "connections": [ { "name": "VENDAS_DEV", "description": "...", "kind": "Oracle", "environment": "Development",
+      "dataSource": "...", "database": null, "username": "IA_LEITURA", "useWindowsAuthentication": false,
+      "rules": { ... }, "permissions": { "Insert": { "isAllowed": true, "requiresApproval": true } },
+      "password": "<base64 AES-GCM ou null>" } ] }
+```
+
+`protection` é `null` quando as senhas não foram incluídas. `check` é um texto conhecido cifrado, para dizer
+"senha do arquivo incorreta" antes de tentar as senhas.
+
+**Importar:** escolher o arquivo → pedir a senha do arquivo, se houver → lista com o que vem (nome, tipo,
+ambiente, permissões de escrita em destaque) para marcar o que importar → conflito de nome: **renomear**
+(padrão, "<nome> (2)"), **substituir** ou **pular**. As conexões importadas entram **desativadas**; as
+senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada uma.
+
+## 18. Fora da primeira versão
+
+`explain_query` (plano de execução); legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em
+`127.0.0.1`).

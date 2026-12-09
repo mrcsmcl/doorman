@@ -1,0 +1,164 @@
+namespace Doorman.Core;
+
+/// <summary>What the AI sees about a connection. Never host, user or password.</summary>
+public sealed record ConnectionSummary
+{
+    public required string Name { get; init; }
+    public DatabaseKind Kind { get; init; }
+    public EnvironmentKind Environment { get; init; }
+    public string Description { get; init; } = "";
+    public int MaxRows { get; init; }
+
+    /// <summary>"SELECT" plus the allowed <see cref="SqlPermission"/> names in UPPER_SNAKE_CASE (e.g. "MULTIPLE_STATEMENTS").</summary>
+    public IReadOnlyList<string> AllowedOperations { get; init; } = [];
+
+    /// <summary>Same naming; operations that wait for the user's approval ("SELECT" when reads need approval).</summary>
+    public IReadOnlyList<string> ApprovalRequired { get; init; } = [];
+}
+
+public sealed record GatewayResult<T>
+{
+    public RequestOutcome Outcome { get; init; }
+    public T? Value { get; init; }
+    public BlockReason? Reason { get; init; }
+
+    /// <summary>Non-sensitive detail (permission name, table name...).</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>English explanation addressed to the AI, saying what the user must enable in Doorman.</summary>
+    public string? Message { get; init; }
+
+    public bool IsSuccess => Outcome == RequestOutcome.Executed;
+
+    public static GatewayResult<T> Success(T value) =>
+        new() { Outcome = RequestOutcome.Executed, Value = value };
+
+    public static GatewayResult<T> Failure(RequestOutcome outcome, BlockReason reason, string message, string? detail = null) =>
+        new() { Outcome = outcome, Reason = reason, Message = message, Detail = detail };
+}
+
+/// <summary>The policy engine every MCP tool goes through (docs/PLAN.md section 8).</summary>
+public interface IQueryGateway
+{
+    Task<GatewayResult<IReadOnlyList<ConnectionSummary>>> ListConnectionsAsync(
+        ClientContext client, CancellationToken cancellationToken);
+
+    Task<GatewayResult<IReadOnlyList<TableInfo>>> ListTablesAsync(
+        ClientContext client, string connection, string? schema, string? nameFilter, CancellationToken cancellationToken);
+
+    Task<GatewayResult<TableDescription>> DescribeTableAsync(
+        ClientContext client, string connection, string table, CancellationToken cancellationToken);
+
+    /// <summary>Exactly one plain SELECT/WITH; anything else → <see cref="BlockReason.RunQueryRequiresSingleSelect"/>.</summary>
+    Task<GatewayResult<QueryResult>> RunQueryAsync(
+        ClientContext client, string connection, string sql, int? maxRows, CancellationToken cancellationToken);
+
+    /// <summary>Any statements allowed by the connection's permissions.</summary>
+    Task<GatewayResult<ExecutionResult>> ExecuteSqlAsync(
+        ClientContext client, string connection, string sql, int? maxRows, CancellationToken cancellationToken);
+}
+
+/// <summary>Global pause switch ("Pausar tudo").</summary>
+public interface IGatewayControl
+{
+    bool IsPaused { get; }
+    event EventHandler? Changed;
+    void Pause();
+    void Resume();
+}
+
+public sealed record ApprovalRequest
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public DateTimeOffset RequestedAt { get; init; }
+    public DateTimeOffset ExpiresAt { get; init; }
+    public required ClientContext Client { get; init; }
+    public required string ConnectionName { get; init; }
+    public EnvironmentKind Environment { get; init; }
+    public IReadOnlyList<StatementKind> Operations { get; init; } = [];
+    public IReadOnlyList<SqlPermission> Permissions { get; init; } = [];
+    public required string Sql { get; init; }
+}
+
+public enum ApprovalDecision
+{
+    Approved,
+    Denied,
+    Expired,
+
+    /// <summary>The request's cancellation token fired (e.g. the AI disconnected).</summary>
+    Cancelled,
+}
+
+/// <summary>Bridges the gateway (waiting) and the UI (deciding).</summary>
+public interface IApprovalBroker
+{
+    /// <summary>Oldest first.</summary>
+    IReadOnlyList<ApprovalRequest> Pending { get; }
+
+    /// <summary>Raised when a new request starts waiting (UI shows dialog/notification).</summary>
+    event EventHandler<ApprovalRequest>? Requested;
+
+    /// <summary>Raised whenever <see cref="Pending"/> changes.</summary>
+    event EventHandler? PendingChanged;
+
+    /// <summary>Waits until resolved, expired (<see cref="ApprovalRequest.ExpiresAt"/>) or cancelled.</summary>
+    Task<ApprovalDecision> RequestAsync(ApprovalRequest request, CancellationToken cancellationToken);
+
+    /// <summary>False when the request is no longer pending.</summary>
+    bool Resolve(Guid requestId, bool approved);
+}
+
+public sealed record RunningQuery
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public DateTimeOffset StartedAt { get; init; }
+    public required ClientContext Client { get; init; }
+    public required string ConnectionName { get; init; }
+    public required string Tool { get; init; }
+
+    /// <summary>First 200 characters of the SQL.</summary>
+    public string SqlPreview { get; init; } = "";
+}
+
+public sealed record ClientSession
+{
+    public required string SessionKey { get; init; }
+    public required ClientContext Client { get; init; }
+    public DateTimeOffset FirstSeenAt { get; init; }
+    public DateTimeOffset LastSeenAt { get; init; }
+    public int RequestCount { get; init; }
+}
+
+/// <summary>Live view for the "Em uso" screen.</summary>
+public interface IActivityMonitor
+{
+    event EventHandler? Changed;
+    IReadOnlyList<RunningQuery> Running { get; }
+
+    /// <summary>Sessions seen in the last 15 minutes, most recent first.</summary>
+    IReadOnlyList<ClientSession> Sessions { get; }
+
+    /// <summary>Called by the MCP layer on every request.</summary>
+    void RecordClientActivity(ClientContext client);
+
+    /// <summary>Registers a running query; dispose the result when it ends. <paramref name="cancellation"/> is cancelled by <see cref="Cancel"/>.</summary>
+    IDisposable BeginQuery(RunningQuery query, CancellationTokenSource cancellation);
+
+    /// <summary>False when the query is no longer running.</summary>
+    bool Cancel(Guid runningQueryId);
+}
+
+/// <summary>The MCP HTTP endpoint hosted inside the app.</summary>
+public interface IMcpServer
+{
+    bool IsRunning { get; }
+    int? Port { get; }
+    string? LastError { get; }
+    event EventHandler? StateChanged;
+
+    /// <summary>Reads port and token requirement from <see cref="ISettingsStore"/>. Sets <see cref="LastError"/> instead of throwing when the port is busy.</summary>
+    Task StartAsync(CancellationToken cancellationToken = default);
+
+    Task StopAsync();
+}
