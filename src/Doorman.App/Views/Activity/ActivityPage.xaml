@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Doorman.App.Views"
     xmlns:vm="using:Doorman.App.ViewModels"
+    xmlns:shared="using:Doorman.App.Views.Shared"
     Background="Transparent">
 
   <Page.Resources>
@@ -30,6 +31,12 @@
                 Foreground="{ThemeResource DoormanCautionBrush}"
                 VerticalAlignment="Top" />
           </Grid>
+
+          <TextBlock
+              Text="{x:Bind PreviewText}"
+              Visibility="{x:Bind shared:UiBindings.TextToVisibility(PreviewText)}"
+              Style="{StaticResource BodyStrongTextBlockStyle}"
+              Foreground="{ThemeResource DoormanCautionBrush}" />
 
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="{x:Bind ConnectionName}" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Center" />

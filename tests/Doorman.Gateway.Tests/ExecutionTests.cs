@@ -271,7 +271,13 @@ public sealed class ExecutionTests
             return new ExecutionResult();
         };
 
-        var result = await fx.Gateway.RunQueryAsync(GatewayFixture.NewClient(), "VENDAS_DEV", ReadSql, null, default);
+        var running = fx.WaitForRunning();
+        var pending = fx.Gateway.RunQueryAsync(GatewayFixture.NewClient(), "VENDAS_DEV", ReadSql, null, default);
+        await running;
+
+        // 0 s timeout + 5 s grace.
+        fx.Time.Advance(TimeSpan.FromSeconds(6));
+        var result = await pending;
 
         Assert.Equal(RequestOutcome.Failed, result.Outcome);
         Assert.Equal(BlockReason.Timeout, result.Reason);

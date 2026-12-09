@@ -58,9 +58,16 @@ internal sealed class ApprovalNotifier : IDisposable
     {
         var operations = Formatting.OperationList(request.Operations).ToLower(Formatting.Culture);
         var id = TagFor(request.Id);
-        var notification = new AppNotificationBuilder()
+        var builder = new AppNotificationBuilder()
             .AddText(Loc.Get("Approvals", "NotificationTitle"))
-            .AddText(Loc.Format("Approvals", "NotificationText", request.Client.Name, operations, request.ConnectionName))
+            .AddText(Loc.Format("Approvals", "NotificationText", request.Client.Name, operations, request.ConnectionName));
+        var preview = ApprovalItemViewModel.PreviewRowsText(request.PreviewAffectedRows);
+        if (preview.Length > 0)
+        {
+            builder.AddText(preview);
+        }
+
+        var notification = builder
             .AddButton(new AppNotificationButton(Loc.Get("Approvals", "ApproveButton"))
                 .AddArgument(ActionKey, "approve")
                 .AddArgument(IdKey, id))

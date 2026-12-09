@@ -115,4 +115,26 @@ internal sealed class GatewayFixture
         broker.Requested += (_, request) => completion.TrySetResult(request);
         return completion.Task;
     }
+
+    /// <summary>Waits until a query is registered with the activity monitor (its statement deadline is armed by then).</summary>
+    public Task<RunningQuery> WaitForRunning()
+    {
+        var completion = new TaskCompletionSource<RunningQuery>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Activity.Changed += (_, _) =>
+        {
+            var running = Activity.Running;
+            if (running.Count == 1)
+            {
+                completion.TrySetResult(running[0]);
+            }
+        };
+
+        var already = Activity.Running;
+        if (already.Count == 1)
+        {
+            completion.TrySetResult(already[0]);
+        }
+
+        return completion.Task;
+    }
 }

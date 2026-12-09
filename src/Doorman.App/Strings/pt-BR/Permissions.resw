@@ -25,6 +25,18 @@
   <data name="ReadApproval.Content" xml:space="preserve">
     <value>Pedir aprovação para leitura</value>
   </data>
+  <data name="PreviewCard.Header" xml:space="preserve">
+    <value>Mostrar prévia antes de aprovar</value>
+  </data>
+  <data name="PreviewCard.Description" xml:space="preserve">
+    <value>As linhas ficam travadas até você responder.</value>
+  </data>
+  <data name="PreviewSwitch.OnContent" xml:space="preserve">
+    <value>Ligada</value>
+  </data>
+  <data name="PreviewSwitch.OffContent" xml:space="preserve">
+    <value>Desligada</value>
+  </data>
   <data name="AllowSwitch.OnContent" xml:space="preserve">
     <value>Permitido</value>
   </data>
