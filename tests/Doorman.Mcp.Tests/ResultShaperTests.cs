@@ -7,6 +7,22 @@ namespace Doorman.Mcp.Tests;
 public sealed class ResultShaperTests
 {
     [Fact]
+    public void ExplainShapesOnePlanLinePerRow()
+    {
+        var result = new QueryResult
+        {
+            Columns = [new ColumnInfo("PLAN", "TEXT")],
+            Rows = [new object?[] { "SELECT STATEMENT" }, new object?[] { "  TABLE ACCESS FULL" }, new object?[] { null }],
+        };
+
+        var payload = ParseObject(ResultShaper.PlanOutput(result, 12));
+
+        Assert.Equal(["SELECT STATEMENT", "  TABLE ACCESS FULL", string.Empty], payload["plan"]!.AsArray().Select(n => n!.GetValue<string>()));
+        Assert.Equal(12, payload["elapsedMs"]!.GetValue<long>());
+        Assert.False(payload.ContainsKey("rows"));
+    }
+
+    [Fact]
     public void RunQueryShapesColumnsRowsAndMetadata()
     {
         var result = new QueryResult

@@ -26,6 +26,9 @@ public sealed partial class QueryGateway : IQueryGateway
     /// <summary>MCP tool name for execute_sql.</summary>
     internal const string ExecuteSqlTool = "execute_sql";
 
+    /// <summary>MCP tool name for explain_query.</summary>
+    internal const string ExplainQueryTool = "explain_query";
+
     /// <summary>Maximum tables returned by list_tables.</summary>
     internal const int MaxListedTables = 500;
 
@@ -200,7 +203,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, client, analysis, isRunQuery: true);
+            denial = CheckStatements(profile, client, analysis, GatewayMessages.RunQuerySingleSelect);
             if (denial is not null)
             {
                 return Fail<QueryResult>(trace, denial);
@@ -240,7 +243,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, client, analysis, isRunQuery: false);
+            denial = CheckStatements(profile, client, analysis, singleSelectMessage: null);
             if (denial is not null)
             {
                 return Fail<ExecutionResult>(trace, denial);
@@ -279,15 +282,42 @@ public sealed partial class QueryGateway : IQueryGateway
             return Succeed(trace, masked, rowCount, affected.Length > 0 ? affected.Sum() : null);
         });
 
+    /// <inheritdoc />
+    public Task<GatewayResult<QueryResult>> ExplainQueryAsync(
+        ClientContext client, string connection, string sql, CancellationToken cancellationToken) =>
+        RunToolAsync<QueryResult>(ExplainQueryTool, client, cancellationToken, async trace =>
+        {
+            trace.Sql = sql;
+            var denial = CheckConnection(trace, client, connection, out var profile);
+            if (denial is not null || profile is null)
+            {
+                return Fail<QueryResult>(trace, denial ?? InternalFailure());
+            }
+
+            var analysis = _analyzer.Analyze(sql, profile.Kind);
+            trace.SetStatements(analysis);
+
+            denial = CheckStatements(profile, client, analysis, GatewayMessages.ExplainQuerySingleSelect);
+            if (denial is not null)
+            {
+                return Fail<QueryResult>(trace, denial);
+            }
+
+            // No approval step: the statement is never run, only planned. This holds even with RequireApprovalForReads.
+            var (plan, failure) = await ExplainAsync(trace, profile, analysis.Statements[0], cancellationToken)
+                .ConfigureAwait(false);
+            if (failure is not null || plan is null)
+            {
+                return Fail<QueryResult>(trace, failure ?? InternalFailure());
+            }
+
+            return Succeed(trace, plan, plan.Rows.Count, null);
+        });
+
     /// <summary>
     /// Runs one tool call: creates its history trace and converts any unexpected exception into a
     /// generic failure. The body must complete the trace through <see cref="Succeed{T}"/> or <see cref="Fail{T}"/>.
     /// </summary>
-    /// <inheritdoc />
-    public Task<GatewayResult<QueryResult>> ExplainQueryAsync(
-        ClientContext client, string connection, string sql, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("explain_query arrives in a later version.");
-
     private async Task<GatewayResult<T>> RunToolAsync<T>(
         string tool,
         ClientContext client,
@@ -377,8 +407,8 @@ public sealed partial class QueryGateway : IQueryGateway
         return null;
     }
 
-    /// <summary>Steps 7 to 11: analysis result, run_query shape, schema and table rules, DDL alone, permissions.</summary>
-    private static Denial? CheckStatements(ConnectionProfile profile, ClientContext client, SqlAnalysis analysis, bool isRunQuery)
+    /// <summary>Steps 7 to 11: analysis result, single-SELECT shape (run_query, explain_query), schema and table rules, DDL alone, permissions.</summary>
+    private static Denial? CheckStatements(ConnectionProfile profile, ClientContext client, SqlAnalysis analysis, string? singleSelectMessage)
     {
         if (!analysis.IsValid)
         {
@@ -403,9 +433,9 @@ public sealed partial class QueryGateway : IQueryGateway
                 GatewayMessages.StatementNotAllowed(forbidden.Kind));
         }
 
-        if (isRunQuery && !(analysis.Statements.Count == 1 && analysis.Statements[0].IsRead))
+        if (singleSelectMessage is not null && !(analysis.Statements.Count == 1 && analysis.Statements[0].IsRead))
         {
-            return new Denial(RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, GatewayMessages.RunQuerySingleSelect);
+            return new Denial(RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, singleSelectMessage);
         }
 
         if (client.ReadOnly && !analysis.IsReadOnly)

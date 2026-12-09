@@ -11,7 +11,7 @@ public sealed partial class QueryGateway
     /// activity monitor so the user can cancel it. Touches <see cref="ConnectionProfile.LastUsedAt"/>
     /// once the provider has been called.
     /// </summary>
-    private async Task<(ExecutionResult? Value, Denial? Failure)> ExecuteAsync(
+    private Task<(ExecutionResult? Value, Denial? Failure)> ExecuteAsync(
         RequestTrace trace,
         ConnectionProfile profile,
         SqlAnalysis analysis,
@@ -19,7 +19,6 @@ public sealed partial class QueryGateway
         CancellationToken callerToken)
     {
         var rules = profile.Rules;
-        var password = DecryptPassword(profile);
         var request = new ExecutionRequest
         {
             Statements = analysis.Statements,
@@ -28,6 +27,35 @@ public sealed partial class QueryGateway
             TimeoutSeconds = rules.TimeoutSeconds,
             MaxAffectedRows = rules.MaxAffectedRows,
         };
+
+        return RunProviderAsync(
+            trace,
+            profile,
+            callerToken,
+            (provider, password, token) => provider.ExecuteAsync(profile, password, request, token));
+    }
+
+    /// <summary>Asks the provider for the plan of one statement, with the same timeout and cancellation as a query.</summary>
+    private Task<(QueryResult? Value, Denial? Failure)> ExplainAsync(
+        RequestTrace trace,
+        ConnectionProfile profile,
+        SqlStatement statement,
+        CancellationToken callerToken) =>
+        RunProviderAsync(
+            trace,
+            profile,
+            callerToken,
+            (provider, password, token) =>
+                provider.ExplainAsync(profile, password, statement, profile.Rules.TimeoutSeconds, token));
+
+    private async Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
+        RequestTrace trace,
+        ConnectionProfile profile,
+        CancellationToken callerToken,
+        Func<IDatabaseProvider, string?, CancellationToken, Task<T>> call)
+    {
+        var rules = profile.Rules;
+        var password = DecryptPassword(profile);
 
         // timeoutCts fires after the connection timeout plus a grace period. It is kept apart from the
         // query token so that a timeout can be told apart from a cancellation by the user.
@@ -42,19 +70,18 @@ public sealed partial class QueryGateway
             Tool = trace.Tool,
             SqlPreview = Preview(trace.Sql),
         };
-
         var provider = _providers.Get(profile.Kind);
         using var registration = _activity.BeginQuery(running, queryCts);
         try
         {
-            var result = await provider.ExecuteAsync(profile, password, request, queryCts.Token).ConfigureAwait(false);
+            var result = await call(provider, password, queryCts.Token).ConfigureAwait(false);
             return (result, null);
         }
         catch (OperationCanceledException)
         {
             if (!callerToken.IsCancellationRequested && timeoutCts.IsCancellationRequested)
             {
-                return (null, new Denial(
+                return (default, new Denial(
                     RequestOutcome.Failed,
                     BlockReason.Timeout,
                     GatewayMessages.Timeout(profile.Name, rules.TimeoutSeconds),
@@ -62,18 +89,18 @@ public sealed partial class QueryGateway
             }
 
             // Cancelled from the "Em uso" screen, or by the caller's token.
-            return (null, new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.Cancelled));
+            return (default, new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.Cancelled));
         }
         catch (AffectedRowsLimitExceededException ex)
         {
-            return (null, new Denial(
+            return (default, new Denial(
                 RequestOutcome.Blocked,
                 BlockReason.AffectedRowsLimitExceeded,
                 GatewayMessages.AffectedRowsLimitExceeded(profile.Name, ex.Actual, ex.Limit)));
         }
         catch (DbException ex)
         {
-            return (null, DatabaseFailure(profile.Name, ex));
+            return (default, DatabaseFailure(profile.Name, ex));
         }
         finally
         {
