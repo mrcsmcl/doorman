@@ -283,6 +283,11 @@ public sealed partial class QueryGateway : IQueryGateway
     /// Runs one tool call: creates its history trace and converts any unexpected exception into a
     /// generic failure. The body must complete the trace through <see cref="Succeed{T}"/> or <see cref="Fail{T}"/>.
     /// </summary>
+    /// <inheritdoc />
+    public Task<GatewayResult<QueryResult>> ExplainQueryAsync(
+        ClientContext client, string connection, string sql, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("explain_query arrives in a later version.");
+
     private async Task<GatewayResult<T>> RunToolAsync<T>(
         string tool,
         ClientContext client,

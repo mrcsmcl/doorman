@@ -85,7 +85,14 @@ internal static class SchemaMigrator
         );
         """;
 
-    private static readonly (int Version, string Sql)[] Migrations = [(1, Migration1)];
+    /// <summary>Version 0.2: AI instructions and Oracle wallet per connection, read-only AI clients.</summary>
+    private const string Migration2 = """
+        ALTER TABLE connections ADD COLUMN ai_instructions TEXT NOT NULL DEFAULT '';
+        ALTER TABLE connections ADD COLUMN use_wallet INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE ai_clients ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
+        """;
+
+    private static readonly (int Version, string Sql)[] Migrations = [(1, Migration1), (2, Migration2)];
 
     /// <summary>Runs every migration newer than the recorded version, each in its own immediate transaction.</summary>
     public static void Apply(SqliteConnection connection)

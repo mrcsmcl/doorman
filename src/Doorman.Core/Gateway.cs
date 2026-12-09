@@ -7,6 +7,10 @@ public sealed record ConnectionSummary
     public DatabaseKind Kind { get; init; }
     public EnvironmentKind Environment { get; init; }
     public string Description { get; init; } = "";
+
+    /// <summary>The connection's <see cref="ConnectionProfile.AiInstructions"/>.</summary>
+    public string Instructions { get; init; } = "";
+
     public int MaxRows { get; init; }
 
     /// <summary>"SELECT" plus the allowed <see cref="SqlPermission"/> names in UPPER_SNAKE_CASE (e.g. "MULTIPLE_STATEMENTS").</summary>
@@ -56,6 +60,13 @@ public interface IQueryGateway
     /// <summary>Any statements allowed by the connection's permissions.</summary>
     Task<GatewayResult<ExecutionResult>> ExecuteSqlAsync(
         ClientContext client, string connection, string sql, int? maxRows, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Execution plan of exactly one plain SELECT/WITH (same rules as <see cref="RunQueryAsync"/>), without running
+    /// it and without approval. Rows: one "PLAN" column, one plan line per row.
+    /// </summary>
+    Task<GatewayResult<QueryResult>> ExplainQueryAsync(
+        ClientContext client, string connection, string sql, CancellationToken cancellationToken);
 }
 
 /// <summary>Global pause switch ("Pausar tudo").</summary>
@@ -78,6 +89,12 @@ public sealed record ApprovalRequest
     public IReadOnlyList<StatementKind> Operations { get; init; } = [];
     public IReadOnlyList<SqlPermission> Permissions { get; init; } = [];
     public required string Sql { get; init; }
+
+    /// <summary>
+    /// Null: approval before anything runs. A number: the statements already ran in an open transaction that
+    /// affected this many rows; approving commits, denying or expiring rolls back.
+    /// </summary>
+    public int? PreviewAffectedRows { get; init; }
 }
 
 public enum ApprovalDecision

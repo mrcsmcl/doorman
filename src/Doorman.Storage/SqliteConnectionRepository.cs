@@ -13,16 +13,18 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
     private const string ColumnList =
         "id, name, description, kind, environment, data_source, database, username, use_windows_auth, " +
         "encrypted_password, is_enabled, enabled_until, last_used_at, rules_json, permissions_json, " +
-        "created_at, updated_at";
+        "created_at, updated_at, ai_instructions, use_wallet";
 
     private const string UpsertSql = """
         INSERT INTO connections (id, name, description, kind, environment, data_source, database, username,
             use_windows_auth, encrypted_password, is_enabled, enabled_until, last_used_at, rules_json,
-            permissions_json, created_at, updated_at)
+            permissions_json, created_at, updated_at, ai_instructions, use_wallet)
         VALUES (@id, @name, @description, @kind, @environment, @dataSource, @database, @username,
             @useWindowsAuthentication, @encryptedPassword, @isEnabled, @enabledUntil, @lastUsedAt, @rulesJson,
-            @permissionsJson, @createdAt, @updatedAt)
+            @permissionsJson, @createdAt, @updatedAt, @aiInstructions, @useWallet)
         ON CONFLICT(id) DO UPDATE SET
+            ai_instructions = excluded.ai_instructions,
+            use_wallet = excluded.use_wallet,
             name = excluded.name,
             description = excluded.description,
             kind = excluded.kind,
@@ -109,7 +111,9 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
                 .WithParameter("@rulesJson", StorageJson.SerializeRules(profile.Rules))
                 .WithParameter("@permissionsJson", StorageJson.SerializePermissions(profile.Permissions))
                 .WithParameter("@createdAt", SqliteValues.FormatTimestamp(profile.CreatedAt))
-                .WithParameter("@updatedAt", SqliteValues.FormatTimestamp(profile.UpdatedAt));
+                .WithParameter("@updatedAt", SqliteValues.FormatTimestamp(profile.UpdatedAt))
+                .WithParameter("@aiInstructions", profile.AiInstructions)
+                .WithParameter("@useWallet", SqliteValues.FormatBool(profile.UseWallet));
 
             try
             {
@@ -194,5 +198,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         Permissions = StorageJson.DeserializePermissions(reader.GetString(14)),
         CreatedAt = SqliteValues.ParseTimestamp(reader.GetString(15)),
         UpdatedAt = SqliteValues.ParseTimestamp(reader.GetString(16)),
+        AiInstructions = reader.GetString(17),
+        UseWallet = reader.GetInt64(18) != 0,
     };
 }

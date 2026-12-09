@@ -46,7 +46,7 @@ public partial class App : Application
             return;
         }
 
-        Services = AppServices.Create(dataDirectory);
+        Services = AppServices.Create(dataDirectory, DataDirectory.GetPort(commandLine));
         if (DataDirectory.HasArgument(commandLine, "--dev-seed"))
         {
             DevSeeder.SeedIfEmpty(Services);

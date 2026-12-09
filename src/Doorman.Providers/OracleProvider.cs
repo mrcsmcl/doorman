@@ -71,6 +71,18 @@ public sealed partial class OracleProvider : IDatabaseProvider
         return await ExecutionRunner.RunAsync(connection, request, Dialect, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public Task<QueryResult> ExplainAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Execution plans arrive in a later version.");
+
+    /// <inheritdoc />
+    public Task<ExecutionResult> ExecuteWithConfirmationAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request,
+        Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("Write previews arrive in a later version.");
+
     private async Task<OracleConnection> OpenAsync(
         ConnectionProfile profile, string? password, CancellationToken cancellationToken)
     {

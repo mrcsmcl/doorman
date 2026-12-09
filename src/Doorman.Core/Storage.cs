@@ -62,6 +62,9 @@ public sealed record AppSettings
     public bool StartWithWindows { get; init; }
     public bool StartMinimized { get; init; }
     public bool CloseToTray { get; init; } = true;
+
+    /// <summary>Look for new versions in the GitHub releases (installed copies only).</summary>
+    public bool CheckForUpdates { get; init; } = true;
     public bool NotifyBlockedRequests { get; init; }
 }
 

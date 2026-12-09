@@ -76,6 +76,22 @@ public interface IDatabaseProvider
 
     Task<ExecutionResult> ExecuteAsync(
         ConnectionProfile profile, string? password, ExecutionRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Execution plan of one plain read, without executing it. Returns one column named "PLAN", one line per row.
+    /// </summary>
+    Task<QueryResult> ExplainAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Runs a write request (INSERT/UPDATE/DELETE/MERGE only) in one transaction, then calls
+    /// <paramref name="confirm"/> with the result while the transaction is still open: commits when it returns
+    /// true, rolls back otherwise (also on any exception). The affected-rows limit is checked before confirm.
+    /// </summary>
+    Task<ExecutionResult> ExecuteWithConfirmationAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request,
+        Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken);
 }
 
 public interface IDatabaseProviderFactory

@@ -86,6 +86,20 @@ internal sealed class FakeGateway : IQueryGateway
         Seen.Enqueue(client);
         return Task.FromResult(Execution);
     }
+
+    public GatewayResult<QueryResult> Plan { get; set; } =
+        GatewayResult<QueryResult>.Success(new QueryResult
+        {
+            Columns = [new ColumnInfo("PLAN", "TEXT")],
+            Rows = [new object?[] { "TABLE ACCESS FULL CLIENTE" }],
+        });
+
+    public Task<GatewayResult<QueryResult>> ExplainQueryAsync(
+        ClientContext client, string connection, string sql, CancellationToken cancellationToken)
+    {
+        Seen.Enqueue(client);
+        return Task.FromResult(Plan);
+    }
 }
 
 internal sealed class FakeClientRepository : IClientRepository
