@@ -31,7 +31,9 @@ internal sealed class AppServices : IAsyncDisposable
 
     public T Get<T>() where T : notnull => _provider.GetRequiredService<T>();
 
-    public static AppServices Create(string dataDirectory)
+    /// <param name="dataDirectory">Folder of doorman.db and the logs.</param>
+    /// <param name="portOverride">"--port": MCP port for this run only, never saved.</param>
+    public static AppServices Create(string dataDirectory, int? portOverride = null)
     {
         var database = new DoormanDatabase(Path.Combine(dataDirectory, Services.DataDirectory.DatabaseFileName));
         database.Initialize();
@@ -55,7 +57,10 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IClientRepository, SqliteClientRepository>();
         services.AddSingleton<IHistoryRepository, SqliteHistoryRepository>();
         services.AddSingleton<IEventLog, SqliteEventLog>();
-        services.AddSingleton<ISettingsStore, SqliteSettingsStore>();
+        services.AddSingleton<SqliteSettingsStore>();
+        services.AddSingleton<ISettingsStore>(provider => portOverride is { } port
+            ? new PortOverrideSettingsStore(provider.GetRequiredService<SqliteSettingsStore>(), port)
+            : provider.GetRequiredService<SqliteSettingsStore>());
 
         // Security and analysis
         services.AddSingleton<IVault, Vault>();

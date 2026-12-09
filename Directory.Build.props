@@ -8,4 +8,12 @@
     <Version>0.1.0</Version>
     <SatelliteResourceLanguages>en;pt-BR</SatelliteResourceLanguages>
   </PropertyGroup>
+
+  <!-- Set by CI (-p:DoormanRepository=owner/repo). Enables update checks against that repository's releases. -->
+  <ItemGroup Condition="'$(DoormanRepository)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>DoormanRepository</_Parameter1>
+      <_Parameter2>$(DoormanRepository)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

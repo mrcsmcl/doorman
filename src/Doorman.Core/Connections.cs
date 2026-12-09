@@ -35,6 +35,13 @@ public sealed record ConnectionRules
     /// <summary>When true, even plain reads wait for the user's approval.</summary>
     public bool RequireApprovalForReads { get; init; }
 
+    /// <summary>
+    /// When an approval is needed and every statement is INSERT/UPDATE/DELETE/MERGE, run them first in an open
+    /// transaction and show the affected row count in the approval; approve = commit, deny or expire = rollback.
+    /// Rows stay locked while the user decides. Off by default.
+    /// </summary>
+    public bool PreviewWritesBeforeApproval { get; init; }
+
     /// <summary>Schemas the AI may reference. Empty means any schema.</summary>
     public IReadOnlyList<string> AllowedSchemas { get; init; } = [];
 
@@ -61,6 +68,9 @@ public sealed record ConnectionProfile
     /// <summary>Free text shown to the AI (e.g. "Sales development database").</summary>
     public string Description { get; init; } = "";
 
+    /// <summary>Longer guidance for the AI about this database (naming conventions, key columns...). Returned by list_connections.</summary>
+    public string AiInstructions { get; init; } = "";
+
     public DatabaseKind Kind { get; init; }
 
     public EnvironmentKind Environment { get; init; } = EnvironmentKind.Development;
@@ -78,6 +88,12 @@ public sealed record ConnectionProfile
 
     /// <summary>SQL Server only: use the Windows identity of the Doorman process instead of a password.</summary>
     public bool UseWindowsAuthentication { get; init; }
+
+    /// <summary>
+    /// Oracle only: authenticate with the Oracle wallet (secure external password store, "User Id=/") found with
+    /// the TNS alias, so Doorman stores no database password.
+    /// </summary>
+    public bool UseWallet { get; init; }
 
     /// <summary>Password encrypted with <see cref="IVault.Encrypt"/>. Null when there is no password.</summary>
     public byte[]? EncryptedPassword { get; init; }

@@ -63,4 +63,30 @@ internal sealed class FakeProvider : IDatabaseProvider
         cancellationToken.ThrowIfCancellationRequested();
         return Result;
     }
+
+    public List<string> ExplainCalls { get; } = [];
+
+    public QueryResult Plan { get; set; } = new() { Columns = [new ColumnInfo("PLAN", "TEXT")], Rows = [] };
+
+    public Task<QueryResult> ExplainAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken)
+    {
+        ExplainCalls.Add(statement.Text);
+        Passwords.Add(password);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Plan);
+    }
+
+    /// <summary>Decision returned by the last confirm call; null when confirm was never called.</summary>
+    public bool? LastConfirmation { get; private set; }
+
+    public async Task<ExecutionResult> ExecuteWithConfirmationAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request,
+        Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken)
+    {
+        var result = await ExecuteAsync(profile, password, request, cancellationToken).ConfigureAwait(false);
+        LastConfirmation = await confirm(result, cancellationToken).ConfigureAwait(false);
+        return result with { Committed = LastConfirmation.Value };
+    }
 }

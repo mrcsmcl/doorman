@@ -39,6 +39,9 @@ public enum BlockReason
     CancelledByUser,
     AffectedRowsLimitExceeded,
     DatabaseError,
+
+    /// <summary>The AI client is read-only and the SQL is not a plain read.</summary>
+    ClientReadOnly,
 }
 
 /// <summary>One request made by an AI. Query results are never stored.</summary>

@@ -46,6 +46,13 @@ internal static class DataDirectory
     public static bool HasArgument(IReadOnlyList<string> commandLine, string argument) =>
         commandLine.Any(a => string.Equals(a, argument, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>"--port &lt;n&gt;": MCP port for this run only (never saved). Null when absent or invalid.</summary>
+    public static int? GetPort(IReadOnlyList<string> commandLine) =>
+        int.TryParse(GetValue(commandLine, "--port"), System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out var port) && port is >= 1 and <= 65535
+            ? port
+            : null;
+
     /// <summary>Value following <paramref name="argument"/>, or null.</summary>
     public static string? GetValue(IReadOnlyList<string> commandLine, string argument)
     {

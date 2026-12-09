@@ -14,13 +14,13 @@ public sealed class DoormanDatabaseTests : IDisposable
         _test.Database.Initialize();
 
         Assert.Equal(1L, _test.Scalar("SELECT COUNT(*) FROM schema_version"));
-        Assert.Equal(1L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]
-    public void Initialize_SetsSchemaVersionOne()
+    public void Initialize_SetsCurrentSchemaVersion()
     {
-        Assert.Equal(1L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]

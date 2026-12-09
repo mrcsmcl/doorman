@@ -10,14 +10,16 @@ namespace Doorman.Storage;
 public sealed class SqliteClientRepository : IClientRepository
 {
     private const string ColumnList =
-        "id, name, kind, token_hash, token_prefix, is_enabled, allowed_connections_json, created_at, last_seen_at";
+        "id, name, kind, token_hash, token_prefix, is_enabled, allowed_connections_json, created_at, last_seen_at, " +
+        "read_only";
 
     private const string UpsertSql = """
         INSERT INTO ai_clients (id, name, kind, token_hash, token_prefix, is_enabled, allowed_connections_json,
-            created_at, last_seen_at)
+            created_at, last_seen_at, read_only)
         VALUES (@id, @name, @kind, @tokenHash, @tokenPrefix, @isEnabled, @allowedConnections, @createdAt,
-            @lastSeenAt)
+            @lastSeenAt, @readOnly)
         ON CONFLICT(id) DO UPDATE SET
+            read_only = excluded.read_only,
             name = excluded.name,
             kind = excluded.kind,
             token_hash = excluded.token_hash,
@@ -88,7 +90,8 @@ public sealed class SqliteClientRepository : IClientRepository
                 .WithParameter("@isEnabled", SqliteValues.FormatBool(client.IsEnabled))
                 .WithParameter("@allowedConnections", StorageJson.SerializeConnectionIds(client.AllowedConnectionIds))
                 .WithParameter("@createdAt", SqliteValues.FormatTimestamp(client.CreatedAt))
-                .WithParameter("@lastSeenAt", client.LastSeenAt is { } seen ? SqliteValues.FormatTimestamp(seen) : null);
+                .WithParameter("@lastSeenAt", client.LastSeenAt is { } seen ? SqliteValues.FormatTimestamp(seen) : null)
+                .WithParameter("@readOnly", SqliteValues.FormatBool(client.ReadOnly));
             command.ExecuteNonQuery();
         }
 
@@ -143,5 +146,6 @@ public sealed class SqliteClientRepository : IClientRepository
         AllowedConnectionIds = StorageJson.DeserializeConnectionIds(reader.GetString(6)),
         CreatedAt = SqliteValues.ParseTimestamp(reader.GetString(7)),
         LastSeenAt = reader.GetTimestampOrNull(8),
+        ReadOnly = reader.GetInt64(9) != 0,
     };
 }
