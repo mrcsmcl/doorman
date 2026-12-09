@@ -51,5 +51,5 @@ Em testes manuais, sempre `--data-dir` próprio (nunca a pasta de dados real) e 
 - Build sem erros **e sem avisos**; todos os testes passando (inclusive os que você não tocou).
 - Telas novas ou alteradas conferidas por print nos dois temas.
 - `docs/PLAN.md` atualizado quando o comportamento muda.
-- Commit local com a mensagem da fase em pt-BR, **uma linha, sem corpo, sem `Co-Authored-By`**.
-  Nunca faça push.
+- Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos alterados. O revisor
+  commita com a mensagem da fase em pt-BR, **uma linha, sem corpo, sem `Co-Authored-By`**. Nunca faça push.

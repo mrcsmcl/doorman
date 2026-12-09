@@ -10,7 +10,7 @@
 | Repositório | **Público** no GitHub. Nada interno no código ou nos docs (hosts, IPs, usuários, nomes de clientes). |
 | Branches | `main` = só versões lançadas (tag `vX.Y.Z`). `development` = integração. Trabalho em `feature/<nome>` a partir de `development`. |
 | Merge | `feature/*` → `development` com `--no-ff` depois da revisão. Lançamento: `development` → `main` com `--no-ff` + tag. |
-| Commits | Feitos localmente pelo agente/revisor. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono, pelo GitHub Desktop. |
+| Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita localmente. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono, pelo GitHub Desktop. |
 | Instalador | MSI por usuário (WiX), em `%LOCALAPPDATA%\Programs\Doorman`. Os dados continuam ao lado do exe. |
 | Atualização | Automática pelas Releases do GitHub (repositório público, sem token). |
 
@@ -31,15 +31,15 @@
 | 6 | Lançamento `v0.2.0` e migração dos dados | revisor + dono | `main` | todas |
 
 As fases 3x são **sequenciais** (mexem nos mesmos arquivos: gateway, MCP, telas). A fase 2 pode correr em
-paralelo com a 3a (só `.github/`). Cada agente trabalha num worktree próprio; o revisor confere, roda tudo e
-faz o merge.
+paralelo com a 3a (só `.github/`). Cada agente trabalha num worktree próprio, com `--data-dir` e `--port`
+próprios (7498, 7499...); o revisor confere, roda tudo, commita e faz o merge.
 
 ---
 
 ## Fase 0 — Histórico e branches
 
 O código até aqui (v0.1.0) foi feito sem commits. Reconstruir em commits lógicos, cada um compilando, na
-ordem das dependências. O conteúdo final é idêntico ao que está preparado hoje (conferir com `git write-tree`
+ordem das dependências. O conteúdo final é idêntico ao que estava preparado (conferido com `git write-tree`
 antes e depois).
 
 | # | Mensagem | Arquivos |
@@ -177,6 +177,9 @@ Cada uma: código + testes + telas conferidas por print nos dois temas + `docs/P
   outros casos continuam com aprovação antes de executar.
 - Gateway: `ExecuteWithConfirmationAsync`; o `confirm` abre a aprovação com `PreviewAffectedRows`. Aprovar →
   commit; negar ou expirar → rollback. O limite de linhas alteradas continua valendo antes da prévia.
+- **Armadilha do timeout**: o gateway cancela a chamada em `TimeoutSeconds` + folga. Esse limite vale só para
+  as instruções; a espera pela decisão é limitada pela expiração da aprovação e pelo cancelamento do cliente.
+  Teste obrigatório: aprovação que chega depois de `TimeoutSeconds` ainda faz commit.
 - Janela de aprovação e Em uso mostram "Vai alterar N linhas".
 - Commit: `Prévia das alterações antes da aprovação`.
 
