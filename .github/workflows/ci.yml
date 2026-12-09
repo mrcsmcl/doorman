@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+    branches: [main, development]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+          cache: true
+          cache-dependency-path: |
+            **/*.csproj
+            Directory.Build.props
+
+      - name: Build app (Release, x64)
+        run: dotnet build src/Doorman.App/Doorman.App.csproj -c Release -p:Platform=x64 -nologo -v q
+
+      - name: Build bridge (Release)
+        run: dotnet build src/Doorman.Bridge/Doorman.Bridge.csproj -c Release -nologo -v q
+
+      # Integration tests skip themselves when LocalDB is unavailable, so a failure here is not fatal.
+      - name: Start SQL Server LocalDB
+        continue-on-error: true
+        run: |
+          sqllocaldb info
+          sqllocaldb start MSSQLLocalDB
+
+      - name: Test
+        shell: pwsh
+        run: |
+          $failed = $false
+          foreach ($project in Get-ChildItem tests -Recurse -Filter *.csproj) {
+            dotnet test $project.FullName -c Release --logger "trx" --results-directory "$env:GITHUB_WORKSPACE/TestResults" -nologo -v q
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
