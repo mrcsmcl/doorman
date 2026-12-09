@@ -303,7 +303,7 @@ Fonte de SQL: Cascadia Mono.
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
     (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
-    · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
     abrir pasta de logs).
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
@@ -316,11 +316,19 @@ português.
   pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
   manda para a bandeja (configurável).
 - **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
-- **Instância única** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a janela.
+- **Instância única por pasta de dados** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a
+  janela; outra pasta (`--data-dir`) é outra instância. `--port <n>` troca a porta do MCP só naquela
+  execução, sem gravar.
 - **Iniciar com o Windows:** valor em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` com
   `--minimized`.
 - **Pasta de dados:** a do executável; `--data-dir <pasta>` ou `DOORMAN_DATA_DIR` para
   desenvolvimento. Se não der para gravar, mensagem e saída.
+- **Atualização automática:** só na cópia instalada pelo MSI (`%LOCALAPPDATA%\Programs\Doorman`) e
+  compilada pela CI com `DoormanRepository`; em build local ou cópia solta fica desativada, com aviso
+  em Configurações. Consulta `releases/latest` do GitHub 30 s depois de abrir e a cada 24 h. Achando
+  versão maior com `Doorman-<versão>.msi` e `.msi.sha256`, mostra a barra "Versão X disponível";
+  "Atualizar" mostra as notas, baixa por HTTPS (só GitHub), confere o SHA-256, fecha o Doorman, roda
+  `msiexec /i /passive /norestart` e reabre. Hash diferente descarta o arquivo.
 
 ## 13. Logs técnicos
 

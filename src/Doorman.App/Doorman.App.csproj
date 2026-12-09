@@ -31,6 +31,7 @@
     <ProjectReference Include="..\Doorman.Providers\Doorman.Providers.csproj" />
     <ProjectReference Include="..\Doorman.Gateway\Doorman.Gateway.csproj" />
     <ProjectReference Include="..\Doorman.Mcp\Doorman.Mcp.csproj" />
+    <ProjectReference Include="..\Doorman.Updates\Doorman.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>

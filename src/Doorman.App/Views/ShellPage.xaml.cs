@@ -1,4 +1,5 @@
 using Doorman.App.ViewModels;
+using Doorman.App.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -29,6 +30,7 @@ public sealed partial class ShellPage : Page
         Loaded += OnLoaded;
         Unloaded += (_, _) =>
         {
+            ViewModel.Dispose();
             if (ReferenceEquals(Current, this))
             {
                 Current = null;
@@ -63,6 +65,19 @@ public sealed partial class ShellPage : Page
         var requested = App.Current.StartPage;
         App.Current.StartPage = null;
         Navigate(requested is not null && Pages.ContainsKey(requested) ? requested : "Dashboard");
+    }
+
+    private void UpdateBar_CloseButtonClick(InfoBar sender, object args) => ViewModel.DismissUpdate();
+
+    private async void UpdateAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.OfferedRelease is not { } release)
+        {
+            return;
+        }
+
+        var dialog = new UpdateDialog(new UpdateDialogViewModel(App.Current.Services.Get<UpdateService>(), release), XamlRoot);
+        await dialog.ShowThemedAsync();
     }
 
     private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)

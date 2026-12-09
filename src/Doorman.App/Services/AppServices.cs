@@ -6,6 +6,7 @@ using Doorman.Providers;
 using Doorman.Security;
 using Doorman.SqlAnalysis;
 using Doorman.Storage;
+using Doorman.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
@@ -84,6 +85,8 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IdleLockMonitor>();
         services.AddSingleton<HistoryJanitor>();
         services.AddSingleton<AppEventWiring>();
+        services.AddSingleton(UpdatePolicy.ForCurrentProcess());
+        services.AddSingleton<UpdateService>();
 
         // UI: shared state (created once), then screens (new instance per page)
         services.AddSingleton<ThemeService>();
