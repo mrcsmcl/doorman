@@ -36,6 +36,24 @@ próprios (7498, 7499...); o revisor confere, roda tudo, commita e faz o merge.
 
 ---
 
+## Estado em 09/12/2026
+
+Fases 0 a 5 concluídas, revisadas e integradas em `development`: build sem avisos, 670 testes (15 de
+integração no SQL Server LocalDB). Falta a fase 6.
+
+Ainda sem verificação real:
+
+- Oracle: wallet (3c), `explain_query` (3d) e prévia das alterações (3e). No SQL Server, as três partes
+  equivalentes rodaram no LocalDB.
+- Instalar o MSI de verdade (só foi gerado e inspecionado) e uma atualização automática completa (precisa
+  de uma release publicada).
+- CI e release: só rodam depois do primeiro push.
+
+Melhoria anotada: na tela Em uso, um pedido em prévia aparece em "Aprovações pendentes" e também em
+"Consultas em execução" (o `RunningQuery` não tem estado de espera).
+
+---
+
 ## Fase 0 — Histórico e branches
 
 O código até aqui (v0.1.0) foi feito sem commits. Reconstruir em commits lógicos, cada um compilando, na
