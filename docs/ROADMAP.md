@@ -193,7 +193,7 @@ Cada uma: código + testes + telas conferidas por print nos dois temas + `docs/P
   `MajorUpgrade` (`Schedule="afterInstallInitialize"`), arquivos do publish, atalho no Menu Iniciar com
   **AUMID `Doorman.Desktop`** (o mesmo de `WindowIdentity`) e atalho na área de trabalho, ícone, idioma
   pt-BR. `doorman.db` e `logs\` não pertencem ao MSI e sobrevivem a atualizar e desinstalar.
-- `tools/build-installer.ps1`: publica numa pasta limpa e gera `Doorman-<versão>.msi` + `.sha256`.
+- `tools/build-installer.ps1`: publica numa pasta limpa e gera `Doorman-<versão>.msi` e `Doorman-<versão>.msi.sha256` (formato do `sha256sum`: `<hex minúsculo>  Doorman-<versão>.msi`). A atualização automática (fase 5) depende exatamente desses nomes.
 - `.github/workflows/release.yml`: em tag `v*.*.*`, versão da tag (`ProductVersion` com 3 números),
   `-p:DoormanRepository=${{ github.repository }}`, gera o MSI e cria a Release com MSI e `.sha256`;
   `workflow_dispatch` gera só o artefato.
