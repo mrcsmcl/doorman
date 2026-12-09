@@ -93,6 +93,7 @@ internal static class DevSeeder
             TokenHash = cursorToken.Hash,
             TokenPrefix = cursorToken.Prefix,
             AllowedConnectionIds = new[] { development.Id },
+            ReadOnly = true,
             LastSeenAt = now.AddDays(-1),
         };
         clients.Save(claude);

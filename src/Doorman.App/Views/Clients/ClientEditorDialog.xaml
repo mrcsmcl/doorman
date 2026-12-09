@@ -30,6 +30,10 @@
         ItemsSource="{x:Bind ViewModel.KindLabels, Mode=OneWay}"
         SelectedIndex="{x:Bind ViewModel.KindIndex, Mode=TwoWay}" />
 
+    <ToggleSwitch
+        x:Uid="/Clients/EditorReadOnly"
+        IsOn="{x:Bind ViewModel.ReadOnly, Mode=TwoWay}" />
+
     <StackPanel Spacing="8">
       <RadioButtons
           x:Uid="/Clients/EditorScopeField"

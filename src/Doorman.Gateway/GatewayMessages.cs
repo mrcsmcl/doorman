@@ -26,6 +26,10 @@ internal static class GatewayMessages
     public const string Unexpected =
         "Doorman could not complete the request because of an internal error. The user can read the Doorman log.";
 
+    public const string ClientReadOnly =
+        "This client is read-only in Doorman: only plain SELECT or WITH statements are allowed. " +
+        "The user can change it in Doorman, screen Clientes de IA.";
+
     public static string UnknownConnection(string name) =>
         $"No connection named '{name}' exists in Doorman. Call list_connections to see the connections you can use.";
 

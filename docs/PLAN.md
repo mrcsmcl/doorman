@@ -96,6 +96,7 @@ Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.1904
   Configuração "Exigir token dos clientes" (padrão: ligada). Desligada, aceita anônimos, que
   aparecem no histórico pelo nome que a IA informa no `initialize` do MCP.
 - Cada cliente pode ser limitado a algumas conexões (vazio = todas).
+- Cada cliente pode ser **somente leitura** (chave no diálogo do cliente; etiqueta na lista): só SELECT/WITH puros, mesmo que a conexão permita mais. O gateway recusa o resto com `ClientReadOnly`, antes de checar permissões e de pedir aprovação.
 - **Proteção contra DNS rebinding:** requisição com cabeçalho `Origin` que não seja
   `http://127.0.0.1:<porta>` ou `http://localhost:<porta>` é recusada (403).
 - O token **não é credencial de banco**: serve para identificar a IA e permitir desligá-la.
@@ -117,11 +118,11 @@ precisa liberar no Doorman.
 
 | Ferramenta | Parâmetros | O que faz | Anotações MCP |
 |---|---|---|---|
-| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
+| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Para cliente somente leitura, as permissões efetivas: só `SELECT`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
-| `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. | destructive |
+| `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
 
 Formato de `run_query`:
 
