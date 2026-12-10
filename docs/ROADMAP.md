@@ -36,10 +36,14 @@ próprios (7498, 7499...); o revisor confere, roda tudo, commita e faz o merge.
 
 ---
 
-## Estado em 09/12/2026
+## Estado em 10/12/2026
 
-Fases 0 a 5 concluídas, revisadas e integradas em `development`: build sem avisos, 670 testes (15 de
-integração no SQL Server LocalDB). Falta a fase 6.
+Fases 0 a 6 concluídas: `development` integrada em `main`, com a tag `v0.2.0` (só local). Build sem avisos
+(inclusive com C# 14, o compilador da CI) e 670 testes (15 de integração no SQL Server LocalDB). As
+dependências afetadas pelo alerta GHSA-jhxf-6qff-p2jg foram atualizadas.
+
+Falta o dono: push de `main`, `development` e da tag (dispara a release), instalar o MSI e migrar os dados
+(passo 4 da fase 6).
 
 Ainda sem verificação real:
 
@@ -48,6 +52,9 @@ Ainda sem verificação real:
 - Instalar o MSI de verdade (só foi gerado e inspecionado) e uma atualização automática completa (precisa
   de uma release publicada).
 - CI e release: só rodam depois do primeiro push.
+
+Um MSI gerado localmente leva o runtime da SDK instalada: use uma SDK atualizada (o runtime 10.0.15 está no
+alerta acima). A release do GitHub usa a SDK 10 mais recente.
 
 Melhoria anotada: na tela Em uso, um pedido em prévia aparece em "Aprovações pendentes" e também em
 "Consultas em execução" (o `RunningQuery` não tem estado de espera).
