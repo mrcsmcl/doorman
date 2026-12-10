@@ -491,3 +491,6 @@ $RECYCLE.BIN/
 *.db
 *.db-wal
 *.db-shm
+
+# Claude Code (worktrees, local settings)
+.claude/

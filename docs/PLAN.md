@@ -50,7 +50,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 | `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
 | `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
-| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. | Core |
+| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
 | `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
@@ -96,6 +96,7 @@ Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.1904
   Configuração "Exigir token dos clientes" (padrão: ligada). Desligada, aceita anônimos, que
   aparecem no histórico pelo nome que a IA informa no `initialize` do MCP.
 - Cada cliente pode ser limitado a algumas conexões (vazio = todas).
+- Cada cliente pode ser **somente leitura** (chave no diálogo do cliente; etiqueta na lista): só SELECT/WITH puros, mesmo que a conexão permita mais. O gateway recusa o resto com `ClientReadOnly`, antes de checar permissões e de pedir aprovação.
 - **Proteção contra DNS rebinding:** requisição com cabeçalho `Origin` que não seja
   `http://127.0.0.1:<porta>` ou `http://localhost:<porta>` é recusada (403).
 - O token **não é credencial de banco**: serve para identificar a IA e permitir desligá-la.
@@ -117,11 +118,12 @@ precisa liberar no Doorman.
 
 | Ferramenta | Parâmetros | O que faz | Anotações MCP |
 |---|---|---|---|
-| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `maxRows`, `allowedOperations`, `approvalRequired`. Nunca servidor, usuário ou senha. | read-only |
+| `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Para cliente somente leitura, as permissões efetivas: só `SELECT`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
-| `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. | destructive |
+| `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
+| `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
 
 Formato de `run_query`:
 
@@ -173,6 +175,11 @@ Regras de execução:
 - Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
   "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
 - Conexão de Produção com permissão de escrita sem aprovação: a tela mostra alerta.
+- **Mostrar prévia antes de aprovar** (por conexão, padrão desligado, `ConnectionRules.PreviewWritesBeforeApproval`):
+  quando a aprovação é exigida e **todas** as instruções são INSERT/UPDATE/DELETE/MERGE, o Doorman
+  executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
+  Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
+  avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
 - Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
   privilégios" diz se ele consegue gravar.
 
@@ -198,7 +205,17 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 14. Máscara de colunas e corte de linhas
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
 
+Com a prévia ligada (seção 7), os passos 12 e 13 se fundem em `ExecuteWithConfirmationAsync`: o provedor roda as
+instruções numa transação, confere o limite de linhas afetadas (acima dele: desfaz, erro, **sem pedir aprovação**),
+e só então o gateway abre a aprovação com `PreviewAffectedRows` = total de linhas; aprovar → commit; negar, expirar,
+cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. O histórico guarda o desfecho real (e as linhas, se
+houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
+`StatementDeadline` é suspenso durante a espera e recomeça, com janela nova, para o commit. A espera é limitada
+só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
+
 `list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
+
+`explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`.
 
 ## 9. Análise de SQL (`SqlAnalyzer`)
 
@@ -274,15 +291,16 @@ Fonte de SQL: Cascadia Mono.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); editar, duplicar, excluir.
-   **Editor** (página): Identificação (nome, descrição, ambiente) · Servidor (tipo, fonte de dados
+   **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
-   autenticação do Windows no SQL Server) · Regras (máx. linhas, timeout, pedidos por minuto,
+   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
    mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
    privilégios** (lista o que o usuário pode gravar).
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
    sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
-   aprovação**; avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
+   aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
+   as linhas ficam travadas até a resposta); avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
    "Bloquear tudo"; lembrete sobre o usuário do banco com o resultado da última verificação.
 6. **Clientes de IA** — cartões com nome, tipo, início do token, chave Ativo, último uso,
    conexões permitidas. "Novo cliente": nome, tipo (Claude Code, Claude Desktop, Cursor,
@@ -294,7 +312,9 @@ Fonte de SQL: Cascadia Mono.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
    selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
-   (padrão 2 min): negado.
+   (padrão 2 min): negado. Com a prévia ligada, mostra em destaque "Vai alterar N linhas" (as
+   instruções já rodaram e esperam a resposta); a mesma linha aparece no cartão de **Em uso** e na
+   notificação.
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
@@ -303,7 +323,7 @@ Fonte de SQL: Cascadia Mono.
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
     (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
-    · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
     abrir pasta de logs).
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
@@ -316,11 +336,19 @@ português.
   pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
   manda para a bandeja (configurável).
 - **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
-- **Instância única** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a janela.
+- **Instância única por pasta de dados** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a
+  janela; outra pasta (`--data-dir`) é outra instância. `--port <n>` troca a porta do MCP só naquela
+  execução, sem gravar.
 - **Iniciar com o Windows:** valor em `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` com
   `--minimized`.
 - **Pasta de dados:** a do executável; `--data-dir <pasta>` ou `DOORMAN_DATA_DIR` para
   desenvolvimento. Se não der para gravar, mensagem e saída.
+- **Atualização automática:** só na cópia instalada pelo MSI (`%LOCALAPPDATA%\Programs\Doorman`) e
+  compilada pela CI com `DoormanRepository`; em build local ou cópia solta fica desativada, com aviso
+  em Configurações. Consulta `releases/latest` do GitHub 30 s depois de abrir e a cada 24 h. Achando
+  versão maior com `Doorman-<versão>.msi` e `.msi.sha256`, mostra a barra "Versão X disponível";
+  "Atualizar" mostra as notas, baixa por HTTPS (só GitHub), confere o SHA-256, fecha o Doorman, roda
+  `msiexec /i /passive /norestart` e reabre. Hash diferente descarta o arquivo.
 
 ## 13. Logs técnicos
 
@@ -367,6 +395,7 @@ descreve no relatório); não faz commit.
   views mascaradas.
 - **Executar código** e **DDL** escapam das garantias de transação.
 - **Sem senha mestra**, qualquer programa com o seu usuário do Windows decifra as senhas.
+- **Wallet do Oracle:** o Doorman não guarda senha, mas a wallet fica numa pasta que qualquer programa com o seu usuário do Windows lê e usa — inclusive o terminal de uma IA. Use um usuário de banco só de leitura na wallet. Comportamento ainda não confirmado em banco real.
 - **Aprovação demorada** pode estourar o tempo limite de ferramenta da IA.
 - **Tamanho:** WinUI 3 + ASP.NET Core *self-contained* dá uma pasta grande (~150–250 MB).
 - **Oracle `SET TRANSACTION READ ONLY` com ODP.NET** precisa ser confirmado no teste real.
@@ -423,5 +452,5 @@ senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada u
 
 ## 18. Fora da primeira versão
 
-`explain_query` (plano de execução); legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em
+Legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em
 `127.0.0.1`).

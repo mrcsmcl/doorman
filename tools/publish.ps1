@@ -13,7 +13,9 @@
 #>
 param(
     [string] $Output = (Join-Path $PSScriptRoot '..\publish\Doorman'),
-    [ValidateSet('Release', 'Debug')] [string] $Configuration = 'Release'
+    [ValidateSet('Release', 'Debug')] [string] $Configuration = 'Release',
+    [string] $Version,
+    [string] $Repository
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,9 +32,14 @@ New-Item -ItemType Directory -Force $Output | Out-Null
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 
+# Optional MSBuild pass-through (used by tools\build-installer.ps1).
+$extra = @()
+if ($Version) { $extra += "-p:Version=$Version" }
+if ($Repository) { $extra += "-p:DoormanRepository=$Repository" }
+
 Write-Host "Publishing Doorman.exe ($Configuration) to $Output"
 dotnet publish (Join-Path $root 'src\Doorman.App\Doorman.App.csproj') `
-    -c $Configuration -r win-x64 --self-contained true -o $Output -v q -nologo
+    -c $Configuration -r win-x64 --self-contained true -o $Output -v q -nologo @extra
 if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed for Doorman.App' }
 
 Write-Host 'Publishing Doorman.Bridge.exe (single file)'
@@ -40,7 +47,7 @@ $bridgeTemp = Join-Path ([System.IO.Path]::GetTempPath()) ("doorman-bridge-" + [
 try {
     dotnet publish (Join-Path $root 'src\Doorman.Bridge\Doorman.Bridge.csproj') `
         -c $Configuration -r win-x64 --self-contained true -o $bridgeTemp -v q -nologo `
-        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true @extra
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed for Doorman.Bridge' }
     Copy-Item (Join-Path $bridgeTemp 'Doorman.Bridge.exe') $Output -Force
 }

@@ -88,6 +88,12 @@
   <data name="DescriptionBox.PlaceholderText" xml:space="preserve">
     <value>ex.: Banco de vendas (desenvolvimento)</value>
   </data>
+  <data name="Instructions.Header" xml:space="preserve">
+    <value>Instruções para a IA</value>
+  </data>
+  <data name="InstructionsBox.PlaceholderText" xml:space="preserve">
+    <value>Ex.: tabelas de pedidos começam com PED_</value>
+  </data>
   <data name="Environment.Header" xml:space="preserve">
     <value>Ambiente</value>
   </data>
@@ -385,6 +391,21 @@
   </data>
   <data name="ImportNoPassword" xml:space="preserve">
     <value>sem senha</value>
+  </data>
+  <data name="ImportWallet" xml:space="preserve">
+    <value>wallet</value>
+  </data>
+  <data name="WalletUserNotFound" xml:space="preserve">
+    <value>A wallet não tem credencial para este apelido.</value>
+  </data>
+  <data name="Wallet.Header" xml:space="preserve">
+    <value>Usar a wallet do Oracle</value>
+  </data>
+  <data name="WalletWarning.Text" xml:space="preserve">
+    <value>Qualquer programa no seu usuário do Windows também consegue usar essa wallet.</value>
+  </data>
+  <data name="WalletAliasRequired" xml:space="preserve">
+    <value>A wallet exige um apelido TNS encontrado em um tnsnames.ora.</value>
   </data>
   <data name="ImportWithPassword" xml:space="preserve">
     <value>com senha</value>

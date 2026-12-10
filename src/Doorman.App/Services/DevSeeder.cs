@@ -32,6 +32,7 @@ internal static class DevSeeder
         {
             Name = "VENDAS_DEV",
             Description = "Banco de vendas (desenvolvimento)",
+            AiInstructions = "Tabelas de pedidos começam com PED_. Use sempre o filtro de data nas consultas de vendas.",
             Kind = DatabaseKind.Oracle,
             Environment = EnvironmentKind.Development,
             DataSource = "db-dev:1521/VENDAS",
@@ -69,7 +70,18 @@ internal static class DevSeeder
             IsEnabled = false,
             Rules = ConnectionRules.DefaultsFor(EnvironmentKind.Production) with { AllowedSchemas = new[] { "VENDAS" } },
         };
+        var wallet = new ConnectionProfile
+        {
+            Name = "ESTOQUE_WALLET",
+            Description = "Estoque (Oracle, credencial na wallet)",
+            Kind = DatabaseKind.Oracle,
+            Environment = EnvironmentKind.Staging,
+            DataSource = "ESTOQUE_HML",
+            UseWallet = true,
+            IsEnabled = false,
+        };
         connections.Save(development);
+        connections.Save(wallet);
         connections.Save(staging);
         connections.Save(production);
 
@@ -92,6 +104,7 @@ internal static class DevSeeder
             TokenHash = cursorToken.Hash,
             TokenPrefix = cursorToken.Prefix,
             AllowedConnectionIds = new[] { development.Id },
+            ReadOnly = true,
             LastSeenAt = now.AddDays(-1),
         };
         clients.Save(claude);

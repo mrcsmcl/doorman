@@ -80,9 +80,11 @@ internal sealed class GatewayFixture
         bool enabled = true,
         DateTimeOffset? enabledUntil = null,
         byte[]? encryptedPassword = null,
-        EnvironmentKind environment = EnvironmentKind.Development) =>
+        EnvironmentKind environment = EnvironmentKind.Development,
+        bool useWallet = false) =>
         new()
         {
+            UseWallet = useWallet,
             Name = name,
             Kind = DatabaseKind.Oracle,
             Environment = environment,
@@ -111,6 +113,28 @@ internal sealed class GatewayFixture
     {
         var completion = new TaskCompletionSource<ApprovalRequest>(TaskCreationOptions.RunContinuationsAsynchronously);
         broker.Requested += (_, request) => completion.TrySetResult(request);
+        return completion.Task;
+    }
+
+    /// <summary>Waits until a query is registered with the activity monitor (its statement deadline is armed by then).</summary>
+    public Task<RunningQuery> WaitForRunning()
+    {
+        var completion = new TaskCompletionSource<RunningQuery>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Activity.Changed += (_, _) =>
+        {
+            var running = Activity.Running;
+            if (running.Count == 1)
+            {
+                completion.TrySetResult(running[0]);
+            }
+        };
+
+        var already = Activity.Running;
+        if (already.Count == 1)
+        {
+            completion.TrySetResult(already[0]);
+        }
+
         return completion.Task;
     }
 }

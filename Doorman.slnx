@@ -9,14 +9,17 @@
     <Project Path="src/Doorman.Security/Doorman.Security.csproj" />
     <Project Path="src/Doorman.SqlAnalysis/Doorman.SqlAnalysis.csproj" />
     <Project Path="src/Doorman.Storage/Doorman.Storage.csproj" />
+    <Project Path="src/Doorman.Updates/Doorman.Updates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Doorman.Bridge.Tests/Doorman.Bridge.Tests.csproj" />
     <Project Path="tests/Doorman.Gateway.Tests/Doorman.Gateway.Tests.csproj" />
     <Project Path="tests/Doorman.Mcp.Tests/Doorman.Mcp.Tests.csproj" />
+    <Project Path="tests/Doorman.Providers.IntegrationTests/Doorman.Providers.IntegrationTests.csproj" />
     <Project Path="tests/Doorman.Providers.Tests/Doorman.Providers.Tests.csproj" />
     <Project Path="tests/Doorman.Security.Tests/Doorman.Security.Tests.csproj" />
     <Project Path="tests/Doorman.SqlAnalysis.Tests/Doorman.SqlAnalysis.Tests.csproj" />
     <Project Path="tests/Doorman.Storage.Tests/Doorman.Storage.Tests.csproj" />
+    <Project Path="tests/Doorman.Updates.Tests/Doorman.Updates.Tests.csproj" />
   </Folder>
 </Solution>

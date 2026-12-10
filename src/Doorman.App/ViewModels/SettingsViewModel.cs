@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Updates;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Win32;
@@ -45,6 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IHistoryRepository _history;
     private readonly IEventLog _events;
     private readonly ThemeService _theme;
+    private readonly UpdateService _updates;
     private readonly DispatcherQueue _dispatcher;
     private readonly EventHandler _serverChanged;
     private bool _loading;
@@ -56,7 +58,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IMcpServer server,
         IHistoryRepository history,
         IEventLog events,
-        ThemeService theme)
+        ThemeService theme,
+        UpdateService updates)
     {
         _settings = settings;
         _vault = vault;
@@ -64,6 +67,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _history = history;
         _events = events;
         _theme = theme;
+        _updates = updates;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _serverChanged = (_, _) => _dispatcher.TryEnqueue(RefreshServer);
         _server.StateChanged += _serverChanged;
@@ -214,6 +218,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool CloseToTray { get; set; }
+
+    // ---- Atualizações ----
+
+    /// <summary>False on local builds and portable copies: the switch and the button are disabled.</summary>
+    public bool UpdatesEligible => _updates.IsEligible;
+
+    [ObservableProperty]
+    public partial bool CheckForUpdates { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanCheckUpdates))]
+    public partial bool IsCheckingUpdates { get; set; }
+
+    [ObservableProperty]
+    public partial string UpdateStatusText { get; set; } = "";
+
+    public bool CanCheckUpdates => UpdatesEligible && !IsCheckingUpdates;
 
     // ---- Sobre ----
 
@@ -386,6 +407,37 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshSecurity();
     }
 
+    /// <summary>"Procurar agora".</summary>
+    [RelayCommand]
+    private async Task CheckUpdatesAsync()
+    {
+        if (!CanCheckUpdates)
+        {
+            return;
+        }
+
+        IsCheckingUpdates = true;
+        UpdateStatusText = Loc.Get("Settings", "UpdateStatusChecking");
+        try
+        {
+            var result = await _updates.CheckNowAsync();
+            UpdateStatusText = result.Status switch
+            {
+                UpdateCheckStatus.Available => Loc.Format("Settings", "UpdateStatusAvailable", UpdateAssets.Format(result.Release!.Version)),
+                UpdateCheckStatus.UpToDate => Loc.Get("Settings", "UpdateStatusUpToDate"),
+                _ => Loc.Get("Settings", "UpdateStatusFailed"),
+            };
+        }
+        catch (Exception)
+        {
+            UpdateStatusText = Loc.Get("Settings", "UpdateStatusFailed");
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
     [RelayCommand]
     private void LockNow()
     {
@@ -475,6 +527,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _theme.Apply(theme);
     }
 
+    partial void OnCheckForUpdatesChanged(bool value) =>
+        SaveSetting(nameof(CheckForUpdates), s => s with { CheckForUpdates = value });
+
     partial void OnStartMinimizedChanged(bool value) =>
         SaveSetting(nameof(StartMinimized), s => s with { StartMinimized = value });
 
@@ -530,6 +585,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             };
             StartMinimized = settings.StartMinimized;
             CloseToTray = settings.CloseToTray;
+            CheckForUpdates = settings.CheckForUpdates;
 
             // The registry is the truth for "Iniciar com o Windows": keep the saved flag in step with it.
             var registered = IsRunAtStartupRegistered();
@@ -546,7 +602,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         RefreshServer();
         RefreshSecurity();
+        UpdateStatusText = InitialUpdateStatus();
     }
+
+    private string InitialUpdateStatus() =>
+        _updates.DisabledReason switch
+        {
+            UpdateDisabledReason.NoRepository => Loc.Get("Settings", "UpdateStatusNoRepository"),
+            UpdateDisabledReason.NotInstalled => Loc.Get("Settings", "UpdateStatusNotInstalled"),
+            _ => _updates.Available is { } release
+                ? Loc.Format("Settings", "UpdateStatusAvailable", UpdateAssets.Format(release.Version))
+                : Loc.Get("Settings", "UpdateStatusIdle"),
+        };
 
     /// <summary>
     /// Saves one setting (load, change, save) and records it. Ignored while the screen is being filled and when

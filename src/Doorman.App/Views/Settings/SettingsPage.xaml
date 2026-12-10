@@ -215,6 +215,34 @@
             IsOn="{x:Bind ViewModel.CloseToTray, Mode=TwoWay}" />
       </toolkit:SettingsCard>
 
+      <!-- Atualizações -->
+      <TextBlock x:Uid="/Settings/SectionUpdates" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/UpdatesVersion">
+        <TextBlock Text="{x:Bind ViewModel.VersionText, Mode=OneTime}" Style="{StaticResource BodyTextBlockStyle}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/CheckForUpdates">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsEnabled="{x:Bind ViewModel.UpdatesEligible, Mode=OneTime}"
+            IsOn="{x:Bind ViewModel.CheckForUpdates, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard Header="{x:Bind ViewModel.UpdateStatusText, Mode=OneWay}">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ProgressRing
+              IsActive="{x:Bind ViewModel.IsCheckingUpdates, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsCheckingUpdates), Mode=OneWay}"
+              Width="16"
+              Height="16" />
+          <Button
+              x:Uid="/Settings/CheckNowButton"
+              IsEnabled="{x:Bind ViewModel.CanCheckUpdates, Mode=OneWay}"
+              Command="{x:Bind ViewModel.CheckUpdatesCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
       <!-- Sobre -->
       <TextBlock x:Uid="/Settings/SectionAbout" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
 

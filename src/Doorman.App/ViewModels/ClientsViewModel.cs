@@ -111,7 +111,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Creates a client and returns it with its token (shown once).</summary>
-    public (AiClient Client, GeneratedToken Token) Create(string name, AiClientKind kind, IReadOnlyList<Guid> connectionIds)
+    public (AiClient Client, GeneratedToken Token) Create(string name, AiClientKind kind, IReadOnlyList<Guid> connectionIds, bool readOnly = false)
     {
         var token = _tokens.Generate();
         var client = new AiClient
@@ -121,6 +121,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
             TokenHash = token.Hash,
             TokenPrefix = token.Prefix,
             AllowedConnectionIds = connectionIds,
+            ReadOnly = readOnly,
             CreatedAt = _time.GetUtcNow(),
         };
         _clients.Save(client);
@@ -129,7 +130,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
         return (client, token);
     }
 
-    public void Update(Guid id, string name, AiClientKind kind, IReadOnlyList<Guid> connectionIds)
+    public void Update(Guid id, string name, AiClientKind kind, IReadOnlyList<Guid> connectionIds, bool readOnly = false)
     {
         var client = _clients.GetById(id);
         if (client is null)
@@ -137,7 +138,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _clients.Save(client with { Name = name, Kind = kind, AllowedConnectionIds = connectionIds });
+        _clients.Save(client with { Name = name, Kind = kind, AllowedConnectionIds = connectionIds, ReadOnly = readOnly });
         _events.Add(AppEventType.ClientUpdated, name);
         Reload();
     }

@@ -386,6 +386,8 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         Database = profile.Database,
         Username = profile.Username,
         UseWindowsAuthentication = profile.UseWindowsAuthentication,
+        AiInstructions = profile.AiInstructions,
+        UseWallet = profile.UseWallet,
         Rules = new RulesDto
         {
             MaxRows = profile.Rules.MaxRows,
@@ -393,6 +395,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             MaxRequestsPerMinute = profile.Rules.MaxRequestsPerMinute,
             MaxAffectedRows = profile.Rules.MaxAffectedRows,
             RequireApprovalForReads = profile.Rules.RequireApprovalForReads,
+            PreviewWritesBeforeApproval = profile.Rules.PreviewWritesBeforeApproval,
             AllowedSchemas = profile.Rules.AllowedSchemas.ToList(),
             BlockedTables = profile.Rules.BlockedTables.ToList(),
             MaskedColumnPatterns = profile.Rules.MaskedColumnPatterns.ToList(),
@@ -429,6 +432,8 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             Database = dto.Database,
             Username = dto.Username,
             UseWindowsAuthentication = dto.UseWindowsAuthentication,
+            AiInstructions = dto.AiInstructions ?? "",
+            UseWallet = dto.UseWallet ?? false,
             EncryptedPassword = null,
             IsEnabled = false,
             EnabledUntil = null,
@@ -475,6 +480,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             MaxRequestsPerMinute = NonNegative(dto.MaxRequestsPerMinute, defaults.MaxRequestsPerMinute, "maxRequestsPerMinute", index),
             MaxAffectedRows = NonNegative(dto.MaxAffectedRows, defaults.MaxAffectedRows, "maxAffectedRows", index),
             RequireApprovalForReads = dto.RequireApprovalForReads ?? defaults.RequireApprovalForReads,
+            PreviewWritesBeforeApproval = dto.PreviewWritesBeforeApproval ?? defaults.PreviewWritesBeforeApproval,
             AllowedSchemas = TextList(dto.AllowedSchemas, defaults.AllowedSchemas, "allowedSchemas", index),
             BlockedTables = TextList(dto.BlockedTables, defaults.BlockedTables, "blockedTables", index),
             MaskedColumnPatterns = TextList(dto.MaskedColumnPatterns, defaults.MaskedColumnPatterns, "maskedColumnPatterns", index),

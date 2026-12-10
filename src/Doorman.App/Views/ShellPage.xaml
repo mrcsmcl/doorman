@@ -63,6 +63,7 @@
     <Grid RowSpacing="0">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
@@ -97,8 +98,22 @@
         </Button>
       </Grid>
 
+      <!-- New version found: sits under the header, inside the content area, so the navigation pane stays free. -->
+      <InfoBar
+          Grid.Row="1"
+          Margin="32,0,32,16"
+          Severity="Informational"
+          IsClosable="True"
+          IsOpen="{x:Bind ViewModel.IsUpdateBarOpen, Mode=OneWay}"
+          Message="{x:Bind ViewModel.UpdateBarText, Mode=OneWay}"
+          CloseButtonClick="UpdateBar_CloseButtonClick">
+        <InfoBar.ActionButton>
+          <Button x:Uid="/Shell/UpdateAction" Click="UpdateAction_Click" />
+        </InfoBar.ActionButton>
+      </InfoBar>
+
       <!-- Pages slide in with the standard Fluent entrance. -->
-      <Frame x:Name="ContentFrame" Grid.Row="1">
+      <Frame x:Name="ContentFrame" Grid.Row="2">
         <Frame.ContentTransitions>
           <TransitionCollection>
             <NavigationThemeTransition>

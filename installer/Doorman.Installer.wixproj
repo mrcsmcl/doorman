@@ -1,0 +1,27 @@
+﻿<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- MSI for Doorman. Built by tools\build-installer.ps1, which publishes the app first and passes both properties below. -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <ProductVersion Condition="'$(ProductVersion)' == ''">0.1.0</ProductVersion>
+    <InstallerOutputName>Doorman-$(ProductVersion)</InstallerOutputName>
+    <OutputName>$(InstallerOutputName)</OutputName>
+    <Platform>x64</Platform>
+    <!-- ICE38/ICE64/ICE91: the Files harvest creates one component per file with a file KeyPath and per-folder entries under the
+         user profile; those ICEs want an HKCU KeyPath and RemoveFile rows per component/folder, which cannot be expressed for a
+         harvest of ~1500 files. Uninstall removes the files and then the empty folders through the file table; the shortcuts
+         and the install folder use proper HKCU KeyPath components (see Package.wxs).
+         ICE03/ICE60: version/language metadata of third-party binaries in the publish output (multi-language resource strings),
+         not something the installer authors. -->
+    <SuppressIces>ICE03;ICE38;ICE60;ICE64;ICE91</SuppressIces>
+    <DefineConstants>$(DefineConstants);ProductVersion=$(ProductVersion);PublishFolder=$(PublishFolder);IconFile=$(MSBuildThisFileDirectory)..\src\Doorman.App\Assets\Doorman.ico</DefineConstants>
+  </PropertyGroup>
+  <Target Name="CheckPublishFolder" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(PublishFolder)' == '' Or !Exists('$(PublishFolder)\Doorman.exe')" Text="Set -p:PublishFolder=&lt;folder with the publish output&gt; (see tools\build-installer.ps1)." />
+  </Target>
+  <!-- Package.wxs excludes logs\** from the harvest; an exclude pattern under a missing folder raises WIX8601. -->
+  <Target Name="EnsureLogsFolder" BeforeTargets="BeforeBuild">
+    <MakeDir Directories="$(PublishFolder)\logs" />
+  </Target>
+</Project>
+
+

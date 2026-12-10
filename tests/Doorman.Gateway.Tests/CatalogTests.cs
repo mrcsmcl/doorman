@@ -15,7 +15,7 @@ public sealed class CatalogTests
             permissions: GatewayFixture.Permissions(
                 (SqlPermission.Insert, true),
                 (SqlPermission.MultipleStatements, false)),
-            rules: new ConnectionRules { RequireApprovalForReads = true }) with { Description = "Production" });
+            rules: new ConnectionRules { RequireApprovalForReads = true }) with { Description = "Production", AiInstructions = "Orders tables start with ORD_." });
 
         var result = await fx.Gateway.ListConnectionsAsync(GatewayFixture.NewClient(), default);
 
@@ -23,6 +23,7 @@ public sealed class CatalogTests
         Assert.Equal("PROD", summary.Name);
         Assert.Equal(EnvironmentKind.Production, summary.Environment);
         Assert.Equal("Production", summary.Description);
+        Assert.Equal("Orders tables start with ORD_.", summary.Instructions);
         Assert.Equal(new[] { "SELECT", "INSERT", "MULTIPLE_STATEMENTS" }, summary.AllowedOperations);
         Assert.Equal(new[] { "SELECT", "INSERT" }, summary.ApprovalRequired);
     }

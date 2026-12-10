@@ -100,4 +100,10 @@
 
 Mova o programa para uma pasta sua ou use --data-dir.</value>
   </data>
+  <data name="UpdateAvailable" xml:space="preserve">
+    <value>Versão {0} disponível</value>
+  </data>
+  <data name="UpdateAction.Content" xml:space="preserve">
+    <value>Atualizar</value>
+  </data>
 </root>

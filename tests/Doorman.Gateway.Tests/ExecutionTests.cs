@@ -11,6 +11,25 @@ public sealed class ExecutionTests
     private const string ReadSql = "SELECT * FROM T";
 
     [Fact]
+    public async Task Wallet_connection_runs_with_a_null_password_and_never_touches_the_vault()
+    {
+        var fx = new GatewayFixture();
+        // Even a stale encrypted password must be ignored.
+        var stale = fx.Vault.Encrypt("stale");
+        fx.AddConnection(GatewayFixture.NewProfile(encryptedPassword: stale, useWallet: true));
+        fx.Analyzer.Register(ReadSql, Analyses.Of(Analyses.Statement(StatementKind.Select, ReadSql, objects: "T")));
+        fx.Provider.Result = new ExecutionResult
+        {
+            Statements = [new StatementResult { Index = 0, Kind = StatementKind.Select }],
+        };
+        var result = await fx.Gateway.ExecuteSqlAsync(GatewayFixture.NewClient(), "VENDAS_DEV", ReadSql, null, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, fx.Vault.DecryptCalls);
+        Assert.Null(Assert.Single(fx.Provider.Passwords));
+    }
+
+    [Fact]
     public async Task Permission_without_approval_executes_in_a_write_transaction()
     {
         var fx = new GatewayFixture();
@@ -252,7 +271,13 @@ public sealed class ExecutionTests
             return new ExecutionResult();
         };
 
-        var result = await fx.Gateway.RunQueryAsync(GatewayFixture.NewClient(), "VENDAS_DEV", ReadSql, null, default);
+        var running = fx.WaitForRunning();
+        var pending = fx.Gateway.RunQueryAsync(GatewayFixture.NewClient(), "VENDAS_DEV", ReadSql, null, default);
+        await running;
+
+        // 0 s timeout + 5 s grace.
+        fx.Time.Advance(TimeSpan.FromSeconds(6));
+        var result = await pending;
 
         Assert.Equal(RequestOutcome.Failed, result.Outcome);
         Assert.Equal(BlockReason.Timeout, result.Reason);

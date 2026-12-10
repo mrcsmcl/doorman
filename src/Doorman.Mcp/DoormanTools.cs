@@ -8,7 +8,7 @@ using ModelContextProtocol.Server;
 namespace Doorman.Mcp;
 
 /// <summary>
-/// The five MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
+/// The six MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
 /// <see cref="ClientContext"/>, recorded by the activity monitor and then decided by <see cref="IQueryGateway"/>.
 /// </summary>
 [McpServerToolType]
@@ -38,7 +38,8 @@ public sealed class DoormanTools
         "Lists the database connections this client may use in Doorman. Use the returned 'name' as the " +
         "'connection' argument of the other tools. Hosts, users and passwords are never returned. " +
         "'allowedOperations' lists what execute_sql may do on that connection. 'approvalRequired' lists " +
-        "operations that wait for the user's approval in Doorman, which can take up to a few minutes.")]
+        "operations that wait for the user's approval in Doorman, which can take up to a few minutes. " +
+        "'instructions' holds the user's notes about that connection; read them and follow them when you use it.")]
     public Task<CallToolResult> ListConnectionsAsync(McpServer server, CancellationToken cancellationToken) =>
         InvokeAsync(
             server,
@@ -95,6 +96,22 @@ public sealed class DoormanTools
             server,
             context => _gateway.RunQueryAsync(context, connection, sql, maxRows, cancellationToken),
             ResultShaper.QueryOutput);
+
+    /// <summary>Returns the execution plan of one SELECT without running it.</summary>
+    [McpServerTool(Name = "explain_query", Title = "Explain query", ReadOnly = true)]
+    [Description(
+        "Returns the execution plan of exactly one SELECT (or WITH ... SELECT) statement as text lines, " +
+        "without running it. Same rules as run_query: other statements and blocked tables are refused. " +
+        "It does not wait for approval. Use it to check indexes and join order before running a heavy query.")]
+    public Task<CallToolResult> ExplainQueryAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("One SELECT or WITH query. Do not send a second statement.")] string sql,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ExplainQueryAsync(context, connection, sql, cancellationToken),
+            ResultShaper.PlanOutput);
 
     /// <summary>Runs the statements the user allowed for the connection.</summary>
     [McpServerTool(Name = "execute_sql", Title = "Execute SQL", Destructive = true)]
@@ -176,6 +193,7 @@ public sealed class DoormanTools
             AgentVersion = agent?.Version,
             SessionId = sessionId.Length == 0 ? null : sessionId,
             AllowedConnectionIds = registered?.AllowedConnectionIds ?? Array.Empty<Guid>(),
+            ReadOnly = registered?.ReadOnly ?? false,
         };
     }
 }

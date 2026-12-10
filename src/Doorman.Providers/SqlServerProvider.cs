@@ -79,6 +79,17 @@ public sealed partial class SqlServerProvider : IDatabaseProvider
         return await ExecutionRunner.RunAsync(connection, request, Dialect, cancellationToken);
     }
 
+    /// <inheritdoc />
+    public async Task<ExecutionResult> ExecuteWithConfirmationAsync(
+        ConnectionProfile profile, string? password, ExecutionRequest request,
+        Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken)
+    {
+        ExecutionRunner.ValidateWriteOnly(request);
+        ArgumentNullException.ThrowIfNull(confirm);
+        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        return await ExecutionRunner.RunWithConfirmationAsync(connection, request, Dialect, confirm, cancellationToken);
+    }
+
     private async Task<SqlConnection> OpenAsync(
         ConnectionProfile profile, string? password, CancellationToken cancellationToken)
     {

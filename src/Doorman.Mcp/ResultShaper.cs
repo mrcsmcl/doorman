@@ -53,6 +53,7 @@ internal static class ResultShaper
                 ["kind"] = connection.Kind.ToString(),
                 ["environment"] = connection.Environment.ToString(),
                 ["description"] = connection.Description,
+                ["instructions"] = connection.Instructions,
                 ["maxRows"] = connection.MaxRows,
                 ["allowedOperations"] = StringArray(connection.AllowedOperations),
                 ["approvalRequired"] = StringArray(connection.ApprovalRequired),
@@ -139,6 +140,14 @@ internal static class ResultShaper
         payload["elapsedMs"] = elapsedMs;
         return payload;
     }
+
+    /// <summary>The explain_query result: the plan lines (first column of every row) plus the elapsed time.</summary>
+    internal static JsonObject PlanOutput(QueryResult result, long elapsedMs) =>
+        new()
+        {
+            ["plan"] = StringArray(result.Rows.Select(row => Convert.ToString(row.FirstOrDefault(), CultureInfo.InvariantCulture) ?? string.Empty)),
+            ["elapsedMs"] = elapsedMs,
+        };
 
     internal static JsonObject Execution(ExecutionResult result)
     {

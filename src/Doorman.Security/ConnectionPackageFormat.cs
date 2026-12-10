@@ -39,6 +39,13 @@ internal sealed class ConnectionDto
     public string? Database { get; set; }
     public string? Username { get; set; }
     public bool UseWindowsAuthentication { get; set; }
+
+    /// <summary>Added in 0.2 (format version stays 1: older readers ignore it).</summary>
+    public string? AiInstructions { get; set; }
+
+    /// <summary>Added in 0.2 (format version stays 1: older readers ignore it).</summary>
+    public bool? UseWallet { get; set; }
+
     public RulesDto? Rules { get; set; }
     public Dictionary<string, PermissionDto?>? Permissions { get; set; }
 
@@ -53,6 +60,7 @@ internal sealed class RulesDto
     public int? MaxRequestsPerMinute { get; set; }
     public int? MaxAffectedRows { get; set; }
     public bool? RequireApprovalForReads { get; set; }
+    public bool? PreviewWritesBeforeApproval { get; set; }
     public List<string>? AllowedSchemas { get; set; }
     public List<string>? BlockedTables { get; set; }
     public List<string>? MaskedColumnPatterns { get; set; }

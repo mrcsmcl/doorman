@@ -39,7 +39,9 @@ public sealed partial class ImportItemViewModel : ObservableObject
         EnvironmentText = Loc.Enum(profile.Environment);
         EnvironmentBackground = UiBindings.EnvironmentBackground(profile.Environment);
         EnvironmentForeground = UiBindings.EnvironmentForeground(profile.Environment);
-        PasswordText = Loc.Get("Connections", password is null ? "ImportNoPassword" : "ImportWithPassword");
+        PasswordText = Loc.Get(
+            "Connections",
+            profile.UseWallet ? "ImportWallet" : password is null ? "ImportNoPassword" : "ImportWithPassword");
 
         var writes = profile.Permissions.Allowed
             .Select(permission => SqlNames.Upper(permission.ToString()))

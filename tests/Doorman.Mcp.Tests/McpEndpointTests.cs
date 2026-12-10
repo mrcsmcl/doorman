@@ -87,10 +87,10 @@ public sealed class McpEndpointTests
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct());
 
         Assert.Equal(
-            new[] { "describe_table", "execute_sql", "list_connections", "list_tables", "run_query" },
+            new[] { "describe_table", "execute_sql", "explain_query", "list_connections", "list_tables", "run_query" },
             tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query" })
+        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query" })
         {
             var annotations = tools.Single(t => t.Name == name).ProtocolTool.Annotations;
             Assert.True(annotations?.ReadOnlyHint == true, $"{name} should be read-only");
@@ -129,6 +129,44 @@ public sealed class McpEndpointTests
     }
 
     [Fact]
+    public async Task ExplainQueryReturnsPlanLinesAndGatewaySeesClientIdentity()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (client, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "explain_query",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["sql"] = "select * from cliente" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        Assert.Equal("TABLE ACCESS FULL CLIENTE", payload["plan"]![0]!.GetValue<string>());
+        Assert.Single(payload["plan"]!.AsArray());
+        Assert.True(payload.ContainsKey("elapsedMs"));
+        Assert.Contains(harness.Gateway.Seen.ToArray(), c => c.ClientId == client.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReadOnlyFlowsFromTheStoredClientToTheGatewayContext(bool readOnly)
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (client, token) = harness.AddClient(readOnly: readOnly);
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        await mcp.CallToolAsync(
+            "run_query",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["sql"] = "select 1 from dual" },
+            cancellationToken: Ct());
+
+        var seen = harness.Gateway.Seen.ToArray().Last(c => c.ClientId == client.Id);
+        Assert.Equal(readOnly, seen.ReadOnly);
+    }
+
+    [Fact]
     public async Task GatewayRefusalComesBackAsErrorWithReason()
     {
         await using var harness = await Harness.StartAsync(requireToken: true);
@@ -150,6 +188,20 @@ public sealed class McpEndpointTests
         Assert.Equal("Blocked", payload["outcome"]!.GetValue<string>());
         Assert.Equal("PermissionDenied", payload["reason"]!.GetValue<string>());
         Assert.Equal("UPDATE", payload["detail"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ListConnectionsReturnsInstructions()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: false);
+        await using var mcp = await ConnectAsync(harness.Port, token: null);
+
+        var result = await mcp.CallToolAsync("list_connections", cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        var item = payload["connections"]!.AsArray()[0]!;
+        Assert.Equal("Orders tables start with ORD_.", item["instructions"]!.GetValue<string>());
     }
 
     [Fact]
@@ -321,7 +373,7 @@ public sealed class McpEndpointTests
             return harness;
         }
 
-        public (AiClient Client, string Token) AddClient(bool enabled = true, IReadOnlyList<Guid>? allowed = null)
+        public (AiClient Client, string Token) AddClient(bool enabled = true, IReadOnlyList<Guid>? allowed = null, bool readOnly = false)
         {
             var generated = _tokens.Generate();
             var client = new AiClient
@@ -332,6 +384,7 @@ public sealed class McpEndpointTests
                 TokenPrefix = generated.Prefix,
                 IsEnabled = enabled,
                 AllowedConnectionIds = allowed ?? [],
+                ReadOnly = readOnly,
             };
             Clients.Save(client);
             return (client, generated.Token);

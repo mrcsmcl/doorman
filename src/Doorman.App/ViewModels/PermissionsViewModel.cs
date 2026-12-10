@@ -60,6 +60,10 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool RequireApprovalForReads { get; set; }
 
+    /// <summary>Runs approved writes first and asks with the affected rows (phase 3e). Rows stay locked until the answer.</summary>
+    [ObservableProperty]
+    public partial bool PreviewWritesBeforeApproval { get; set; }
+
     [ObservableProperty]
     public partial bool HasResult { get; set; }
 
@@ -89,6 +93,14 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
     }
 
     partial void OnRequireApprovalForReadsChanged(bool value)
+    {
+        if (!_loading)
+        {
+            Persist();
+        }
+    }
+
+    partial void OnPreviewWritesBeforeApprovalChanged(bool value)
     {
         if (!_loading)
         {
@@ -214,6 +226,7 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
             }
 
             RequireApprovalForReads = _profile?.Rules.RequireApprovalForReads ?? false;
+            PreviewWritesBeforeApproval = _profile?.Rules.PreviewWritesBeforeApproval ?? false;
             IsProduction = _profile?.Environment == EnvironmentKind.Production;
         }
         finally
@@ -271,7 +284,11 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
         var updated = current with
         {
             Permissions = new PermissionSet { Rules = rules },
-            Rules = current.Rules with { RequireApprovalForReads = RequireApprovalForReads },
+            Rules = current.Rules with
+            {
+                RequireApprovalForReads = RequireApprovalForReads,
+                PreviewWritesBeforeApproval = PreviewWritesBeforeApproval,
+            },
             UpdatedAt = _time.GetUtcNow(),
         };
         _connections.Save(updated);

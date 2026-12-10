@@ -15,6 +15,9 @@ internal static class GatewayMessages
         "run_query accepts exactly one plain SELECT or WITH statement. Use execute_sql for other statements; " +
         "the user may need to enable the matching permissions in Doorman.";
 
+    public const string ExplainQuerySingleSelect =
+        "explain_query accepts exactly one plain SELECT or WITH statement. The plan of other statements is not available.";
+
     public const string DdlMustBeAlone =
         "DDL statements (CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT) must be sent alone, " +
         "in their own execute_sql call.";
@@ -25,6 +28,10 @@ internal static class GatewayMessages
 
     public const string Unexpected =
         "Doorman could not complete the request because of an internal error. The user can read the Doorman log.";
+
+    public const string ClientReadOnly =
+        "This client is read-only in Doorman: only plain SELECT or WITH statements are allowed. " +
+        "The user can change it in Doorman, screen Clientes de IA.";
 
     public static string UnknownConnection(string name) =>
         $"No connection named '{name}' exists in Doorman. Call list_connections to see the connections you can use.";
@@ -63,6 +70,16 @@ internal static class GatewayMessages
     public static string ApprovalExpired(string connection) =>
         $"The approval request for connection '{connection}' expired without an answer. " +
         "Ask the user to approve it in Doorman, then try again.";
+
+    public static string ApprovalDeniedAfterPreview(string connection) =>
+        $"The user denied this request for connection '{connection}' in Doorman. Nothing was changed. " +
+        "Do not retry it unless the user asks you to.";
+
+    public static string ApprovalExpiredAfterPreview(string connection) =>
+        $"The approval request for connection '{connection}' expired without an answer. Nothing was changed. " +
+        "Ask the user to approve it in Doorman, then try again.";
+
+    public const string ApprovalCancelledAfterPreview = "The request was cancelled while waiting for the user's approval. Nothing was changed.";
 
     public static string Timeout(string connection, int seconds) =>
         $"The query on connection '{connection}' did not finish within {seconds} seconds and was stopped. " +

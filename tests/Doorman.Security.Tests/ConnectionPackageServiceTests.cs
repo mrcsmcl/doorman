@@ -319,6 +319,42 @@ public sealed class ConnectionPackageServiceTests
         Assert.Equal("senha-ação-日本", protectedItem.Password);
     }
 
+    [Fact]
+    public void Version02Fields_RoundTrip()
+    {
+        var (vault, service) = CreateService();
+        var profile = CreateProfile(vault, "VENDAS_DEV") with
+        {
+            AiInstructions = "Use o schema VENDAS.",
+            UseWallet = true,
+            Rules = new ConnectionRules { PreviewWritesBeforeApproval = true },
+        };
+
+        ConnectionProfile actual = Assert.Single(service.Read(service.Export([profile], null), null).Items).Profile;
+
+        Assert.Equal("Use o schema VENDAS.", actual.AiInstructions);
+        Assert.True(actual.UseWallet);
+        Assert.True(actual.Rules.PreviewWritesBeforeApproval);
+    }
+
+    [Fact]
+    public void Version01File_WithoutNewFields_TakesDefaults()
+    {
+        var (_, service) = CreateService();
+        const string content = """
+            {"format":"doorman-connections","version":1,"exportedAt":"2026-11-27T13:05:00+00:00",
+             "connections":[{"name":"VENDAS_DEV","kind":"Oracle","dataSource":"//db.local:1521/dev",
+             "rules":{"maxRows":20}}]}
+            """;
+
+        ConnectionProfile actual = Assert.Single(service.Read(content, null).Items).Profile;
+
+        Assert.Equal("", actual.AiInstructions);
+        Assert.False(actual.UseWallet);
+        Assert.False(actual.Rules.PreviewWritesBeforeApproval);
+        Assert.Equal(20, actual.Rules.MaxRows);
+    }
+
     private static void CollectPropertyNames(JsonElement element, HashSet<string> names)
     {
         switch (element.ValueKind)

@@ -26,6 +26,9 @@ public sealed partial class QueryGateway : IQueryGateway
     /// <summary>MCP tool name for execute_sql.</summary>
     internal const string ExecuteSqlTool = "execute_sql";
 
+    /// <summary>MCP tool name for explain_query.</summary>
+    internal const string ExplainQueryTool = "explain_query";
+
     /// <summary>Maximum tables returned by list_tables.</summary>
     internal const int MaxListedTables = 500;
 
@@ -102,7 +105,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var summaries = _connections.GetAll()
                 .Where(profile => profile.IsActiveAt(now) && client.MayUse(profile.Id))
                 .OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(ToSummary)
+                .Select(profile => ToSummary(profile, client))
                 .ToArray();
 
             return Task.FromResult(Succeed<IReadOnlyList<ConnectionSummary>>(trace, summaries, summaries.Length, null));
@@ -200,7 +203,7 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, analysis, isRunQuery: true);
+            denial = CheckStatements(profile, client, analysis, GatewayMessages.RunQuerySingleSelect);
             if (denial is not null)
             {
                 return Fail<QueryResult>(trace, denial);
@@ -240,20 +243,14 @@ public sealed partial class QueryGateway : IQueryGateway
             var analysis = _analyzer.Analyze(sql, profile.Kind);
             trace.SetStatements(analysis);
 
-            denial = CheckStatements(profile, analysis, isRunQuery: false);
+            denial = CheckStatements(profile, client, analysis, singleSelectMessage: null);
             if (denial is not null)
             {
                 return Fail<ExecutionResult>(trace, denial);
             }
 
-            denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
-            if (denial is not null)
-            {
-                return Fail<ExecutionResult>(trace, denial);
-            }
-
-            var (execution, failure) = await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken)
-                .ConfigureAwait(false);
+            var (execution, failure) = await ApproveAndExecuteAsync(
+                trace, client, profile, analysis, maxRows, cancellationToken).ConfigureAwait(false);
             if (failure is not null || execution is null)
             {
                 return Fail<ExecutionResult>(trace, failure ?? new Denial(
@@ -277,6 +274,38 @@ public sealed partial class QueryGateway : IQueryGateway
                 .Select(statement => statement.AffectedRows!.Value)
                 .ToArray();
             return Succeed(trace, masked, rowCount, affected.Length > 0 ? affected.Sum() : null);
+        });
+
+    /// <inheritdoc />
+    public Task<GatewayResult<QueryResult>> ExplainQueryAsync(
+        ClientContext client, string connection, string sql, CancellationToken cancellationToken) =>
+        RunToolAsync<QueryResult>(ExplainQueryTool, client, cancellationToken, async trace =>
+        {
+            trace.Sql = sql;
+            var denial = CheckConnection(trace, client, connection, out var profile);
+            if (denial is not null || profile is null)
+            {
+                return Fail<QueryResult>(trace, denial ?? InternalFailure());
+            }
+
+            var analysis = _analyzer.Analyze(sql, profile.Kind);
+            trace.SetStatements(analysis);
+
+            denial = CheckStatements(profile, client, analysis, GatewayMessages.ExplainQuerySingleSelect);
+            if (denial is not null)
+            {
+                return Fail<QueryResult>(trace, denial);
+            }
+
+            // No approval step: the statement is never run, only planned. This holds even with RequireApprovalForReads.
+            var (plan, failure) = await ExplainAsync(trace, profile, analysis.Statements[0], cancellationToken)
+                .ConfigureAwait(false);
+            if (failure is not null || plan is null)
+            {
+                return Fail<QueryResult>(trace, failure ?? InternalFailure());
+            }
+
+            return Succeed(trace, plan, plan.Rows.Count, null);
         });
 
     /// <summary>
@@ -372,8 +401,8 @@ public sealed partial class QueryGateway : IQueryGateway
         return null;
     }
 
-    /// <summary>Steps 7 to 11: analysis result, run_query shape, schema and table rules, DDL alone, permissions.</summary>
-    private static Denial? CheckStatements(ConnectionProfile profile, SqlAnalysis analysis, bool isRunQuery)
+    /// <summary>Steps 7 to 11: analysis result, single-SELECT shape (run_query, explain_query), schema and table rules, DDL alone, permissions.</summary>
+    private static Denial? CheckStatements(ConnectionProfile profile, ClientContext client, SqlAnalysis analysis, string? singleSelectMessage)
     {
         if (!analysis.IsValid)
         {
@@ -398,9 +427,14 @@ public sealed partial class QueryGateway : IQueryGateway
                 GatewayMessages.StatementNotAllowed(forbidden.Kind));
         }
 
-        if (isRunQuery && !(analysis.Statements.Count == 1 && analysis.Statements[0].IsRead))
+        if (singleSelectMessage is not null && !(analysis.Statements.Count == 1 && analysis.Statements[0].IsRead))
         {
-            return new Denial(RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, GatewayMessages.RunQuerySingleSelect);
+            return new Denial(RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, singleSelectMessage);
+        }
+
+        if (client.ReadOnly && !analysis.IsReadOnly)
+        {
+            return new Denial(RequestOutcome.Blocked, BlockReason.ClientReadOnly, GatewayMessages.ClientReadOnly);
         }
 
         foreach (var statement in analysis.Statements)
@@ -435,6 +469,50 @@ public sealed partial class QueryGateway : IQueryGateway
         return null;
     }
 
+    /// <summary>
+    /// Steps 12 and 13 of execute_sql. Without approval: run. With approval: normally ask first and run after;
+    /// with a write preview (see <see cref="UsesPreview"/>): run in an open transaction, ask with the affected rows,
+    /// then commit or roll back.
+    /// </summary>
+    private async Task<(ExecutionResult? Value, Denial? Failure)> ApproveAndExecuteAsync(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? maxRows,
+        CancellationToken cancellationToken)
+    {
+        if (UsesPreview(profile, analysis))
+        {
+            return await ExecuteWithPreviewAsync(trace, client, profile, analysis, maxRows, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+        if (denial is not null)
+        {
+            return (default, denial);
+        }
+
+        return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool NeedsApproval(ConnectionProfile profile, SqlAnalysis analysis) =>
+        analysis.RequiredPermissions.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
+        || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
+
+    /// <summary>
+    /// The preview applies only when approval is needed, the connection opted in and every statement is
+    /// INSERT, UPDATE, DELETE or MERGE. DDL, procedural blocks, EXEC, mixed batches and reads keep approval before running.
+    /// </summary>
+    private static bool UsesPreview(ConnectionProfile profile, SqlAnalysis analysis) =>
+        profile.Rules.PreviewWritesBeforeApproval
+        && !analysis.IsReadOnly
+        && analysis.Statements.Count > 0
+        && analysis.Statements.All(statement =>
+            statement.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
+        && NeedsApproval(profile, analysis);
+
     /// <summary>Step 12: approval when a required permission asks for it or when reads need approval.</summary>
     private async Task<Denial?> RequestApprovalAsync(
         RequestTrace trace,
@@ -443,15 +521,31 @@ public sealed partial class QueryGateway : IQueryGateway
         SqlAnalysis analysis,
         CancellationToken cancellationToken)
     {
-        var required = analysis.RequiredPermissions.OrderBy(permission => permission).ToArray();
-        var needsApproval =
-            required.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
-            || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
-        if (!needsApproval)
+        if (!NeedsApproval(profile, analysis))
         {
             return null;
         }
 
+        var decision = await AskApprovalAsync(trace, client, profile, analysis, previewAffectedRows: null, cancellationToken)
+            .ConfigureAwait(false);
+        return decision switch
+        {
+            ApprovalDecision.Approved => null,
+            ApprovalDecision.Denied => new Denial(RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDenied(profile.Name)),
+            ApprovalDecision.Expired => new Denial(RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpired(profile.Name)),
+            _ => new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.ApprovalCancelled),
+        };
+    }
+
+    /// <summary>Opens an approval request in the broker and waits for the answer (or its expiry, or the token).</summary>
+    private Task<ApprovalDecision> AskApprovalAsync(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? previewAffectedRows,
+        CancellationToken cancellationToken)
+    {
         var now = _clock.GetUtcNow();
         var timeout = TimeSpan.FromSeconds(_settings.Load().ApprovalTimeoutSeconds);
         var request = new ApprovalRequest
@@ -462,18 +556,12 @@ public sealed partial class QueryGateway : IQueryGateway
             ConnectionName = profile.Name,
             Environment = profile.Environment,
             Operations = analysis.Statements.Select(statement => statement.Kind).Distinct().ToArray(),
-            Permissions = required,
+            Permissions = analysis.RequiredPermissions.OrderBy(permission => permission).ToArray(),
             Sql = trace.Sql ?? string.Empty,
+            PreviewAffectedRows = previewAffectedRows,
         };
 
-        var decision = await _approvals.RequestAsync(request, cancellationToken).ConfigureAwait(false);
-        return decision switch
-        {
-            ApprovalDecision.Approved => null,
-            ApprovalDecision.Denied => new Denial(RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDenied(profile.Name)),
-            ApprovalDecision.Expired => new Denial(RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpired(profile.Name)),
-            _ => new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.ApprovalCancelled),
-        };
+        return _approvals.RequestAsync(request, cancellationToken);
     }
 
     private static Denial BlockedObjectDenial(string connection, string objectName, BlockReason reason, string detail) =>
@@ -482,9 +570,9 @@ public sealed partial class QueryGateway : IQueryGateway
             : new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableBlocked(connection, objectName), detail);
 
     private string? DecryptPassword(ConnectionProfile profile) =>
-        profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
+        profile.UseWallet || profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
 
-    private static ConnectionSummary ToSummary(ConnectionProfile profile)
+    private static ConnectionSummary ToSummary(ConnectionProfile profile, ClientContext client)
     {
         var allowed = new List<string> { "SELECT" };
         var approval = new List<string>();
@@ -493,7 +581,8 @@ public sealed partial class QueryGateway : IQueryGateway
             approval.Add("SELECT");
         }
 
-        foreach (var permission in profile.Permissions.Allowed)
+        // A read-only client never gets more than SELECT, whatever the connection allows.
+        foreach (var permission in client.ReadOnly ? [] : profile.Permissions.Allowed)
         {
             allowed.Add(GatewayMessages.OperationName(permission));
             if (profile.Permissions.Get(permission).RequiresApproval)
@@ -508,6 +597,7 @@ public sealed partial class QueryGateway : IQueryGateway
             Kind = profile.Kind,
             Environment = profile.Environment,
             Description = profile.Description,
+            Instructions = profile.AiInstructions,
             MaxRows = profile.Rules.MaxRows,
             AllowedOperations = allowed,
             ApprovalRequired = approval,

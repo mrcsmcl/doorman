@@ -23,7 +23,7 @@ public sealed partial class ConnectionCheck : ObservableObject
 }
 
 /// <summary>What the client dialog returns when the user confirms it.</summary>
-public sealed record ClientEditorResult(string Name, AiClientKind Kind, IReadOnlyList<Guid> ConnectionIds);
+public sealed record ClientEditorResult(string Name, AiClientKind Kind, IReadOnlyList<Guid> ConnectionIds, bool ReadOnly);
 
 /// <summary>Form state of the "Novo cliente" and "Editar cliente" dialog.</summary>
 public sealed partial class ClientEditorViewModel : ObservableObject
@@ -39,9 +39,10 @@ public sealed partial class ClientEditorViewModel : ObservableObject
         AiClientKind.Other,
     ];
 
-    public ClientEditorViewModel(string name, AiClientKind kind, IEnumerable<ConnectionOption> connections, IReadOnlyCollection<Guid> selected)
+    public ClientEditorViewModel(string name, AiClientKind kind, IEnumerable<ConnectionOption> connections, IReadOnlyCollection<Guid> selected, bool readOnly = false)
     {
         Name = name;
+        ReadOnly = readOnly;
         KindIndex = Array.IndexOf(KindOrder, kind);
         ScopeIndex = selected.Count == 0 ? 0 : 1;
         KindLabels = KindOrder.Select(item => Loc.Enum(item)).ToArray();
@@ -70,6 +71,9 @@ public sealed partial class ClientEditorViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChoosingConnections))]
     public partial int ScopeIndex { get; set; }
+
+    [ObservableProperty]
+    public partial bool ReadOnly { get; set; }
 
     public bool ChoosingConnections => ScopeIndex == 1;
 
@@ -105,5 +109,6 @@ public sealed partial class ClientEditorViewModel : ObservableObject
         KindOrder[KindIndex],
         ChoosingConnections
             ? Connections.Where(connection => connection.IsSelected).Select(connection => connection.Id).ToArray()
-            : Array.Empty<Guid>());
+            : Array.Empty<Guid>(),
+        ReadOnly);
 }

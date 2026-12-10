@@ -27,6 +27,9 @@ public sealed record AiClient
     /// <summary>Connections this client may use. Empty means all.</summary>
     public IReadOnlyList<Guid> AllowedConnectionIds { get; init; } = [];
 
+    /// <summary>The client may only read, even on connections that allow writes.</summary>
+    public bool ReadOnly { get; init; }
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastSeenAt { get; init; }
 }
@@ -51,6 +54,9 @@ public sealed record ClientContext
 
     /// <summary>Connections this client may use. Empty means all.</summary>
     public IReadOnlyList<Guid> AllowedConnectionIds { get; init; } = [];
+
+    /// <summary>From <see cref="AiClient.ReadOnly"/>: only plain reads, whatever the connection allows.</summary>
+    public bool ReadOnly { get; init; }
 
     public string SessionKey => SessionId ?? ClientId?.ToString() ?? Name;
 

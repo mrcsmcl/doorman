@@ -156,6 +156,9 @@
   <data name="BlockReason_DatabaseError" xml:space="preserve">
     <value>Erro do banco</value>
   </data>
+  <data name="BlockReason_ClientReadOnly" xml:space="preserve">
+    <value>Cliente somente leitura</value>
+  </data>
   <data name="AppEventType_VaultCreated" xml:space="preserve">
     <value>Cofre criado</value>
   </data>
