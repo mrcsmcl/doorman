@@ -9,11 +9,13 @@
 | Tema | Decisão |
 |---|---|
 | Repositório | **Público** no GitHub. Nada interno no código, nos testes, nos dados de exemplo, nos prints ou nos docs. |
-| Versão | Tudo deste roteiro sai **junto, na 0.3**. |
+| Versão | Cada fase com entrega sai numa **0.2.X**, na ordem em que fica pronta; a última sai como **0.3.0**. A 3.0 e a 3.1 saem juntas como 0.2.1. |
 | Branches | `development` = integração; trabalho em `feature/<nome>` a partir dela. **`main` nunca recebe commit**: só o merge da `development`. |
 | Lançamento | **O merge `development` → `main` lança a versão**: o workflow lê a versão do `Directory.Build.props`, cria a tag `vX.Y.Z` e a release. Ninguém cria tag à mão (fase 3.1). |
-| Merge | `feature/*` → `development` com `--no-ff` depois da revisão. `development` → `main` só com merge commit (nada de squash ou rebase). |
-| Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita localmente. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono. |
+| Merge | `feature/*` → `development` com `--no-ff` depois da revisão. `development` → `main` por PR, só com merge commit (nada de squash ou rebase). |
+| Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. |
+| Push e PR | A cada fase o revisor envia a `development` e abre o PR `development` → `main` (autorizado pelo dono). Título `Versão 0.2.X: <fase>`; corpo curto em pt-BR (o que muda e o que testar), sem atribuição. O merge do PR é do dono, salvo decisão em contrário. |
+| Uma release por vez | Com um PR de release aberto, **nada mais entra na `development`** (o PR se atualiza sozinho e levaria duas fases numa versão). Agentes podem terminar nos worktrees; o merge deles espera. |
 | Contratos | Só a fase 3.0 muda `Doorman.Core` e as migrações. Ajuste de contrato depois disso: só o revisor, num commit próprio. |
 | Assinatura | **Sem assinatura de código** (decisão do dono). O README mantém o aviso do SmartScreen e a conferência do SHA-256. |
 | Senhas em texto aberto | Existe, a pedido do dono, com as travas da fase 3.4. Só pela interface; nunca por MCP, linha de comando ou argumento. |
@@ -94,6 +96,10 @@ Conflitos pequenos em `AppServices.cs`, `DevSeeder.cs`, `QueryGateway.cs` e `PLA
 Todas as mudanças de contrato da versão entram de uma vez, com **uma única migração 3**. As implementações
 existentes ganham os membros novos lançando `NotSupportedException` até a fase que os implementa; os fakes dos
 testes são atualizados.
+
+A 3.0 sai numa release (0.2.1), então **nada novo pode ser alcançado antes da fase dele**: PostgreSQL e MySQL
+não aparecem no editor e a importação recusa esses tipos com mensagem clara (nunca uma exceção); nenhuma
+ferramenta MCP nova é registrada; toda chave nova de enum entra no `Enums.resw`.
 
 **Conexões e regras**
 
@@ -220,8 +226,10 @@ esse hook). Cada clone liga uma vez com `git config core.hooksPath .githooks` (R
 **No GitHub (dono)**: regra na `main` bloqueando force push e exclusão; se o merge for por PR, exigir PR e
 permitir só merge commit.
 
-**Verificação**: não dá para rodar o workflow sem push. Testar o script da guarda num repositório temporário
-(merge certo, commit direto na `main`, merge de outra branch, versão repetida) e relatar.
+**Verificação**: não dá para rodar o workflow sem push. `actions/checkout` com `fetch-depth: 0` (a guarda
+precisa de `origin/development`). Testar o script da guarda num repositório temporário (merge certo, commit
+direto na `main`, merge de outra branch, versão repetida) e relatar. Se a guarda falhar no merge real, corrigir
+no PR seguinte; nunca com push direto na `main`.
 
 Commit: `Release automática no merge para main`.
 
@@ -504,14 +512,26 @@ Commit: `Interface em inglês`.
 
 Commit: `Manifesto do winget`.
 
-## 3.18 — Lançamento 0.3.0
+## Release de cada fase (0.2.X)
 
-1. Revisão final em `development`: build sem avisos (também com `-p:LangVersion=14`); todos os testes; prints
-   de todas as telas nos dois temas e nos dois idiomas; `dotnet list package --vulnerable --include-transitive`
-   vazio.
+1. A fase entra na `development` (merge `--no-ff` depois da revisão).
+2. Build sem avisos (também com `-p:LangVersion=14`), todos os testes, nenhum pacote vulnerável.
+3. Commit `Versão 0.2.X` no `Directory.Build.props`; push da `development`; PR para `main`.
+4. Depois do merge: conferir que a release saiu com o MSI e o `.sha256`.
+
+**0.2.1 (fases 3.0 e 3.1)** é a primeira atualização automática real e roda a migração 3 no cofre do dono.
+Antes do PR: subir para a versão 3 uma pasta de dados criada pelo build 0.2.0 (`--dev-seed`), ver o que a 0.2.0
+faz ao abrir um banco na versão 3 (caminho de volta) e avisar o dono para copiar os `doorman.db*` antes de
+atualizar.
+
+## 3.18 — Fechamento 0.3.0
+
+A última fase a entrar (normalmente a 3.16) sai como **0.3.0**, com a revisão completa:
+
+1. Build sem avisos (também com `-p:LangVersion=14`); todos os testes; prints de todas as telas nos dois temas
+   e nos dois idiomas; `dotnet list package --vulnerable --include-transitive` vazio.
 2. `Version` 0.3.0 no `Directory.Build.props` (commit na `development`).
-3. Merge `development` → `main` (`--no-ff`). O dono envia; o workflow confere a guarda, cria a tag `v0.3.0` e
-   a release.
+3. PR `development` → `main`; no merge, o workflow confere a guarda, cria a tag `v0.3.0` e a release.
 
 **O dono testa**: importar do tnsnames real; configurar o Claude Code real; backup e restauração do cofre real;
 exportação com senhas; bandeja; consultas salvas, máscara, usuário de escrita, amostra e estimativa no Oracle;
