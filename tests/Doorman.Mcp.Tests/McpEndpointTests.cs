@@ -87,10 +87,10 @@ public sealed class McpEndpointTests
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct());
 
         Assert.Equal(
-            new[] { "describe_table", "execute_sql", "explain_query", "list_connections", "list_tables", "run_query" },
+            new[] { "describe_table", "execute_sql", "explain_query", "find_columns", "get_source", "list_connections", "list_tables", "run_query" },
             tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query" })
+        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query", "find_columns", "get_source" })
         {
             var annotations = tools.Single(t => t.Name == name).ProtocolTool.Annotations;
             Assert.True(annotations?.ReadOnlyHint == true, $"{name} should be read-only");
@@ -126,6 +126,46 @@ public sealed class McpEndpointTests
         Assert.Equal(client.AllowedConnectionIds, seen.AllowedConnectionIds);
 
         Assert.Contains(harness.Activity.Recorded.ToArray(), c => c.ClientId == client.Id);
+    }
+
+    [Fact]
+    public async Task FindColumnsReturnsMatchesAndPassesArguments()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (_, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "find_columns",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["pattern"] = "%CPF%", ["schema"] = "APP" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        Assert.Equal(1, payload["count"]!.GetValue<int>());
+        Assert.False(payload["truncated"]!.GetValue<bool>());
+        Assert.Equal("CPF", payload["columns"]![0]!["column"]!.GetValue<string>());
+        Assert.Equal(("%CPF%", "APP"), harness.Gateway.ColumnCalls.Single());
+    }
+
+    [Fact]
+    public async Task GetSourceReturnsLinesAndNextStartLine()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (_, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "get_source",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV", ["object"] = "APP.V_CLIENTE" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        Assert.Equal(5, payload["totalLines"]!.GetValue<int>());
+        Assert.Equal(3, payload["nextStartLine"]!.GetValue<int>());
+        Assert.Equal("SELECT 1", payload["lines"]![0]!.GetValue<string>());
+        Assert.Equal(("APP.V_CLIENTE", 1, 400), harness.Gateway.SourceCalls.Single());
     }
 
     [Fact]

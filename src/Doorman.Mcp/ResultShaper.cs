@@ -80,6 +80,56 @@ internal static class ResultShaper
         return new JsonObject { ["tables"] = items };
     }
 
+    /// <summary>Matches returned when find_columns may have more (the gateway returns at most this many).</summary>
+    internal const int MaxColumnMatches = 200;
+
+    internal static JsonObject Columns(IReadOnlyList<ColumnMatch> matches)
+    {
+        var items = new JsonArray();
+        foreach (var match in matches)
+        {
+            items.Add(new JsonObject
+            {
+                ["schema"] = match.Schema,
+                ["table"] = match.Table,
+                ["column"] = match.Column,
+                ["dataType"] = match.DataType,
+            });
+        }
+
+        return new JsonObject
+        {
+            ["columns"] = items,
+            ["count"] = matches.Count,
+            ["truncated"] = matches.Count >= MaxColumnMatches,
+        };
+    }
+
+    internal static JsonObject Source(ObjectSource source)
+    {
+        var end = source.StartLine + source.Lines.Count - 1;
+        var payload = new JsonObject
+        {
+            ["schema"] = source.Schema,
+            ["name"] = source.Name,
+            ["type"] = source.Type,
+            ["isEncrypted"] = source.IsEncrypted,
+            ["startLine"] = source.StartLine,
+            ["lineCount"] = source.Lines.Count,
+            ["totalLines"] = source.TotalLines,
+            ["nextStartLine"] = source.Lines.Count > 0 && end < source.TotalLines ? end + 1 : null,
+            ["lines"] = StringArray(source.Lines),
+        };
+
+        if (source.IsEncrypted)
+        {
+            payload["message"] =
+                "The source of this object is encrypted or wrapped by the database, so it cannot be read.";
+        }
+
+        return payload;
+    }
+
     internal static JsonObject Table(TableDescription table)
     {
         var columns = new JsonArray();

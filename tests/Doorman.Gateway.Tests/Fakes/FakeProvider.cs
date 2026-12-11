@@ -64,13 +64,31 @@ internal sealed class FakeProvider : IDatabaseProvider
         return Result;
     }
 
+    public List<(string Pattern, string? Schema, int Limit)> FindColumnsCalls { get; } = [];
+
+    public IReadOnlyList<ColumnMatch> Columns { get; set; } = [];
+
     public Task<IReadOnlyList<ColumnMatch>> FindColumnsAsync(
         ConnectionProfile profile, string? password, string pattern, string? schema, int limit,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        FindColumnsCalls.Add((pattern, schema, limit));
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Columns);
+    }
+
+    public List<string> GetSourceCalls { get; } = [];
+
+    /// <summary>Null means "not found".</summary>
+    public ObjectSource? Source { get; set; }
 
     public Task<ObjectSource?> GetSourceAsync(
-        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken)
+    {
+        GetSourceCalls.Add(objectName);
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Source);
+    }
 
     public Task<long?> EstimateRowsAsync(
         ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
