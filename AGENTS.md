@@ -14,6 +14,7 @@ Oracle e SQL Server e deixa IAs consultarem pelo MCP sem ver as credenciais. Pro
 ```powershell
 dotnet build src/Doorman.App/Doorman.App.csproj -v q -nologo
 Get-ChildItem tests\*\*.csproj | ForEach-Object { dotnet test $_.FullName -v q -nologo }
+git config core.hooksPath .githooks   # uma vez por clone: recusa commit na main
 powershell -File tools\capture-window.ps1 -ExePath "src\Doorman.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Doorman.exe" -OutFile <png> -WaitSeconds 20 -Arguments @('--data-dir','C:\Temp\doorman-<algo>','--dev-seed','--port','7499','--open','<Tela>')
 ```
 
@@ -34,6 +35,8 @@ Telas para `--open`: `Dashboard`, `Connections`, `Permissions`, `Clients`, `Acti
 - **Segurança**: nunca registrar em log SQL, senha, token ou resultado. Toda chamada de IA passa pelo
   `QueryGateway`. O usuário do banco é a barreira real; o Doorman é a segunda.
 - **Contratos**: `src/Doorman.Core` e as migrações do SQLite só mudam pelo revisor (ver `docs/ROADMAP.md`).
+- **Branches**: nunca commite na `main`; ela só recebe o merge da `development`, e esse merge lança a versão.
+  Nunca crie tag à mão nem use `--no-verify`.
 
 ## Processos e o Doorman real
 
@@ -45,6 +48,9 @@ Get-Process Doorman -ErrorAction SilentlyContinue | Where-Object { $_.Path -like
 ```
 
 Em testes manuais, sempre `--data-dir` próprio (nunca a pasta de dados real) e `--port` diferente de 7410.
+
+Nunca leia nem grave o tnsnames real nem as configurações reais das IAs (lista em `docs/ROADMAP.md`). A partir
+da 0.3, use `--tns-root` e `--client-config-root` com pastas de teste.
 
 ## Pronto quer dizer
 

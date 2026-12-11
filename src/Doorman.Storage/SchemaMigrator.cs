@@ -92,7 +92,31 @@ internal static class SchemaMigrator
         ALTER TABLE ai_clients ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
         """;
 
-    private static readonly (int Version, string Sql)[] Migrations = [(1, Migration1), (2, Migration2)];
+    /// <summary>Version 0.3: tns alias, write user and extra options, client config targets, grants and saved queries.</summary>
+    private const string Migration3 = """
+        ALTER TABLE connections ADD COLUMN tns_alias TEXT NULL;
+        ALTER TABLE connections ADD COLUMN write_username TEXT NULL;
+        ALTER TABLE connections ADD COLUMN write_password BLOB NULL;
+        ALTER TABLE connections ADD COLUMN extra_options TEXT NOT NULL DEFAULT '';
+        ALTER TABLE ai_clients ADD COLUMN config_targets TEXT NOT NULL DEFAULT '[]';
+        ALTER TABLE history ADD COLUMN estimated_rows INTEGER NULL;
+        ALTER TABLE history ADD COLUMN via_grant INTEGER NOT NULL DEFAULT 0;
+        CREATE TABLE saved_queries (
+            id TEXT PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            description TEXT NOT NULL DEFAULT '',
+            connection_id TEXT NOT NULL,
+            encrypted_sql BLOB NOT NULL,
+            parameters TEXT NOT NULL DEFAULT '[]',
+            skip_approval INTEGER NOT NULL DEFAULT 0,
+            approved_sql_hash BLOB NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        """;
+
+    private static readonly (int Version, string Sql)[] Migrations =
+        [(1, Migration1), (2, Migration2), (3, Migration3)];
 
     /// <summary>Runs every migration newer than the recorded version, each in its own immediate transaction.</summary>
     public static void Apply(SqliteConnection connection)

@@ -98,6 +98,62 @@ public sealed class ActivityMonitorTests
         Assert.Empty(monitor.Running);
     }
 
+    [Fact]
+    public void Running_queries_start_in_the_running_state()
+    {
+        var time = new FakeTimeProvider(GatewayFixture.Start);
+        var monitor = new ActivityMonitor(time);
+        using var cts = new CancellationTokenSource();
+        using var registration = monitor.BeginQuery(NewQuery(time), cts);
+
+        Assert.Equal(RunningQueryState.Running, Assert.Single(monitor.Running).State);
+    }
+
+    [Fact]
+    public void Set_state_changes_the_state_of_a_running_query_and_raises_changed()
+    {
+        var time = new FakeTimeProvider(GatewayFixture.Start);
+        var monitor = new ActivityMonitor(time);
+        var query = NewQuery(time);
+        using var cts = new CancellationTokenSource();
+        using var registration = monitor.BeginQuery(query, cts);
+        var changes = 0;
+        monitor.Changed += (_, _) => changes++;
+
+        monitor.SetState(query.Id, RunningQueryState.AwaitingApproval);
+
+        var running = Assert.Single(monitor.Running);
+        Assert.Equal(RunningQueryState.AwaitingApproval, running.State);
+        Assert.Equal(query.SqlPreview, running.SqlPreview);
+        Assert.Equal(1, changes);
+
+        monitor.SetState(query.Id, RunningQueryState.AwaitingApproval);
+        Assert.Equal(1, changes);
+
+        monitor.SetState(query.Id, RunningQueryState.Running);
+        Assert.Equal(RunningQueryState.Running, Assert.Single(monitor.Running).State);
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void Set_state_does_nothing_for_an_unknown_or_finished_query()
+    {
+        var time = new FakeTimeProvider(GatewayFixture.Start);
+        var monitor = new ActivityMonitor(time);
+        var query = NewQuery(time);
+        using var cts = new CancellationTokenSource();
+        var registration = monitor.BeginQuery(query, cts);
+        registration.Dispose();
+        var changes = 0;
+        monitor.Changed += (_, _) => changes++;
+
+        monitor.SetState(query.Id, RunningQueryState.AwaitingApproval);
+        monitor.SetState(Guid.NewGuid(), RunningQueryState.AwaitingApproval);
+
+        Assert.Empty(monitor.Running);
+        Assert.Equal(0, changes);
+    }
+
     private static RunningQuery NewQuery(TimeProvider time) =>
         new()
         {

@@ -56,6 +56,13 @@ public interface IVault
     /// <summary>False when there is no DPAPI-wrapped key or Windows cannot unwrap it.</summary>
     bool TryUnlockWithWindows();
 
+    /// <summary>
+    /// True when <paramref name="masterPassword"/> is the current master password. Works in any state with key
+    /// material, changes nothing (the vault stays locked or unlocked as it was) and is false when there is no
+    /// master password.
+    /// </summary>
+    bool VerifyMasterPassword(string masterPassword);
+
     /// <summary>Forgets the data key from memory.</summary>
     void Lock();
 

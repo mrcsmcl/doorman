@@ -47,6 +47,27 @@ public sealed class DatabaseProviderFactoryTests
     }
 
     [Fact]
+    public void SupportedKinds_ListsOnlyTheRegisteredProviders()
+    {
+        var factory = new DatabaseProviderFactory();
+
+        Assert.Equal(
+            [DatabaseKind.Oracle, DatabaseKind.SqlServer],
+            factory.SupportedKinds.OrderBy(kind => kind).ToArray());
+    }
+
+    [Theory]
+    [InlineData(DatabaseKind.PostgreSql)]
+    [InlineData(DatabaseKind.MySql)]
+    public void Get_RejectsKindsWithoutProvider(DatabaseKind kind)
+    {
+        var factory = new DatabaseProviderFactory();
+
+        Assert.DoesNotContain(kind, factory.SupportedKinds);
+        Assert.Throws<ArgumentOutOfRangeException>(() => factory.Get(kind));
+    }
+
+    [Fact]
     public void Get_RejectsUnknownKind()
     {
         var factory = new DatabaseProviderFactory();

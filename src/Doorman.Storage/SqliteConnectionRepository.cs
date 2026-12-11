@@ -13,16 +13,22 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
     private const string ColumnList =
         "id, name, description, kind, environment, data_source, database, username, use_windows_auth, " +
         "encrypted_password, is_enabled, enabled_until, last_used_at, rules_json, permissions_json, " +
-        "created_at, updated_at, ai_instructions, use_wallet";
+        "created_at, updated_at, ai_instructions, use_wallet, tns_alias, write_username, write_password, extra_options";
 
     private const string UpsertSql = """
         INSERT INTO connections (id, name, description, kind, environment, data_source, database, username,
             use_windows_auth, encrypted_password, is_enabled, enabled_until, last_used_at, rules_json,
-            permissions_json, created_at, updated_at, ai_instructions, use_wallet)
+            permissions_json, created_at, updated_at, ai_instructions, use_wallet, tns_alias, write_username,
+            write_password, extra_options)
         VALUES (@id, @name, @description, @kind, @environment, @dataSource, @database, @username,
             @useWindowsAuthentication, @encryptedPassword, @isEnabled, @enabledUntil, @lastUsedAt, @rulesJson,
-            @permissionsJson, @createdAt, @updatedAt, @aiInstructions, @useWallet)
+            @permissionsJson, @createdAt, @updatedAt, @aiInstructions, @useWallet, @tnsAlias, @writeUsername,
+            @writePassword, @extraOptions)
         ON CONFLICT(id) DO UPDATE SET
+            tns_alias = excluded.tns_alias,
+            write_username = excluded.write_username,
+            write_password = excluded.write_password,
+            extra_options = excluded.extra_options,
             ai_instructions = excluded.ai_instructions,
             use_wallet = excluded.use_wallet,
             name = excluded.name,
@@ -113,7 +119,11 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
                 .WithParameter("@createdAt", SqliteValues.FormatTimestamp(profile.CreatedAt))
                 .WithParameter("@updatedAt", SqliteValues.FormatTimestamp(profile.UpdatedAt))
                 .WithParameter("@aiInstructions", profile.AiInstructions)
-                .WithParameter("@useWallet", SqliteValues.FormatBool(profile.UseWallet));
+                .WithParameter("@useWallet", SqliteValues.FormatBool(profile.UseWallet))
+                .WithParameter("@tnsAlias", profile.TnsAlias)
+                .WithParameter("@writeUsername", profile.WriteUsername)
+                .WithParameter("@writePassword", profile.EncryptedWritePassword)
+                .WithParameter("@extraOptions", profile.ExtraOptions);
 
             try
             {
@@ -135,7 +145,11 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "DELETE FROM connections WHERE id = @id";
+            // Saved queries belong to one connection and die with it.
+            command.CommandText = """
+                DELETE FROM saved_queries WHERE connection_id = @id;
+                DELETE FROM connections WHERE id = @id;
+                """;
             command.WithParameter("@id", SqliteValues.FormatGuid(id));
             command.ExecuteNonQuery();
         }
@@ -160,7 +174,7 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         using (var connection = _database.OpenConnection())
         using (var command = connection.CreateCommand())
         {
-            command.CommandText = "UPDATE connections SET encrypted_password = NULL";
+            command.CommandText = "UPDATE connections SET encrypted_password = NULL, write_password = NULL";
             command.ExecuteNonQuery();
         }
 
@@ -200,5 +214,9 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         UpdatedAt = SqliteValues.ParseTimestamp(reader.GetString(16)),
         AiInstructions = reader.GetString(17),
         UseWallet = reader.GetInt64(18) != 0,
+        TnsAlias = reader.GetStringOrNull(19),
+        WriteUsername = reader.GetStringOrNull(20),
+        EncryptedWritePassword = reader.GetBytesOrNull(21),
+        ExtraOptions = reader.GetString(22),
     };
 }

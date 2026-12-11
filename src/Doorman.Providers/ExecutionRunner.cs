@@ -12,6 +12,12 @@ internal static class ExecutionRunner
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Bound parameters and the before/after sample are contract members that no provider honors yet.
+        if (request.Parameters.Count > 0 || request.SampleRows > 0)
+        {
+            throw new NotSupportedException("Bound parameters and row samples are not supported yet.");
+        }
+
         if (request.Statements.Count == 0)
         {
             throw new ArgumentException("The request contains no statements.", nameof(request));

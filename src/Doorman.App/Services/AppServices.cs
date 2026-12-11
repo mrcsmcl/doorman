@@ -57,6 +57,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
         services.AddSingleton<IClientRepository, SqliteClientRepository>();
         services.AddSingleton<IHistoryRepository, SqliteHistoryRepository>();
+        services.AddSingleton<ISavedQueryRepository, SqliteSavedQueryRepository>();
         services.AddSingleton<IEventLog, SqliteEventLog>();
         services.AddSingleton<SqliteSettingsStore>();
         services.AddSingleton<ISettingsStore>(provider => portOverride is { } port

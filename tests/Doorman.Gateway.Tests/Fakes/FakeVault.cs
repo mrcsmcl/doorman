@@ -26,6 +26,8 @@ internal sealed class FakeVault : IVault
 
     public bool TryUnlockWithWindows() => throw new NotSupportedException();
 
+    public bool VerifyMasterPassword(string masterPassword) => throw new NotSupportedException();
+
     public void Lock() => State = VaultState.Locked;
 
     public bool SetMasterPassword(string? currentPassword, string newPassword) => throw new NotSupportedException();

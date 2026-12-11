@@ -13,7 +13,7 @@ public sealed class SchemaV2Tests : IDisposable
     [Fact]
     public void FreshDatabase_IsAtCurrentVersion()
     {
-        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]
@@ -75,13 +75,14 @@ public sealed class SchemaV2Tests : IDisposable
         _test.Execute("ALTER TABLE connections DROP COLUMN ai_instructions");
         _test.Execute("ALTER TABLE connections DROP COLUMN use_wallet");
         _test.Execute("ALTER TABLE ai_clients DROP COLUMN read_only");
+        SchemaV3Tests.DropVersion3(_test);
         _test.Execute("UPDATE schema_version SET version = 1");
         SqliteConnection.ClearAllPools();
 
         var reopened = new DoormanDatabase(_test.Database.Path);
         reopened.Initialize();
 
-        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
         var loadedProfile = new SqliteConnectionRepository(reopened).GetById(profile.Id)!;
         Assert.Equal("VENDAS Dev", loadedProfile.Name);
         Assert.Equal(profile.DataSource, loadedProfile.DataSource);

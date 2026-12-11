@@ -9,6 +9,20 @@ public sealed class ReviewerCases
     private static AnalysisResult Analyze(string sql, DatabaseKind dialect) => new SqlAnalyzer().Analyze(sql, dialect);
 
     [Theory]
+    [InlineData(DatabaseKind.PostgreSql)]
+    [InlineData(DatabaseKind.MySql)]
+    [InlineData((DatabaseKind)99)]
+    public void Unsupported_dialect_is_an_invalid_analysis_not_an_exception(DatabaseKind dialect)
+    {
+        var result = Analyze("SELECT 1", dialect);
+
+        Assert.False(result.IsValid);
+        Assert.Empty(result.Statements);
+        Assert.Equal(BlockReason.ParseError, result.ErrorReason);
+        Assert.Contains("not supported", result.Error);
+    }
+
+    [Theory]
     [InlineData("SELECT * FROM A WHERE 1=1 /* ; */ ; DROP TABLE A", DatabaseKind.SqlServer)]
     [InlineData("SELECT * FROM A WHERE 1=1 /* ; */ ; DROP TABLE A", DatabaseKind.Oracle)]
     [InlineData("SELECT 1 AS x; TRUNCATE TABLE A", DatabaseKind.SqlServer)]

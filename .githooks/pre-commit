@@ -1,0 +1,10 @@
+#!/bin/sh
+# main only receives the merge of development (see docs/ROADMAP.md). A merge that stopped on a conflict
+# is still allowed to finish; tools/check-release.ps1 rejects it later if main ends up different from
+# development.
+branch=$(git symbolic-ref --short -q HEAD)
+if [ "$branch" = "main" ] && [ ! -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+    echo "main only receives the merge of development. Commit on development instead." >&2
+    exit 1
+fi
+exit 0

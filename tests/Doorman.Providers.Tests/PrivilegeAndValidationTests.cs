@@ -68,6 +68,56 @@ public sealed class PrivilegeAndValidationTests
     }
 
     [Fact]
+    public void Validate_RejectsBoundParametersUntilTheyAreSupported()
+    {
+        var request = Request(StatementKind.Select) with
+        {
+            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
+        };
+
+        Assert.Throws<NotSupportedException>(() => ExecutionRunner.Validate(request));
+    }
+
+    [Fact]
+    public void Validate_RejectsSampleRowsUntilTheyAreSupported()
+    {
+        var request = Request(StatementKind.Update) with { SampleRows = 5 };
+
+        Assert.Throws<NotSupportedException>(() => ExecutionRunner.ValidateWriteOnly(request));
+    }
+
+    public static TheoryData<IDatabaseProvider> Providers => new() { new OracleProvider(), new SqlServerProvider() };
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Providers_refuse_parameters_and_samples_before_connecting(IDatabaseProvider provider)
+    {
+        var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
+        var withParameters = Request(StatementKind.Select) with
+        {
+            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
+        };
+        var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = 3 };
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withParameters, default));
+        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withSample, default));
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            provider.ExecuteWithConfirmationAsync(profile, null, withSample, (_, _) => Task.FromResult(true), default));
+    }
+
+    [Theory]
+    [MemberData(nameof(Providers))]
+    public async Task Providers_do_not_implement_the_later_phase_members_yet(IDatabaseProvider provider)
+    {
+        var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
+        var statement = new SqlStatement { Text = "SELECT 1", Kind = StatementKind.Select };
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => provider.FindColumnsAsync(profile, null, "%ID", null, 10, default));
+        await Assert.ThrowsAsync<NotSupportedException>(() => provider.GetSourceAsync(profile, null, "P", default));
+        await Assert.ThrowsAsync<NotSupportedException>(() => provider.EstimateRowsAsync(profile, null, statement, 5, default));
+    }
+
+    [Fact]
     public void CountsAsAffected_OnlyForDml()
     {
         Assert.True(ExecutionRunner.CountsAsAffected(StatementKind.Insert));

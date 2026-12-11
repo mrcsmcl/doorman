@@ -103,9 +103,20 @@ A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_tab
 | `installer` | Instalador MSI (WiX 5) |
 
 Regras para quem programa (pessoas e IAs) em [AGENTS.md](AGENTS.md); fases em andamento em
-[docs/ROADMAP.md](docs/ROADMAP.md). Branches: `main` só com versões lançadas, `development` para
-integração. A CI (`.github/workflows/ci.yml`) compila e testa cada push e PR; uma tag `vX.Y.Z` gera a
-release com o MSI (`release.yml`).
+[docs/ROADMAP.md](docs/ROADMAP.md). A CI (`.github/workflows/ci.yml`) compila e testa cada push e PR.
+
+Branches e lançamento:
+
+- `development` recebe o trabalho; `main` **só recebe o merge da `development`** (merge commit, sem squash
+  nem rebase) e nunca um commit direto.
+- Para lançar: suba `<Version>` no `Directory.Build.props` na `development` e faça o merge para `main` (PR).
+  O `release.yml` confere que o commit é esse merge e que a versão é nova (`tools/check-release.ps1`), roda os
+  testes, gera o MSI, cria a tag `vX.Y.Z` e a release. Ninguém cria tag à mão.
+- Em cada clone, ligue uma vez o hook que recusa commit na `main`:
+
+```powershell
+git config core.hooksPath .githooks
+```
 
 ```powershell
 dotnet build src\Doorman.App\Doorman.App.csproj

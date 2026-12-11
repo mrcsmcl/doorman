@@ -11,14 +11,15 @@ public sealed class SqliteClientRepository : IClientRepository
 {
     private const string ColumnList =
         "id, name, kind, token_hash, token_prefix, is_enabled, allowed_connections_json, created_at, last_seen_at, " +
-        "read_only";
+        "read_only, config_targets";
 
     private const string UpsertSql = """
         INSERT INTO ai_clients (id, name, kind, token_hash, token_prefix, is_enabled, allowed_connections_json,
-            created_at, last_seen_at, read_only)
+            created_at, last_seen_at, read_only, config_targets)
         VALUES (@id, @name, @kind, @tokenHash, @tokenPrefix, @isEnabled, @allowedConnections, @createdAt,
-            @lastSeenAt, @readOnly)
+            @lastSeenAt, @readOnly, @configTargets)
         ON CONFLICT(id) DO UPDATE SET
+            config_targets = excluded.config_targets,
             read_only = excluded.read_only,
             name = excluded.name,
             kind = excluded.kind,
@@ -91,7 +92,8 @@ public sealed class SqliteClientRepository : IClientRepository
                 .WithParameter("@allowedConnections", StorageJson.SerializeConnectionIds(client.AllowedConnectionIds))
                 .WithParameter("@createdAt", SqliteValues.FormatTimestamp(client.CreatedAt))
                 .WithParameter("@lastSeenAt", client.LastSeenAt is { } seen ? SqliteValues.FormatTimestamp(seen) : null)
-                .WithParameter("@readOnly", SqliteValues.FormatBool(client.ReadOnly));
+                .WithParameter("@readOnly", SqliteValues.FormatBool(client.ReadOnly))
+                .WithParameter("@configTargets", StorageJson.SerializeConfigTargets(client.ConfigTargets));
             command.ExecuteNonQuery();
         }
 
@@ -147,5 +149,6 @@ public sealed class SqliteClientRepository : IClientRepository
         CreatedAt = SqliteValues.ParseTimestamp(reader.GetString(7)),
         LastSeenAt = reader.GetTimestampOrNull(8),
         ReadOnly = reader.GetInt64(9) != 0,
+        ConfigTargets = StorageJson.DeserializeConfigTargets(reader.GetString(10)),
     };
 }

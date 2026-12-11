@@ -30,9 +30,15 @@ public sealed record AiClient
     /// <summary>The client may only read, even on connections that allow writes.</summary>
     public bool ReadOnly { get; init; }
 
+    /// <summary>Configuration files Doorman wrote for this client.</summary>
+    public IReadOnlyList<ClientConfigTarget> ConfigTargets { get; init; } = [];
+
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? LastSeenAt { get; init; }
 }
+
+/// <summary>A configuration file Doorman wrote for an AI tool, and when.</summary>
+public sealed record ClientConfigTarget(string Tool, string FilePath, DateTimeOffset WrittenAt);
 
 /// <summary>Who is making a request, as resolved by the MCP layer.</summary>
 public sealed record ClientContext

@@ -92,9 +92,50 @@ public interface IDatabaseProvider
     Task<ExecutionResult> ExecuteWithConfirmationAsync(
         ConnectionProfile profile, string? password, ExecutionRequest request,
         Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Columns whose name matches <paramref name="pattern"/> (LIKE syntax, '%'), optionally in one schema,
+    /// at most <paramref name="limit"/> matches.
+    /// </summary>
+    Task<IReadOnlyList<ColumnMatch>> FindColumnsAsync(
+        ConnectionProfile profile, string? password, string pattern, string? schema, int limit,
+        CancellationToken cancellationToken);
+
+    /// <summary>Source of a view, procedure, function, package, trigger... Null when not found.</summary>
+    Task<ObjectSource?> GetSourceAsync(
+        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Rows the optimizer expects <paramref name="statement"/> to touch, without running it.
+    /// Null when the engine gives no estimate.
+    /// </summary>
+    Task<long?> EstimateRowsAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>One column found by <see cref="IDatabaseProvider.FindColumnsAsync"/>.</summary>
+public sealed record ColumnMatch(string Schema, string Table, string Column, string DataType);
+
+/// <summary>Source text of a database object, one entry per line.</summary>
+public sealed record ObjectSource
+{
+    public required string Schema { get; init; }
+    public required string Name { get; init; }
+
+    /// <summary>VIEW, PROCEDURE, FUNCTION, PACKAGE, TRIGGER...</summary>
+    public required string Type { get; init; }
+
+    public IReadOnlyList<string> Lines { get; init; } = [];
+
+    /// <summary>True when the engine hides the source (wrapped Oracle code, encrypted SQL Server modules).</summary>
+    public bool IsEncrypted { get; init; }
 }
 
 public interface IDatabaseProviderFactory
 {
+    /// <summary>Kinds that have a registered provider. Screens offer only these.</summary>
+    IReadOnlyCollection<DatabaseKind> SupportedKinds { get; }
+
     IDatabaseProvider Get(DatabaseKind kind);
 }

@@ -31,6 +31,13 @@ public enum AppEventType
     HistoryCleared,
     BackupExported,
     BackupImported,
+    PlaintextExported,
+    PasswordCopied,
+    ClientConfigWritten,
+    AutoBackupFailed,
+    SavedQueryChanged,
+    GrantCreated,
+    GrantRevoked,
 }
 
 /// <summary>Something the user (or the app itself) did. <see cref="Subject"/> is e.g. a connection name.</summary>
@@ -41,6 +48,13 @@ public enum AppTheme
     System,
     Light,
     Dark,
+}
+
+public enum AppLanguage
+{
+    System,
+    Portuguese,
+    English,
 }
 
 public sealed record AppSettings
@@ -66,6 +80,21 @@ public sealed record AppSettings
     /// <summary>Look for new versions in the GitHub releases (installed copies only).</summary>
     public bool CheckForUpdates { get; init; } = true;
     public bool NotifyBlockedRequests { get; init; }
+
+    public bool AutoBackupEnabled { get; init; }
+
+    /// <summary>Folder for automatic backups. Null: not chosen yet.</summary>
+    public string? AutoBackupFolder { get; init; }
+
+    /// <summary>How many automatic backup files to keep.</summary>
+    public int AutoBackupKeep { get; init; } = 7;
+
+    public DateTimeOffset? LastAutoBackupAt { get; init; }
+
+    /// <summary>Default duration, in minutes, of an approval that covers similar requests.</summary>
+    public int GrantMinutes { get; init; } = 10;
+
+    public AppLanguage Language { get; init; } = AppLanguage.System;
 }
 
 public interface ISettingsStore

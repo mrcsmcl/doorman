@@ -130,6 +130,25 @@ public sealed class ActivityMonitor : IActivityMonitor
         return cancelled;
     }
 
+    /// <inheritdoc />
+    public void SetState(Guid runningQueryId, RunningQueryState state)
+    {
+        bool changed = false;
+        lock (_gate)
+        {
+            if (_running.TryGetValue(runningQueryId, out var entry) && entry.Query.State != state)
+            {
+                entry.Query = entry.Query with { State = state };
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
     private void Remove(Guid runningQueryId)
     {
         bool removed;
@@ -146,7 +165,7 @@ public sealed class ActivityMonitor : IActivityMonitor
 
     private sealed class RunningEntry(RunningQuery query, CancellationTokenSource cancellation)
     {
-        public RunningQuery Query { get; } = query;
+        public RunningQuery Query { get; set; } = query;
 
         public CancellationTokenSource Cancellation { get; } = cancellation;
 

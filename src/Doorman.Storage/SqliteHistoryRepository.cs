@@ -13,14 +13,16 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
 {
     private const string ColumnList =
         "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
-        "encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error";
+        "encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error, " +
+        "estimated_rows, via_grant";
 
     private const string InsertSql = """
         INSERT INTO history (timestamp, client_id, client_name, connection_id, connection_name, tool, operations,
-            encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error)
+            encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error,
+            estimated_rows, via_grant)
         VALUES (@timestamp, @clientId, @clientName, @connectionId, @connectionName, @tool, @operations,
             @encryptedSql, @durationMs, @rowCount, @affectedRows, @outcome, @reason, @reasonDetail,
-            @encryptedError)
+            @encryptedError, @estimatedRows, @viaGrant)
         """;
 
     private const string HourKeyFormat = "yyyy-MM-dd'T'HH";
@@ -63,7 +65,9 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
                     .WithParameter("@outcome", SqliteValues.FormatEnum(entry.Outcome))
                     .WithParameter("@reason", entry.Reason is { } reason ? SqliteValues.FormatEnum(reason) : null)
                     .WithParameter("@reasonDetail", entry.ReasonDetail)
-                    .WithParameter("@encryptedError", entry.EncryptedError);
+                    .WithParameter("@encryptedError", entry.EncryptedError)
+                    .WithParameter("@estimatedRows", entry.EstimatedRows)
+                    .WithParameter("@viaGrant", SqliteValues.FormatBool(entry.ViaGrant));
                 command.ExecuteNonQuery();
             }
 
@@ -290,5 +294,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         Reason = reader.GetEnumOrNull<BlockReason>(13),
         ReasonDetail = reader.GetStringOrNull(14),
         EncryptedError = reader.GetBytesOrNull(15),
+        EstimatedRows = reader.GetInt64OrNull(16),
+        ViaGrant = reader.GetInt64(17) != 0,
     };
 }
