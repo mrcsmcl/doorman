@@ -49,6 +49,21 @@ Feche a cópia antiga (bandeja → **Sair**), instale o MSI sem abrir o Doorman 
 `doorman.db*` da pasta antiga para `%LOCALAPPDATA%\Programs\Doorman`. Porta e tokens continuam os
 mesmos, então a configuração das IAs não muda. Depois, apague a pasta antiga.
 
+## winget
+
+Cada release gera os manifestos do winget (identificador `mrcsmcl.Doorman`) e os anexa à execução do
+workflow como o artefato `winget-manifests-<versão>`. O workflow não usa token e não envia nada.
+
+- **Primeira versão** (uma vez, pelo dono): baixe o artefato e envie com
+  `wingetcreate submit --token <PAT> <pasta dos manifestos>`, ou abra uma PR manual em
+  `microsoft/winget-pkgs` com os quatro arquivos em `manifests\m\mrcsmcl\Doorman\<versão>\`. Antes, confira com
+  `winget validate --manifest <pasta>`.
+- **Versões seguintes**: baixe o artefato da release e envie do mesmo jeito (ou
+  `wingetcreate update mrcsmcl.Doorman --version <versão> --urls <url do MSI> --submit`).
+- **Local**: `powershell -File tools\new-winget-manifests.ps1 -Version 0.2.1 -Sha256File Doorman-0.2.1.msi.sha256 -OutputDirectory C:\Temp\winget`
+  gera os manifestos; `powershell -File tools\test-winget-manifests.ps1` confere o formato.
+- O identificador e a licença ficam em um só lugar, nos parâmetros de `tools\new-winget-manifests.ps1`.
+
 ## Configurar uma IA
 
 1. **Conexões → Nova conexão**: cadastre o banco, teste e use **Verificar privilégios** (o ideal é um

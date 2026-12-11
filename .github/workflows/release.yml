@@ -112,3 +112,38 @@ jobs:
           --target $env:GITHUB_SHA
           --title $env:TAG
           --generate-notes
+
+      # winget manifests for this release, filled with the real URL and SHA-256. Kept as a workflow artifact (not as
+      # release assets, so the release keeps only the MSI and its checksum). Nothing is submitted: the owner (or
+      # `wingetcreate`) opens the PR to microsoft/winget-pkgs. No token or secret is used.
+      - name: Generate winget manifests
+        if: github.event_name == 'push'
+        shell: pwsh
+        env:
+          TAG: v${{ steps.version.outputs.version }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $msi = '${{ steps.files.outputs.msi }}'
+          # ProductCode of the built MSI (lets winget match the installed copy on upgrade).
+          $installerDb = New-Object -ComObject WindowsInstaller.Installer
+          $db = $installerDb.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installerDb, @($msi, 0))
+          $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT Value FROM Property WHERE Property='ProductCode'"))
+          $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null) | Out-Null
+          $record = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+          $productCode = $record.GetType().InvokeMember('StringData', 'GetProperty', $null, $record, @(1))
+          $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null) | Out-Null
+          ./tools/new-winget-manifests.ps1 `
+            -Version $version `
+            -Repository '${{ github.repository }}' `
+            -Sha256File '${{ steps.files.outputs.sha }}' `
+            -ProductCode $productCode `
+            -OutputDirectory "$env:GITHUB_WORKSPACE/artifacts/winget"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Upload winget manifests
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: winget-manifests-${{ steps.version.outputs.version }}
+          path: artifacts/winget/*.yaml
+          if-no-files-found: error

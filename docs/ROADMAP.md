@@ -506,9 +506,11 @@ Commit: `Interface em inglês`.
 
 ## 3.17 — winget
 
-- Manifestos em `installer/winget/` (por usuário, tipo `wix`, localidades pt-BR e en-US).
-- Passo no `release.yml`, depois da release, que atualiza o manifesto e abre a PR com `wingetcreate`,
-  **pulado sem o segredo** do token. A primeira PR e o token são do dono.
+- `tools/new-winget-manifests.ps1` gera os manifestos (identificador `mrcsmcl.Doorman`, MSI por usuário,
+  localidades en-US e pt-BR); `tools/test-winget-manifests.ps1` confere o formato e roda `winget validate`.
+- Passo no `release.yml`, depois da release, que gera os manifestos da versão (URL, SHA-256 e ProductCode
+  reais) e os anexa à execução como artefato. **Sem token e sem envio automático**: a PR no
+  `microsoft/winget-pkgs` é do dono.
 
 Commit: `Manifesto do winget`.
 
