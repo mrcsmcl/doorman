@@ -46,6 +46,9 @@ Get-Process Doorman -ErrorAction SilentlyContinue | Where-Object { $_.Path -like
 
 Em testes manuais, sempre `--data-dir` próprio (nunca a pasta de dados real) e `--port` diferente de 7410.
 
+Nunca leia nem grave o tnsnames real nem as configurações reais das IAs (lista em `docs/ROADMAP.md`). A partir
+da 0.3, use `--tns-root` e `--client-config-root` com pastas de teste.
+
 ## Pronto quer dizer
 
 - Build sem erros **e sem avisos**; todos os testes passando (inclusive os que você não tocou).

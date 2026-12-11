@@ -1,258 +1,435 @@
-# Doorman — Roteiro da versão 0.2
+# Doorman — Roteiro das versões 0.3 a 0.5
 
 > Documento de execução. Quem implementar (pessoa ou modelo) lê antes o [AGENTS.md](../AGENTS.md) e o
-> [PLAN.md](PLAN.md). Cada fase diz o que fazer, em que branch, como verificar e com que mensagem commitar.
+> [PLAN.md](PLAN.md). Cada fase diz o que fazer, em que branch, o que toca, como verificar e com que mensagem
+> commitar. O roteiro da 0.2 (já lançada) está em [roadmap/0.2.md](roadmap/0.2.md).
 
 ## Decisões
 
 | Tema | Decisão |
 |---|---|
-| Repositório | **Público** no GitHub. Nada interno no código ou nos docs (hosts, IPs, usuários, nomes de clientes). |
+| Repositório | **Público** no GitHub. Nada interno no código, nos testes, nos dados de exemplo, nos prints ou nos docs. |
 | Branches | `main` = só versões lançadas (tag `vX.Y.Z`). `development` = integração. Trabalho em `feature/<nome>` a partir de `development`. |
 | Merge | `feature/*` → `development` com `--no-ff` depois da revisão. Lançamento: `development` → `main` com `--no-ff` + tag. |
-| Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita localmente. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono, pelo GitHub Desktop. |
-| Instalador | MSI por usuário (WiX), em `%LOCALAPPDATA%\Programs\Doorman`. Os dados continuam ao lado do exe. |
-| Atualização | Automática pelas Releases do GitHub (repositório público, sem token). |
+| Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita localmente. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono. |
+| Versões | **0.3** importar, backup e conveniência · **0.4** controle fino · **0.5** projeto aberto. Cada versão começa com uma fase de contratos (revisor) e termina com lançamento. |
+| Contratos | Só a fase X.0 de cada versão muda `Doorman.Core` e as migrações. Os contratos da 0.4 e da 0.5 são fechados na fase X.0 delas, sobre o código da versão anterior; aqui ficam só as áreas. |
+| Senhas em texto aberto | Existe, a pedido do dono, com as travas da fase 3.3. Só pela interface; nunca por MCP, linha de comando ou argumento. |
 
-## Fases
+## Pendente de decisão do dono
 
-| Fase | O quê | Quem | Branch | Depende de |
+- **Release automática**: hoje a release sai quando a tag `vX.Y.Z` é enviada. Alternativa: o workflow cria a
+  tag e a release quando `main` recebe uma versão do `Directory.Build.props` que ainda não tem tag.
+- **Assinatura do MSI** (fase 5.5): comprar o certificado e escolher o fornecedor. Sem isso, a fase deixa o
+  passo pronto e desligado.
+- **winget** (fase 5.4): identificador do pacote e a primeira PR no repositório de manifestos, feita pelo dono.
+- **README público** (fase 5.1): continua em pt-BR com um `README.en.md`, ou o inverso.
+
+---
+
+## Regras que valem para todas as fases
+
+**Isolamento dos dados reais.** Duas funções novas leem e gravam fora da pasta de dados. Os agentes rodam
+dentro de uma IA cuja própria configuração MCP fica nesses arquivos, então:
+
+- Nunca ler, listar ou gravar o tnsnames real (`~\.oracle`, `TNS_ADMIN`, `ORACLE_HOME`) nem as configurações
+  reais das IAs (`~\.claude.json`, `%APPDATA%\Claude`, `~\.cursor`, `%APPDATA%\Code\User`, `~\.codex`,
+  `~\.gemini`). Nem para "só conferir".
+- A fase 3.1 cria `--tns-root <pasta>` (substitui as pastas procuradas) e a 3.4 cria
+  `--client-config-root <pasta>` (substitui a pasta do usuário, `%APPDATA%` e `%LOCALAPPDATA%`; com ela, nenhum
+  programa externo é chamado). Testes injetam as pastas; testes manuais usam as flags com pastas em
+  `C:\Temp\doorman-<fase>`.
+- Prints só com `--dev-seed` e arquivos fictícios. Nada de nome de banco, host ou usuário real.
+- Doorman de teste sempre com `--data-dir` e `--port` próprios (7495–7499, um por agente).
+
+**Formatos de arquivo.** `.doorman`, backup completo e JSON têm `format` e `version`. Leitores ignoram campo
+desconhecido; escritores nunca perdem campo. Um teste por reflexão passa **toda** propriedade de
+`ConnectionProfile`, `ConnectionRules` e `AiClient` por ida e volta em cada formato e falha quando alguém
+acrescenta um campo e esquece um formato (a 0.4 acrescenta vários).
+
+**Segurança.** Toda chamada de IA passa pelo `QueryGateway` (regras de esquema, tabelas bloqueadas, cliente
+somente leitura, limite de pedidos, histórico). Nenhum log de SQL, senha, token ou resultado. Senha em
+memória só o tempo necessário.
+
+---
+
+# Versão 0.3 — Importar, backup e conveniência
+
+| Fase | O quê | Branch | Toca em | Depende de |
 |---|---|---|---|---|
-| 0 | Histórico de commits, `main`/`development`, tag `v0.1.0` | revisor (Opus) | `main` | — |
-| 1 | Contratos v2, migração 2, isolamento de desenvolvimento | revisor (Opus) | `feature/contratos-v2` | 0 |
-| 2 | CI de build e testes (+ dependabot) | agente Sonnet | `feature/ci` | 1 |
-| 3a | Instruções por conexão para a IA | agente Sonnet | `feature/instrucoes-conexao` | 1 |
-| 3b | Cliente somente leitura | agente Sonnet | `feature/cliente-somente-leitura` | 3a |
-| 3c | Wallet do Oracle (sem senha no Doorman) | agente Sonnet | `feature/wallet-oracle` | 3b |
-| 3d | `explain_query` (plano de execução) | agente Sonnet | `feature/explain-query` | 3c |
-| 3e | Prévia das alterações na aprovação | agente Sonnet | `feature/previa-aprovacao` | 3d |
-| 4 | Instalador MSI e workflow de release | agente Sonnet | `feature/instalador` | 2 |
-| 5 | Atualização automática pelo GitHub | agente Sonnet | `feature/auto-atualizacao` | 4 |
-| 6 | Lançamento `v0.2.0` e migração dos dados | revisor + dono | `main` | todas |
+| 3.0 | Contratos v3 e migração 3 | `feature/contratos-v3` | Core, Storage, Security (DTOs), fakes | — |
+| 3.1 | Importar do tnsnames, gravar o endereço completo, colar string de conexão | `feature/importar-tnsnames` | Providers (leitor do tnsnames), App (Conexões, editor), DevSeeder | 3.0 |
+| 3.2 | Backup completo, restaurar e backup automático | `feature/backup` | Security (formato), Storage (backup online), App (Configurações, assistente) | 3.0 |
+| 3.3 | Exportar e importar JSON (com ou sem senhas) e Copiar senha | `feature/exportar-json` | Security, App (Conexões, editor) | 3.1, 3.2 |
+| 3.4 | Configurar a IA com um clique e trocar o token | `feature/configurar-ia` | App (Clientes de IA, serviço novo de configuração) | 3.0 |
+| 3.5 | `find_columns` e `get_source` | `feature/colunas-e-codigo` | Providers (metadados), Gateway, Mcp | 3.0 |
+| 3.6 | Bandeja, busca nas Conexões, Testar todas, Painel e correção do Em uso | `feature/bandeja-e-telas` | App (bandeja, Conexões, Painel, Em uso), Storage (estatísticas) | 3.3 |
+| 3.7 | Lançamento 0.3.0 | `main` | — | todas |
 
-As fases 3x são **sequenciais** (mexem nos mesmos arquivos: gateway, MCP, telas). A fase 2 pode correr em
-paralelo com a 3a (só `.github/`). Cada agente trabalha num worktree próprio, com `--data-dir` e `--port`
-próprios (7498, 7499...); o revisor confere, roda tudo, commita e faz o merge.
+**Ordem**: 3.0 → onda A em paralelo (**3.1, 3.2, 3.4, 3.5**: arquivos diferentes; conflitos pequenos em
+`AppServices.cs`, `DevSeeder.cs` e `PLAN.md` o revisor resolve no merge) → **3.3** → **3.6** → 3.7.
+A 3.3 e a 3.6 são sequenciais porque mexem na tela Conexões junto com a 3.1.
 
----
-
-## Estado em 10/12/2026
-
-Fases 0 a 6 concluídas: `development` integrada em `main`, com a tag `v0.2.0` (só local). Build sem avisos
-(inclusive com C# 14, o compilador da CI) e 670 testes (15 de integração no SQL Server LocalDB). As
-dependências afetadas pelo alerta GHSA-jhxf-6qff-p2jg foram atualizadas.
-
-Falta o dono: push de `main`, `development` e da tag (dispara a release), instalar o MSI e migrar os dados
-(passo 4 da fase 6).
-
-Ainda sem verificação real:
-
-- Oracle: wallet (3c), `explain_query` (3d) e prévia das alterações (3e). No SQL Server, as três partes
-  equivalentes rodaram no LocalDB.
-- Instalar o MSI de verdade (só foi gerado e inspecionado) e uma atualização automática completa (precisa
-  de uma release publicada).
-- CI e release: só rodam depois do primeiro push.
-
-Um MSI gerado localmente leva o runtime da SDK instalada: use uma SDK atualizada (o runtime 10.0.15 está no
-alerta acima). A release do GitHub usa a SDK 10 mais recente.
-
-Melhoria anotada: na tela Em uso, um pedido em prévia aparece em "Aprovações pendentes" e também em
-"Consultas em execução" (o `RunningQuery` não tem estado de espera).
-
----
-
-## Fase 0 — Histórico e branches
-
-O código até aqui (v0.1.0) foi feito sem commits. Reconstruir em commits lógicos, cada um compilando, na
-ordem das dependências. O conteúdo final é idêntico ao que estava preparado (conferido com `git write-tree`
-antes e depois).
-
-| # | Mensagem | Arquivos |
-|---|---|---|
-| 1 | `Estrutura da solução e contratos do Core` | `.editorconfig`, `.gitattributes`, `.gitignore`, `Directory.Build.props`, `docs/PLAN.md`, `src/Doorman.Core/` |
-| 2 | `Cofre de credenciais, tokens e arquivo de conexões` | `src/Doorman.Security/`, `tests/Doorman.Security.Tests/` |
-| 3 | `Análise e classificação de SQL` | `src/Doorman.SqlAnalysis/`, `tests/Doorman.SqlAnalysis.Tests/` |
-| 4 | `Armazenamento local em SQLite` | `src/Doorman.Storage/`, `tests/Doorman.Storage.Tests/` |
-| 5 | `Provedores Oracle e SQL Server` | `src/Doorman.Providers/`, `tests/Doorman.Providers.Tests/` |
-| 6 | `Gateway de regras, permissões e aprovações` | `src/Doorman.Gateway/`, `tests/Doorman.Gateway.Tests/` |
-| 7 | `Servidor MCP com autenticação por token` | `src/Doorman.Mcp/`, `tests/Doorman.Mcp.Tests/` |
-| 8 | `Ponte stdio para clientes MCP locais` | `src/Doorman.Bridge/`, `tests/Doorman.Bridge.Tests/` |
-| 9 | `Aplicativo WinUI 3` | `src/Doorman.App/`, `tools/make-icons.ps1` |
-| 10 | `Publicação, ferramentas e README` | `tools/publish.ps1`, `tools/capture-window.ps1`, `README.md`, `Doorman.slnx` |
-
-Depois: renomear `master` → `main`, tag `v0.1.0`, criar `development` a partir de `main` e commitar nela
-`Roteiro da versão 0.2 e convenções para agentes` (este arquivo, `AGENTS.md`, `CLAUDE.md`).
-Conferir que `.vs/`, `.artifacts/`, `bin/`, `obj/`, `publish/` e qualquer `*.db` estão fora.
-
----
-
-## Fase 1 — Contratos v2 (feita pelo revisor, depois congelada)
-
-Todas as mudanças de contrato das fases 3–5 entram de uma vez, com **uma única migração 2**. Os agentes
-não alteram `Doorman.Core` nem as migrações; se precisarem, pedem ao revisor.
+## 3.0 — Contratos v3 (revisor, depois congelados)
 
 **Core**
 
-- `ConnectionProfile.AiInstructions` (`string`, padrão `""`): texto livre que a IA recebe em `list_connections`.
-- `ConnectionProfile.UseWallet` (`bool`): Oracle com wallet (`User Id=/`), sem senha guardada no Doorman.
-- `ConnectionRules.PreviewWritesBeforeApproval` (`bool`, padrão `false`): prévia das alterações (fase 3e).
-  Fica no JSON de regras, sem coluna nova.
-- `ConnectionSummary.Instructions` (`string`).
-- `AiClient.ReadOnly` e `ClientContext.ReadOnly` (`bool`): cliente que só lê, mesmo onde a conexão permite gravar.
-- `BlockReason.ClientReadOnly` (nova, traduzida em `Enums.resw`).
-- `ApprovalRequest.PreviewAffectedRows` (`int?`): `null` = aprovação antes de executar; número = as
-  instruções já rodaram numa transação aberta e esperam a decisão.
-- `AppSettings.CheckForUpdates` (`bool`, padrão `true`).
-- `IDatabaseProvider.ExplainAsync(profile, password, statement, timeoutSeconds, ct)` → `QueryResult` com uma
-  coluna `PLAN` (uma linha do plano por registro). Não executa a consulta.
-- `IDatabaseProvider.ExecuteWithConfirmationAsync(profile, password, request, confirm, ct)`: roda a escrita
-  numa transação, chama `confirm(resultado, ct)` com a transação aberta, faz commit se `true` e rollback se
-  `false`. Só DML.
-- `IQueryGateway.ExplainQueryAsync(client, connection, sql, ct)` → `GatewayResult<QueryResult>`.
-- As implementações existentes ganham esses membros lançando `NotSupportedException` até a fase que os
-  implementa; os fakes dos testes são atualizados.
+- `ConnectionProfile.TnsAlias` (`string?`): apelido de origem quando o endereço completo foi gravado em
+  `DataSource`; `null` nos outros casos.
+- `RunningQuery.State` (`RunningQueryState { Running, AwaitingApproval }`) e um método no `IActivityMonitor`
+  para mudar o estado. O gateway marca `AwaitingApproval` durante a espera da prévia (3e da 0.2).
+- `IVault.VerifyMasterPassword(string)` → `bool`: confere sem mudar o estado; `false` quando não há senha mestra.
+- `AiClient.ConfigTargets` (`IReadOnlyList<ClientConfigTarget>`): arquivos de configuração que o Doorman
+  gravou para o cliente. `ClientConfigTarget(Tool, FilePath, WrittenAt)`.
+- `AppEventType`: `PlaintextExported`, `PasswordCopied`, `ClientConfigWritten`, `AutoBackupFailed` (+ chaves
+  no `Enums.resw`). Backup completo e restauração usam os `BackupExported`/`BackupImported` existentes, com o
+  tipo no `Subject`.
+- `AppSettings` (JSON, sem coluna): `AutoBackupEnabled` (`false`), `AutoBackupFolder` (`string?`),
+  `AutoBackupKeep` (`7`), `LastAutoBackupAt` (`DateTimeOffset?`).
+- `IDatabaseProvider.FindColumnsAsync(profile, password, pattern, schema, limit, ct)` →
+  `IReadOnlyList<ColumnMatch>` (`Schema`, `Table`, `Column`, `DataType`).
+- `IDatabaseProvider.GetSourceAsync(profile, password, objectName, ct)` → `ObjectSource?` (`Schema`, `Name`,
+  `Type`, `Lines`, `IsEncrypted`).
+- `IQueryGateway.FindColumnsAsync(client, connection, pattern, schema, ct)` e
+  `GetSourceAsync(client, connection, objectName, startLine, maxLines, ct)` → `GatewayResult<...>`.
+- `HistoryStats`: `SlowestToday` (5 pedidos mais lentos) e `BlockedByClient` (contagem por cliente, hoje).
+- `Packages.cs`: `FullBackup` (conexões com senha em memória, clientes, configurações), `IBackupService`
+  (`Create(backup, filePassword)` / `Read(content, filePassword)`) e `IJsonExportService`
+  (`Export(data, includePasswords)` / `Read(content)`).
+- Implementações existentes ganham os membros lançando `NotSupportedException` até a fase deles; fakes atualizados.
 
-**Migração 2 (SQLite)**
+**Migração 3 (SQLite)**
 
 ```sql
-ALTER TABLE connections ADD COLUMN ai_instructions TEXT NOT NULL DEFAULT '';
-ALTER TABLE connections ADD COLUMN use_wallet INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE ai_clients ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE connections ADD COLUMN tns_alias TEXT NULL;
+ALTER TABLE ai_clients ADD COLUMN config_targets TEXT NOT NULL DEFAULT '[]';
 ```
 
-Os repositórios leem e gravam os campos novos. Teste: banco criado na versão 1 sobe para 2 sem perder dados.
+Teste: banco na versão 2 sobe para 3 sem perder dados. O teste de deriva entra aqui cobrindo o `.doorman`;
+a 3.2 e a 3.3 acrescentam os formatos delas.
 
-**Arquivo `.doorman`**: campos opcionais novos `aiInstructions` e `useWallet`; `version` continua `1`
-(campos desconhecidos já são ignorados na leitura).
+Commit: `Contratos v3 e migração 3`.
 
-**Isolamento de desenvolvimento** (para agentes não brigarem com o Doorman real, que atende o MCP do Claude):
+## 3.1 — Importar do tnsnames e não depender dele
 
-- A chave de instância única passa a incluir um hash da pasta de dados: outra pasta (`--data-dir`) = outra instância.
-- `--port <n>` sobrepõe a porta do MCP só naquela execução (não grava nas configurações).
-- `Directory.Build.props`: `AssemblyMetadata("DoormanRepository", $(DoormanRepository))` quando a
-  propriedade vier do CI (`-p:DoormanRepository=dono/repo`); a versão vem de `-p:Version=`.
+**Leitor do tnsnames** (`Doorman.Providers`, evolui o `TnsLocator`): entradas com todos os apelidos
+(`A, B = (...)`), descritor em uma linha, host(s), porta e `SERVICE_NAME`/`SID`; comentários `#`; `IFILE`
+relativo à pasta do arquivo, com proteção contra ciclo e limite de profundidade; vários `ADDRESS` (mostra o
+primeiro e "+N"). Pastas procuradas: as de hoje, ou só a de `--tns-root`.
 
-Commit: `Contratos v2, migração 2 e isolamento de desenvolvimento`.
+**Importar**: Conexões → Importar vira menu (`.doorman`, **tnsnames.ora**, e JSON na 3.3). O diálogo lista os
+apelidos de todos os arquivos achados, com host/porta/serviço e a pasta de origem, e marca os já cadastrados
+(`DataSource` ou `TnsAlias` iguais). Escolha múltipla, ambiente (padrão Desenvolvimento) e a opção **Gravar o
+endereço completo**. Cria conexões Oracle **desativadas**, sem senha; ao final, diz para informar a senha
+(ou ligar a wallet) em cada uma.
+
+**Não depender do arquivo** (editor de conexão Oracle):
+
+- Com `DataSource` = apelido encontrado: botão **Gravar endereço completo** → `DataSource` = descritor,
+  `TnsAlias` = apelido.
+- Com `TnsAlias` preenchido: linha "Copiado de `<apelido>`" com **Atualizar do tnsnames** e **Voltar ao apelido**.
+- Com wallet: botão desligado, com o motivo (a wallet é achada pela pasta do tnsnames).
+
+**Colar string de conexão** (editor): EZConnect (`host[:porta]/serviço`), descritor `(DESCRIPTION=...)`,
+ADO.NET (`Data Source`, `User Id`, `Password`, `Initial Catalog`, `Integrated Security`), JDBC Oracle
+(`@//host:porta/serviço`, `@host:porta:SID`, `@(DESCRIPTION...)`) e JDBC SQL Server. Detecta o tipo e
+preenche o formulário; a senha, se vier, vai direto para a caixa de senha (nunca aparece, nunca vai para log).
+
+**Dev**: `--tns-root`; `tests/fixtures/tnsnames/` com arquivos fictícios (multi-apelido, IFILE, comentários,
+vários endereços, arquivo quebrado).
+
+**Testes**: leitor (cada caso das fixtures), importação cria desativadas e não duplica, gravar/atualizar/voltar,
+cada formato de string colada, senha colada nunca exposta no VM.
+
+Commit: `Importação do tnsnames e string de conexão`.
+
+## 3.2 — Backup completo, restaurar e backup automático
+
+**Backup completo** (Configurações → Backup → **Fazer backup completo**): arquivo `.doorman` com
+`format: "doorman-backup"`, `version: 1`, **sempre** protegido por senha do arquivo (digitada duas vezes;
+mesma derivação e cifra do `.doorman` de hoje). Conteúdo: todas as conexões (com senha), clientes de IA
+(nome, tipo, hash e prefixo do token, conexões permitidas, somente leitura, ativo) e configurações. Os
+`ConfigTargets` e o histórico não vão (são da máquina). Como o token só existe como hash, **as IAs continuam
+funcionando com os mesmos tokens** depois de restaurar.
+
+**Restaurar**:
+
+- No assistente da primeira execução: **Criar cofre novo** ou **Restaurar de um backup** (cofre vazio).
+- Em Configurações: **Substituir tudo por um backup**, com confirmação digitada; apaga conexões, clientes e
+  configurações atuais.
+- As senhas são cifradas de novo com a chave do cofre atual. Conexões voltam **desativadas**.
+
+**Backup automático** (Configurações → Backup): ligar, pasta, quantos guardar (padrão 7). Uma vez por dia
+(ao abrir e por timer), cópia consistente pela **API de backup online do SQLite** (o banco está em WAL;
+nunca copiar o arquivo) para `doorman-AAAAMMDD-HHmm.db`; apaga os mais antigos desse padrão naquela pasta.
+Falha → `AutoBackupFailed` + InfoBar. Texto na tela: a cópia abre com a senha mestra; sem senha mestra, só
+neste usuário do Windows. README: como voltar uma cópia (fechar o Doorman e trocar o `doorman.db`).
+
+**Testes**: ida e volta com deriva por reflexão, senha errada, arquivo adulterado, restaurar recifra as
+senhas e mantém os hashes, retenção apaga só o padrão certo, backup com dados ainda no WAL.
+
+Commit: `Backup completo, restauração e backup automático`.
+
+## 3.3 — JSON e Copiar senha
+
+**Exportar JSON** (Conexões → Exportar → **JSON**): `format: "doorman-json"`, `version: 1`, indentado.
+Conexões escolhidas (ou todas), com regras, permissões e instruções; opcionalmente clientes (sem token nem
+hash) e configurações. Sem senhas por padrão: a chave `password` **não existe** no arquivo.
+
+**Incluir senhas em texto aberto** (caixa desligada por padrão):
+
+- Só pela interface. Nenhuma ferramenta MCP, flag ou argumento faz isso.
+- Aviso vermelho: qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o arquivo.
+- Pede a **senha mestra de novo** (`VerifyMasterPassword`). Sem senha mestra: confirmação digitada, e a tela
+  diz que essa trava é fraca.
+- Registra `PlaintextExported` (quantas conexões e o nome do arquivo).
+- Não prometer que permissões de arquivo protegem contra programas do mesmo usuário.
+
+**Importar JSON** (Conexões → Importar → **JSON**): cria as conexões desativadas; senhas presentes são
+cifradas na hora. Clientes e configurações do arquivo são ignorados (clientes precisam de token novo).
+
+**Copiar senha** (menu "…" da conexão; não aparece com wallet ou autenticação do Windows): pede a senha mestra
+(sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`; depois de
+30 s, limpa a área de transferência **só se ainda tiver o mesmo conteúdo**; registra `PasswordCopied`.
+
+**Testes**: deriva por reflexão no JSON; sem senhas → nenhuma chave `password`; importar com e sem senha;
+senha mestra errada bloqueia; área de transferência por uma abstração testável.
+
+Commit: `Exportação em JSON e cópia de senha`.
+
+## 3.4 — Configurar a IA com um clique
+
+Clientes de IA → depois de criar o cliente (ou no menu "…"): **Configurar automaticamente**, com a lista das
+ferramentas detectadas:
+
+| Ferramenta | Como |
+|---|---|
+| Claude Code | CLI `claude mcp add` quando estiver no PATH; senão, o `~\.claude.json` |
+| Claude Desktop | `claude_desktop_config.json` (instalação comum e a do pacote da loja), pela `Doorman.Bridge.exe` |
+| Cursor | `~\.cursor\mcp.json` |
+| VS Code | `mcp.json` do usuário |
+| Codex CLI | `~\.codex\config.toml` |
+| Gemini CLI | `~\.gemini\settings.json` |
+
+Os caminhos mudam entre versões das ferramentas: confirmar os atuais na fase e manter a configuração para
+copiar como alternativa.
+
+- Antes de gravar: mostra a diferença (só a entrada `doorman`) e faz cópia do arquivo
+  (`<arquivo>.doorman-bak-<data>`). Arquivo inválido → não grava e explica.
+- Atualiza **todas** as entradas `doorman` do arquivo (escopo de usuário e de cada projeto), nunca outras
+  entradas, preservando o resto do arquivo.
+- Guarda o destino em `ConfigTargets` e registra `ClientConfigWritten`.
+- **Trocar token** (já existe: `ClientTokenRegenerated`) passa a oferecer **Atualizar as configurações** dos
+  destinos gravados.
+- Com `--client-config-root`: tudo dentro da pasta falsa e nenhum CLI chamado.
+- Biblioteca de TOML, se precisar: avisar o revisor antes de adicionar.
+
+**Testes**: pastas temporárias; mescla preserva outros servidores; vários escopos atualizados; cópia criada;
+arquivo quebrado não é tocado; troca de token reescreve só os destinos guardados.
+
+Commit: `Configuração automática das IAs`.
+
+## 3.5 — `find_columns` e `get_source`
+
+- `find_columns(connection, pattern, schema?)` (somente leitura): nome de coluna com `LIKE`, padrão de no
+  mínimo 3 caracteres fora os `%`, até 200 resultados com `truncated`. Oracle `ALL_TAB_COLUMNS`; SQL Server
+  `sys.columns`.
+- `get_source(connection, object, startLine?, maxLines?)`: views, procedures, functions, packages (spec e
+  body), triggers; 400 linhas por chamada com `totalLines`. Oracle `ALL_SOURCE` e `ALL_VIEWS.TEXT` (LONG: usar
+  `InitialLONGFetchSize = -1`); SQL Server `sys.sql_modules`, que devolve NULL para módulo cifrado → mensagem clara.
+- Gateway: mesmo caminho do `list_tables`; **`AllowedSchemas` e `BlockedTables` filtram os resultados** do
+  `find_columns` e barram o objeto do `get_source`; histórico com o nome da ferramenta.
+- Descrições das ferramentas em inglês, como as atuais.
+
+**Testes**: gateway com fake (filtros, limites, padrão curto, bloqueados); SQL gerado no Oracle; LocalDB
+(view, procedure, módulo cifrado, busca de colunas).
+
+Commit: `Busca de colunas e código-fonte de objetos`.
+
+## 3.6 — Bandeja e telas
+
+- **Bandeja**: menu **Conexões ▸** com cada conexão → Ativar 1 h / 4 h / até o fim do dia / Desativar;
+  **Pausar tudo** / **Retomar**; **Abrir**; **Sair**. Cofre bloqueado: itens desligados e **Desbloquear**.
+- **Conexões**: busca (nome, descrição, endereço), filtros de ambiente e tipo, **Testar todas** (no máximo 4
+  ao mesmo tempo, resultado no cartão).
+- **Painel**: "Mais lentas hoje" e "Bloqueios por cliente".
+- **Em uso**: pedido em `AwaitingApproval` aparece só como aprovação pendente.
+
+**Testes**: filtros e busca no VM; consultas de estatística no Storage; estado no monitor de atividade.
+
+Commit: `Bandeja com conexões, busca e melhorias das telas`.
+
+## 3.7 — Lançamento 0.3.0
+
+Revisão final (build sem avisos, também com `-p:LangVersion=14`; todos os testes; prints de todas as telas;
+`dotnet list package --vulnerable --include-transitive` vazio), `Version` 0.3.0, `development` → `main`
+(`--no-ff`), tag `v0.3.0`. O dono envia a tag (ou o fluxo decidido para a release automática).
+
+**O dono testa**: importar do tnsnames real, configurar o Claude Code real, backup e restauração do cofre
+real, exportação com senhas, bandeja.
 
 ---
 
-## Fase 2 — CI (GitHub Actions)
+# Versão 0.4 — Controle fino
 
-- `.github/workflows/ci.yml`: em push para `main`/`development` e PR para elas; `windows-latest`;
-  `actions/setup-dotnet` 10.x; cache do NuGet; `dotnet build` do App em Release (x64) e da Bridge;
-  `dotnet test` de cada projeto de teste com `--logger trx`; publica os resultados como artefato;
-  `concurrency` cancelando execuções antigas da mesma branch.
-- `.github/dependabot.yml`: NuGet e GitHub Actions, semanal, alvo `development`.
-- Investigar se a imagem `windows-latest` tem SQL Server LocalDB (`sqllocaldb info`). Se tiver, criar
-  `tests/Doorman.Providers.IntegrationTests` (pulado quando não há LocalDB) cobrindo: leitura com rollback,
-  limite de linhas alteradas, `ExecuteWithConfirmationAsync` com commit e rollback.
-- Não dá para verificar o workflow sem push: validar a sintaxe localmente (actionlint, se disponível) e
-  deixar claro no relatório.
+| Fase | O quê | Branch | Toca em | Depende de |
+|---|---|---|---|---|
+| 4.0 | Contratos v4 e migração 4 | `feature/contratos-v4` | Core, Storage, formatos | 0.3.0 |
+| 4.1 | Consultas salvas | `feature/consultas-salvas` | Storage, Gateway, Mcp, App (tela nova) | 4.0 |
+| 4.2 | Máscara pelo conteúdo | `feature/mascara-conteudo` | Gateway (máscara), App (Permissões) | 4.0 |
+| 4.3 | Dois usuários por conexão | `feature/usuario-escrita` | Providers, Gateway, editor, formatos | 4.1, 4.2 |
+| 4.4 | Aprovar parecidas por um tempo | `feature/aprovar-parecidas` | Gateway (aprovação), App (aprovação, Em uso) | 4.3 |
+| 4.5 | Prévia com amostra do antes e depois | `feature/previa-amostra` | Providers, Gateway, App (aprovação) | 4.4 |
+| 4.6 | Trava de custo | `feature/trava-custo` | Providers (estimativa), Gateway, App (Permissões) | 4.5 |
+| 4.7 | Lançamento 0.4.0 | `main` | — | todas |
 
-Commit: `CI de build e testes no GitHub Actions`.
+**Ordem**: 4.0 → 4.1 e 4.2 em paralelo → 4.3 → 4.4 → 4.5 → 4.6 → 4.7 (o resto mexe no mesmo caminho do gateway).
+
+**Áreas da fase 4.0** (fechadas sobre o código da 0.3): consulta salva (registro, repositório, tabela);
+`ConnectionRules` com tipos de máscara por conteúdo e limite de linhas estimadas; usuário de escrita na
+conexão; concessão de aprovação no broker; amostra na `ApprovalRequest`; estimativa no provider. Os três
+formatos ganham os campos novos (o teste de deriva cobra).
+
+## 4.1 — Consultas salvas
+
+- Tela **Consultas salvas**: nome (identificador), descrição, conexão, SQL com parâmetros nomeados, tipo e
+  padrão de cada parâmetro, **Dispensar aprovação**.
+- MCP: `list_saved_queries(connection?)` e `run_saved_query(name, parameters)`. **Nenhuma** ferramenta cria
+  ou edita consulta salva.
+- Parâmetros sempre **vinculados**, nunca concatenados. A consulta é analisada de novo a cada execução.
+- Permissões da conexão e cliente somente leitura continuam valendo. Mudou o SQL → a dispensa de aprovação
+  volta a desligada.
+- Commit: `Consultas salvas para a IA`.
+
+## 4.2 — Máscara pelo conteúdo
+
+- Permissões → **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail, telefone. Padrão ligado em conexões novas de
+  Produção.
+- CPF e CNPJ conferidos pelos dígitos verificadores (menos falso positivo); valores numéricos completados com
+  zeros à esquerda antes de conferir (CPF guardado como número perde os zeros).
+- Vale em todo resultado que vai para a IA: `run_query`, consultas salvas e a amostra da prévia (4.5).
+- Commit: `Máscara de dados sensíveis pelo conteúdo`.
+
+## 4.3 — Dois usuários por conexão
+
+- Editor: **Usuário para gravar** (opcional, usuário e senha). Leituras sempre pelo usuário principal;
+  gravações pelo de escrita, só quando permitidas e aprovadas; a prévia (3e da 0.2) usa o de escrita.
+- **Verificar privilégios** confere os dois e avisa se o de leitura consegue gravar.
+- `.doorman`, backup e JSON levam os campos novos.
+- Commit: `Usuário separado para gravações`.
+
+## 4.4 — Aprovar parecidas por um tempo
+
+- Aprovação (janela, notificação e Em uso): **Aprovar e liberar parecidas por 10 min** (duração configurável).
+- "Parecida" = mesmo cliente, mesma conexão, mesmos tipos de operação e mesmos objetos
+  (`ReferencedObjects`, que é aproximado). Uma liberação de UPDATE nunca cobre DELETE.
+- Limite de linhas alteradas continua valendo. Liberações aparecem no Em uso com **Revogar** e acabam ao
+  bloquear, pausar ou fechar o Doorman. O histórico marca o que passou por liberação.
+- Commit: `Liberação temporária de pedidos parecidos`.
+
+## 4.5 — Prévia com amostra
+
+- Com a prévia ligada, a aprovação mostra até 5 linhas antes e depois, com a máscara aplicada.
+- SQL Server: `OUTPUT deleted.*, inserted.*`; em tabela com trigger ativa o `OUTPUT` sem `INTO` falha →
+  volta para só a contagem.
+- Oracle: só UPDATE/DELETE de uma tabela; lê os `ROWID` das linhas-alvo antes e relê depois.
+- INSERT e MERGE: só a contagem.
+- Commit: `Amostra das linhas na prévia da aprovação`.
+
+## 4.6 — Trava de custo
+
+- Permissões → **Pedir aprovação acima de N linhas estimadas** (desligado por padrão). Vale para leituras
+  (`run_query` e consultas salvas).
+- Usar **linhas estimadas**, não custo (as unidades de custo mudam entre bancos). Oracle: cardinalidade da
+  linha 0 do plano (mesma mecânica do `explain_query`, com rollback); SQL Server: `SHOWPLAN_XML`.
+- Se a estimativa falhar (sem permissão, por exemplo): **Rodar mesmo assim** (padrão) ou **Pedir aprovação**.
+  O histórico guarda a estimativa.
+- Commit: `Aprovação para consultas com muitas linhas estimadas`.
+
+## 4.7 — Lançamento 0.4.0
+
+Como a 3.7. **O dono testa**: consultas salvas no Oracle, máscara em dados reais, usuário de escrita,
+amostra no Oracle, estimativa no Oracle.
 
 ---
 
-## Fase 3 — Funcionalidades
+# Versão 0.5 — Projeto aberto
 
-Cada uma: código + testes + telas conferidas por print nos dois temas + `docs/PLAN.md` atualizado.
+| Fase | O quê | Branch | Toca em | Depende de |
+|---|---|---|---|---|
+| 5.0 | Contratos v5 | `feature/contratos-v5` | Core, SqlAnalysis (dialetos) | 0.4.0 |
+| 5.1 | Interface em inglês | `feature/ingles` | App (resw, Configurações), AGENTS.md, README | 5.0 |
+| 5.2 | PostgreSQL | `feature/postgresql` | SqlAnalysis, Providers, editor, formatos | 5.1 |
+| 5.3 | MySQL | `feature/mysql` | SqlAnalysis, Providers, editor, formatos | 5.2 |
+| 5.4 | winget | `feature/winget` | `installer/winget/`, release.yml | 5.0 |
+| 5.5 | Assinatura do MSI | `feature/assinatura` | release.yml, build-installer.ps1, Updates | 5.0 |
+| 5.6 | Lançamento 0.5.0 | `main` | — | todas |
 
-### 3a — Instruções por conexão
+**Ordem**: 5.0 → 5.1 → 5.2 → 5.3 (a 5.1 vem antes para que os textos novos já nasçam nas duas línguas).
+A 5.4 e a 5.5 correm em paralelo com qualquer uma (só `.github/` e `installer/`).
 
-- Editor de conexão, seção Identificação: campo multilinha **Instruções para a IA** (até 2.000 caracteres).
-- `list_connections` devolve `instructions`; a descrição da ferramenta MCP menciona o campo.
-- Exportar/importar `.doorman` carrega o campo.
-- Commit: `Instruções por conexão para a IA`.
+**Áreas da fase 5.0**: `DatabaseKind.PostgreSql` e `MySql`; dialeto na análise de SQL; idioma em `AppSettings`.
 
-### 3b — Cliente somente leitura
+## 5.1 — Interface em inglês
 
-- Diálogo do cliente: chave **Somente leitura**. O MCP preenche `ClientContext.ReadOnly`.
-- Gateway: cliente somente leitura com SQL que não seja leitura pura → `Blocked/ClientReadOnly`
-  (antes da checagem de permissões).
-- `list_connections` devolve as **permissões efetivas** (conexão ∩ cliente): para esse cliente, só `SELECT`.
-- Commit: `Cliente de IA somente leitura`.
+- **Antes de traduzir**: provar como trocar o idioma num app WinUI sem pacote (sobreposição do idioma do
+  MRT Core). Se não der, segue o idioma do Windows, sem opção na tela.
+- `Strings/en-US/*.resw` para todos os arquivos; teste de paridade de chaves entre pt-BR e en-US.
+- Configurações → **Idioma** (Automático / Português / English), com reinício.
+- `AGENTS.md`: a regra de idioma passa a exigir o texto nos dois `.resw`. README em inglês conforme a decisão
+  pendente. Prints das telas nos dois idiomas.
+- Commit: `Interface em inglês`.
 
-### 3c — Wallet do Oracle
+## 5.2 — PostgreSQL
 
-1. **Sonda antes de tudo**: com o ODP.NET gerenciado, `User Id=/` + `Data Source=<apelido>` + `Tns_Admin` da
-   pasta da wallet, rodar `SELECT 1 FROM DUAL` num banco de desenvolvimento. Se não funcionar, parar e
-   reportar (o formato da funcionalidade muda).
-2. Editor (Oracle): chave **Usar a wallet do Oracle**; esconde usuário e senha; aviso curto: qualquer
-   programa no seu usuário do Windows também consegue usar essa wallet.
-3. Provider: com `UseWallet`, `User Id=/` e sem senha; `Tns_Admin` vindo do `TnsLocator`.
-4. Gateway/telas: nenhuma senha é decifrada nem pedida para essas conexões.
-- Commit: `Conexões Oracle pela wallet, sem senha no Doorman`.
+- Npgsql. Análise de SQL (o núcleo de segurança): strings com `$$`/`$tag$` e `E''`, `::`, identificadores
+  com aspas; `DO` e funções = código; `COPY` e `SET ROLE`/`SET SESSION AUTHORIZATION` bloqueados;
+  `FOR UPDATE/SHARE` = trava; `SELECT INTO` cria tabela; `dblink`/FDW = outro banco.
+- Leitura: `SET TRANSACTION READ ONLY`. Plano: `EXPLAIN (FORMAT TEXT)`. Metadados por `information_schema` e
+  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`.
+- Editor: host, porta, banco, modo SSL. Testes de integração pulados sem servidor; na CI, verificar se a
+  imagem Windows tem PostgreSQL instalado e subir o serviço, senão pular.
+- `AGENTS.md`: atualizar a linha do projeto (bancos suportados).
+- Commit: `Suporte a PostgreSQL`.
 
-### 3d — Plano de execução (`explain_query`)
+## 5.3 — MySQL
 
-- Ferramenta MCP `explain_query(connection, sql)` (read-only): mesmas regras do `run_query` (um único
-  SELECT de leitura), sem aprovação (não executa a consulta), registrada no histórico.
-- Oracle: `EXPLAIN PLAN` grava na `PLAN_TABLE` e por isso **falha em `SET TRANSACTION READ ONLY`**
-  (ORA-01456): rodar numa transação normal com rollback; ler com
-  `DBMS_XPLAN.DISPLAY('PLAN_TABLE', :id, 'TYPICAL')`.
-- SQL Server: `SET SHOWPLAN_TEXT ON` em lote separado, a consulta, `SET SHOWPLAN_TEXT OFF`; sem a permissão
-  SHOWPLAN, erro claro.
-- Commit: `Plano de execução de consultas (explain_query)`.
+- MySqlConnector. Análise de SQL: crases, comentário `#`, e **`/*! ... */` é código executável** (analisar o
+  conteúdo ou bloquear); `DELIMITER` rejeitado; `LOAD DATA`, `SELECT ... INTO OUTFILE/DUMPFILE` e `HANDLER`
+  bloqueados; `LOCK TABLES` e `FOR UPDATE`/`LOCK IN SHARE MODE` = trava.
+- Leitura: `START TRANSACTION READ ONLY`. Plano: `EXPLAIN FORMAT=TREE` (com `EXPLAIN` simples de reserva).
+  Metadados por `information_schema`; código por `SHOW CREATE`. Anotar diferenças do MariaDB.
+- Testes como na 5.2.
+- Commit: `Suporte a MySQL`.
 
-### 3e — Prévia das alterações na aprovação
+## 5.4 — winget
 
-- Liga por conexão, na tela Permissões: **Mostrar prévia antes de aprovar** (padrão desligado), com o aviso
-  de que as linhas ficam travadas enquanto você não responde.
-- Vale só quando todas as instruções são INSERT/UPDATE/DELETE/MERGE e a aprovação é exigida. DDL, código e
-  outros casos continuam com aprovação antes de executar.
-- Gateway: `ExecuteWithConfirmationAsync`; o `confirm` abre a aprovação com `PreviewAffectedRows`. Aprovar →
-  commit; negar ou expirar → rollback. O limite de linhas alteradas continua valendo antes da prévia.
-- **Armadilha do timeout**: o gateway cancela a chamada em `TimeoutSeconds` + folga. Esse limite vale só para
-  as instruções; a espera pela decisão é limitada pela expiração da aprovação e pelo cancelamento do cliente.
-  Teste obrigatório: aprovação que chega depois de `TimeoutSeconds` ainda faz commit.
-- Janela de aprovação e Em uso mostram "Vai alterar N linhas".
-- Commit: `Prévia das alterações antes da aprovação`.
+- Manifestos em `installer/winget/` (por usuário, tipo `wix`, localidades pt-BR e en-US).
+- Passo no `release.yml` que atualiza o manifesto e abre a PR com `wingetcreate`, **pulado sem o segredo** do
+  token. A primeira PR e o token são do dono.
+- Commit: `Manifesto do winget`.
 
----
+## 5.5 — Assinatura do MSI
 
-## Fase 4 — Instalador e release
+- `release.yml` assina `Doorman.exe`, `Doorman.Bridge.exe` e o MSI quando os segredos existirem; sem eles, o
+  passo é pulado e a release sai como hoje.
+- Atualizador: continua conferindo o SHA-256; conferir a assinatura só quando a versão em execução já for
+  assinada (não travar a passagem de não assinada para assinada).
+- Commit: `Assinatura do instalador`.
 
-- `installer/Doorman.Installer.wixproj` com **WixToolset.Sdk 5.x** (a v6+ exige aceitar a taxa de manutenção
-  OSMF; não aceitar termos em nome do dono).
-- `installer/Package.wxs`: por usuário (`Scope="perUser"`), `%LOCALAPPDATA%\Programs\Doorman`,
-  `MajorUpgrade` (`Schedule="afterInstallInitialize"`), arquivos do publish, atalho no Menu Iniciar com
-  **AUMID `Doorman.Desktop`** (o mesmo de `WindowIdentity`) e atalho na área de trabalho, ícone, idioma
-  pt-BR. `doorman.db` e `logs\` não pertencem ao MSI e sobrevivem a atualizar e desinstalar.
-- `tools/build-installer.ps1`: publica numa pasta limpa e gera `Doorman-<versão>.msi` e `Doorman-<versão>.msi.sha256` (formato do `sha256sum`: `<hex minúsculo>  Doorman-<versão>.msi`). A atualização automática (fase 5) depende exatamente desses nomes.
-- `.github/workflows/release.yml`: em tag `v*.*.*`, versão da tag (`ProductVersion` com 3 números),
-  `-p:DoormanRepository=${{ github.repository }}`, gera o MSI e cria a Release com MSI e `.sha256`;
-  `workflow_dispatch` gera só o artefato.
-- **Não gerar nem instalar o MSI na máquina do dono sem perguntar antes.**
-- Commit: `Instalador MSI e publicação de releases`.
+## 5.6 — Lançamento 0.5.0
 
-## Fase 5 — Atualização automática
-
-- Projeto `src/Doorman.Updates` (+ testes): consulta `https://api.github.com/repos/<repo>/releases/latest`
-  (sem token, `User-Agent` próprio), compara com a versão em execução, baixa o `.msi` por HTTPS e confere o
-  SHA-256 com o `.sha256` da mesma release.
-- Só ativo quando há `DoormanRepository` no assembly **e** o exe roda de `%LOCALAPPDATA%\Programs\Doorman`
-  (instalação pelo MSI). Em build local ou cópia solta: desativado, com aviso nas Configurações.
-- Configurações → Atualizações: versão atual, **Procurar atualizações automaticamente**, **Procurar agora**.
-  Ao achar: InfoBar "Versão X disponível" com **Atualizar** → diálogo com as notas da release → baixa →
-  `msiexec /i <msi> /passive /norestart` → o Doorman fecha e reabre depois da instalação.
-- Sem assinatura de código: avisar no README que o Windows pode alertar no primeiro download manual.
-- Commit: `Atualização automática pelas releases do GitHub`.
-
-## Fase 6 — Lançamento 0.2.0
-
-1. Revisão final em `development`: build sem avisos, todos os testes, prints de todas as telas.
-2. `development` → `main` (`--no-ff`), tag `v0.2.0`. O dono faz o push de `main`, `development` e tags.
-3. O workflow de release gera o MSI. O dono instala.
-4. **Migrar os dados**: fechar o Doorman de `Desktop\Doorman App` (bandeja → Sair) e copiar o `doorman.db`
-   para `%LOCALAPPDATA%\Programs\Doorman`. A configuração do MCP no Claude Code continua a mesma (porta e
-   token iguais). Depois, apagar `Desktop\Doorman App`.
+Como a 3.7. **O dono testa**: idioma, PostgreSQL e MySQL reais, instalação pelo winget, MSI assinado.
 
 ---
 
 ## Revisão de cada fase (checklist do revisor)
 
-- `dotnet build` do App sem erros **e sem avisos**; todos os projetos de teste passando.
+- `dotnet build` do App sem erros **e sem avisos** (também com `-p:LangVersion=14`); todos os projetos de
+  teste passando; nenhum pacote vulnerável.
 - Regras do `AGENTS.md`: textos no `.resw`, curtos; nada de nomes internos; diálogos por `ShowThemedAsync`.
-- Telas: print nos temas claro e escuro, alinhamento e textos sem corte.
-- Segurança: nenhum log de SQL, senha, token ou resultado; nenhum caminho novo que pule o gateway.
+- Telas: print nos temas claro e escuro, alinhamento e textos sem corte; prints só com dados fictícios.
+- Segurança: nenhum log de SQL, senha, token ou resultado; nenhum caminho novo que pule o gateway; o agente
+  não tocou em tnsnames nem em configuração de IA reais.
+- Formatos: teste de deriva passando.
 - Commit com a mensagem da fase, sem corpo e sem coautor; merge `--no-ff` em `development`.
