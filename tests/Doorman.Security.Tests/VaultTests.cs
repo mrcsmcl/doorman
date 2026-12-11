@@ -319,6 +319,69 @@ public sealed class VaultTests
         Assert.Equal(0, raised);
     }
 
+    [Fact]
+    public void VerifyMasterPassword_RightPassword_ReturnsTrue_WhenUnlockedOrLocked()
+    {
+        var vault = new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations);
+        vault.Initialize("senha-forte");
+
+        Assert.True(vault.VerifyMasterPassword("senha-forte"));
+
+        vault.Lock();
+        Assert.True(vault.VerifyMasterPassword("senha-forte"));
+    }
+
+    [Fact]
+    public void VerifyMasterPassword_WrongPassword_ReturnsFalse()
+    {
+        var vault = new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations);
+        vault.Initialize("senha-forte");
+
+        Assert.False(vault.VerifyMasterPassword("senha-errada"));
+        Assert.False(vault.VerifyMasterPassword(""));
+    }
+
+    [Fact]
+    public void VerifyMasterPassword_DoesNotChangeState()
+    {
+        var vault = new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations);
+        vault.Initialize("senha-forte");
+        vault.Lock();
+        int raised = 0;
+        vault.StateChanged += (_, _) => raised++;
+
+        Assert.True(vault.VerifyMasterPassword("senha-forte"));
+        Assert.False(vault.VerifyMasterPassword("senha-errada"));
+
+        Assert.Equal(VaultState.Locked, vault.State);
+        Assert.Equal(0, raised);
+        Assert.Throws<VaultLockedException>(() => vault.Encrypt("segredo"));
+
+        Assert.True(vault.TryUnlock("senha-forte"));
+        Assert.True(vault.VerifyMasterPassword("senha-forte"));
+        Assert.Equal(VaultState.Unlocked, vault.State);
+    }
+
+    [Fact]
+    public void VerifyMasterPassword_WithoutMasterPassword_ReturnsFalse()
+    {
+        var vault = new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations);
+        vault.Initialize(null);
+
+        Assert.False(vault.HasMasterPassword);
+        Assert.False(vault.VerifyMasterPassword("qualquer"));
+        Assert.False(vault.VerifyMasterPassword(""));
+    }
+
+    [Fact]
+    public void VerifyMasterPassword_NotInitialized_ReturnsFalse()
+    {
+        var vault = new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations);
+
+        Assert.False(vault.VerifyMasterPassword("senha-forte"));
+        Assert.Equal(VaultState.NotInitialized, vault.State);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

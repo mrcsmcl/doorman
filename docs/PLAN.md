@@ -268,6 +268,20 @@ history(id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, client_id
 events(id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL, type TEXT NOT NULL, subject TEXT)
 ```
 
+**Migração 3** (versão 0.3; migrações 1 e 2 são as das versões anteriores):
+
+```sql
+connections: + tns_alias TEXT, write_username TEXT, write_password BLOB, extra_options TEXT NOT NULL DEFAULT ''
+ai_clients:  + config_targets TEXT NOT NULL DEFAULT '[]'          -- JSON: arquivos de configuração gravados
+history:     + estimated_rows INTEGER, via_grant INTEGER NOT NULL DEFAULT 0
+saved_queries(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, description TEXT NOT NULL DEFAULT '',
+      connection_id TEXT NOT NULL, encrypted_sql BLOB NOT NULL, parameters TEXT NOT NULL DEFAULT '[]',
+      skip_approval INTEGER NOT NULL DEFAULT 0, approved_sql_hash BLOB, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)
+```
+
+- O SQL das consultas salvas é cifrado pelo cofre, como o do histórico; apagar uma conexão apaga as consultas dela.
+- `write_password` é cifrada pelo cofre como `encrypted_password`. As regras novas (`MaskedValueKinds`,
+  `MaxEstimatedRows`, `EstimateFailureAction`) ficam em `rules_json`, e as configurações novas no JSON de `settings`.
 - O resultado das consultas **nunca** é gravado.
 - Busca por texto no SQL do histórico: feita em memória sobre o filtro já aplicado (o SQL é
   cifrado), limitada aos 5.000 registros mais recentes do filtro.

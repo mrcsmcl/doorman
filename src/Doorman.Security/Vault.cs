@@ -179,6 +179,28 @@ public sealed class Vault : IVault
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// Unwraps the password-wrapped data key: AES-GCM authenticates the key derived from the password, so a wrong
+    /// password fails without any password comparison. The key is zeroed at once and the state never changes.
+    /// </remarks>
+    public bool VerifyMasterPassword(string masterPassword)
+    {
+        ArgumentNullException.ThrowIfNull(masterPassword);
+
+        lock (_sync)
+        {
+            byte[]? dataKey = _material is null ? null : UnwrapWithPassword(_material, masterPassword);
+            if (dataKey is null)
+            {
+                return false;
+            }
+
+            CryptographicOperations.ZeroMemory(dataKey);
+            return true;
+        }
+    }
+
+    /// <inheritdoc />
     public void Lock()
     {
         bool changed = false;

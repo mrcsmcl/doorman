@@ -5,6 +5,33 @@ public enum DatabaseKind
 {
     Oracle,
     SqlServer,
+
+    /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
+    PostgreSql,
+
+    /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
+    MySql,
+}
+
+/// <summary>Kinds of sensitive values that can be masked by content, whatever the column name.</summary>
+[Flags]
+public enum SensitiveValueKind
+{
+    None = 0,
+    Cpf = 1,
+    Cnpj = 2,
+    Email = 4,
+    Phone = 8,
+}
+
+/// <summary>What to do when the row estimate of a statement is above the limit or cannot be obtained.</summary>
+public enum EstimateFailureAction
+{
+    /// <summary>Run the statement anyway.</summary>
+    Run,
+
+    /// <summary>Wait for the user's approval first.</summary>
+    AskApproval,
 }
 
 /// <summary>Environment a connection points to. Production gets stricter defaults.</summary>
@@ -51,6 +78,15 @@ public sealed record ConnectionRules
     /// <summary>Column name patterns ('*' wildcard, case-insensitive) whose values are masked in results.</summary>
     public IReadOnlyList<string> MaskedColumnPatterns { get; init; } = DefaultMaskedColumnPatterns;
 
+    /// <summary>Kinds of values masked by their content, in any column.</summary>
+    public SensitiveValueKind MaskedValueKinds { get; init; } = SensitiveValueKind.None;
+
+    /// <summary>Statements estimated to touch more rows than this are held back. Null turns the limit off.</summary>
+    public long? MaxEstimatedRows { get; init; }
+
+    /// <summary>What to do when the estimate is above <see cref="MaxEstimatedRows"/> or fails.</summary>
+    public EstimateFailureAction EstimateFailureAction { get; init; } = EstimateFailureAction.Run;
+
     public static ConnectionRules DefaultsFor(EnvironmentKind environment) =>
         environment == EnvironmentKind.Production
             ? new ConnectionRules { RequireApprovalForReads = true }
@@ -84,7 +120,22 @@ public sealed record ConnectionProfile
     /// <summary>SQL Server initial catalog. Unused for Oracle.</summary>
     public string? Database { get; init; }
 
+    /// <summary>Alias the user picked when the full address was copied into <see cref="DataSource"/>. Null otherwise.</summary>
+    public string? TnsAlias { get; init; }
+
+    /// <summary>
+    /// Extra connection string options ("key=value;..."), validated by each provider's builder.
+    /// User and password keys are refused.
+    /// </summary>
+    public string ExtraOptions { get; init; } = "";
+
     public string? Username { get; init; }
+
+    /// <summary>User for statements that change data. Null means <see cref="Username"/> is used for everything.</summary>
+    public string? WriteUsername { get; init; }
+
+    /// <summary>Password of <see cref="WriteUsername"/> encrypted with <see cref="IVault.Encrypt"/>.</summary>
+    public byte[]? EncryptedWritePassword { get; init; }
 
     /// <summary>SQL Server only: use the Windows identity of the Doorman process instead of a password.</summary>
     public bool UseWindowsAuthentication { get; init; }

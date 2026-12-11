@@ -46,11 +46,23 @@ internal sealed class ConnectionDto
     /// <summary>Added in 0.2 (format version stays 1: older readers ignore it).</summary>
     public bool? UseWallet { get; set; }
 
+    /// <summary>Added in 0.3 (format version stays 1: older readers ignore it).</summary>
+    public string? TnsAlias { get; set; }
+
+    /// <summary>Added in 0.3 (format version stays 1: older readers ignore it).</summary>
+    public string? ExtraOptions { get; set; }
+
+    /// <summary>Added in 0.3 (format version stays 1: older readers ignore it).</summary>
+    public string? WriteUsername { get; set; }
+
     public RulesDto? Rules { get; set; }
     public Dictionary<string, PermissionDto?>? Permissions { get; set; }
 
     /// <summary>Base64 of the AES-GCM blob under the file key. Null when the connection has no password or the file is unprotected.</summary>
     public string? Password { get; set; }
+
+    /// <summary>Same protection as <see cref="Password"/>, for <see cref="WriteUsername"/>. Added in 0.3.</summary>
+    public string? WritePassword { get; set; }
 }
 
 internal sealed class RulesDto
@@ -64,6 +76,15 @@ internal sealed class RulesDto
     public List<string>? AllowedSchemas { get; set; }
     public List<string>? BlockedTables { get; set; }
     public List<string>? MaskedColumnPatterns { get; set; }
+
+    /// <summary>Names of the masked value kinds, e.g. "Cpf". Added in 0.3.</summary>
+    public List<string>? MaskedValueKinds { get; set; }
+
+    /// <summary>Added in 0.3.</summary>
+    public long? MaxEstimatedRows { get; set; }
+
+    /// <summary>Added in 0.3.</summary>
+    public string? EstimateFailureAction { get; set; }
 }
 
 internal sealed class PermissionDto

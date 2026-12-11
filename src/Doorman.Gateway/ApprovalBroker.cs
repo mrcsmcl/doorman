@@ -38,6 +38,30 @@ public sealed class ApprovalBroker : IApprovalBroker
     public event EventHandler? PendingChanged;
 
     /// <inheritdoc />
+    /// <remarks>Never raised yet: grants are not implemented.</remarks>
+    public event EventHandler? GrantsChanged
+    {
+        add { }
+        remove { }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Always empty until grants are implemented.</remarks>
+    public IReadOnlyList<ApprovalGrant> Grants => [];
+
+    /// <inheritdoc />
+    public ApprovalGrant? FindGrant(ApprovalRequest request) => null;
+
+    /// <inheritdoc />
+    public bool Revoke(Guid grantId) => false;
+
+    /// <inheritdoc />
+    public void RevokeAll()
+    {
+        // Grants are not implemented yet.
+    }
+
+    /// <inheritdoc />
     public async Task<ApprovalDecision> RequestAsync(ApprovalRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -100,7 +124,8 @@ public sealed class ApprovalBroker : IApprovalBroker
     }
 
     /// <inheritdoc />
-    public bool Resolve(Guid requestId, bool approved)
+    /// <remarks><paramref name="grantFor"/> is ignored until grants are implemented.</remarks>
+    public bool Resolve(Guid requestId, bool approved, TimeSpan? grantFor = null)
     {
         TaskCompletionSource<ApprovalDecision>? completion = null;
         lock (_gate)

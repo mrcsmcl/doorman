@@ -67,7 +67,32 @@ public interface IQueryGateway
     /// </summary>
     Task<GatewayResult<QueryResult>> ExplainQueryAsync(
         ClientContext client, string connection, string sql, CancellationToken cancellationToken);
+
+    /// <summary>Columns whose name matches <paramref name="pattern"/> (LIKE syntax), optionally in one schema.</summary>
+    Task<GatewayResult<IReadOnlyList<ColumnMatch>>> FindColumnsAsync(
+        ClientContext client, string connection, string pattern, string? schema, CancellationToken cancellationToken);
+
+    /// <summary>Source of a database object, <paramref name="maxLines"/> lines from the 1-based <paramref name="startLine"/>.</summary>
+    Task<GatewayResult<ObjectSource>> GetSourceAsync(
+        ClientContext client, string connection, string objectName, int startLine, int maxLines,
+        CancellationToken cancellationToken);
+
+    /// <summary>Saved queries the client may run, optionally only those of one connection. Never includes the SQL.</summary>
+    Task<GatewayResult<IReadOnlyList<SavedQuerySummary>>> ListSavedQueriesAsync(
+        ClientContext client, string? connection, CancellationToken cancellationToken);
+
+    /// <summary>Runs a saved query by name, binding <paramref name="parameters"/>. Invalid input → <see cref="BlockReason.SavedQueryInvalid"/>.</summary>
+    Task<GatewayResult<ExecutionResult>> RunSavedQueryAsync(
+        ClientContext client, string name, IReadOnlyDictionary<string, object?> parameters,
+        CancellationToken cancellationToken);
 }
+
+/// <summary>What the AI sees about a saved query: how to call it, never its SQL.</summary>
+public sealed record SavedQuerySummary(
+    string Name,
+    string Description,
+    string ConnectionName,
+    IReadOnlyList<SavedQueryParameter> Parameters);
 
 /// <summary>Global pause switch ("Pausar tudo").</summary>
 public interface IGatewayControl
@@ -95,6 +120,26 @@ public sealed record ApprovalRequest
     /// affected this many rows; approving commits, denying or expiring rolls back.
     /// </summary>
     public int? PreviewAffectedRows { get; init; }
+
+    /// <summary>Rows the optimizer expects the statements to touch, when estimated.</summary>
+    public long? EstimatedRows { get; init; }
+
+    /// <summary>Rows before and after the write, when the preview captured a sample.</summary>
+    public PreviewSample? Sample { get; init; }
+}
+
+/// <summary>A temporary approval that lets similar requests from one client run without asking again.</summary>
+public sealed record ApprovalGrant
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid? ClientId { get; init; }
+    public required string ConnectionName { get; init; }
+    public IReadOnlyList<StatementKind> Operations { get; init; } = [];
+
+    /// <summary>Normalized tables the grant covers.</summary>
+    public IReadOnlyList<string> Objects { get; init; } = [];
+
+    public DateTimeOffset ExpiresAt { get; init; }
 }
 
 public enum ApprovalDecision
@@ -122,8 +167,33 @@ public interface IApprovalBroker
     /// <summary>Waits until resolved, expired (<see cref="ApprovalRequest.ExpiresAt"/>) or cancelled.</summary>
     Task<ApprovalDecision> RequestAsync(ApprovalRequest request, CancellationToken cancellationToken);
 
-    /// <summary>False when the request is no longer pending.</summary>
-    bool Resolve(Guid requestId, bool approved);
+    /// <summary>Raised whenever <see cref="Grants"/> changes.</summary>
+    event EventHandler? GrantsChanged;
+
+    /// <summary>Active grants, soonest to expire first.</summary>
+    IReadOnlyList<ApprovalGrant> Grants { get; }
+
+    /// <summary>
+    /// False when the request is no longer pending. When approved with <paramref name="grantFor"/>, similar
+    /// requests run without asking until it elapses.
+    /// </summary>
+    bool Resolve(Guid requestId, bool approved, TimeSpan? grantFor = null);
+
+    /// <summary>The active grant that covers <paramref name="request"/>, or null.</summary>
+    ApprovalGrant? FindGrant(ApprovalRequest request);
+
+    /// <summary>False when the grant no longer exists.</summary>
+    bool Revoke(Guid grantId);
+
+    void RevokeAll();
+}
+
+public enum RunningQueryState
+{
+    Running,
+
+    /// <summary>Executed in a preview transaction, waiting for the user to approve or deny.</summary>
+    AwaitingApproval,
 }
 
 public sealed record RunningQuery
@@ -136,6 +206,8 @@ public sealed record RunningQuery
 
     /// <summary>First 200 characters of the SQL.</summary>
     public string SqlPreview { get; init; } = "";
+
+    public RunningQueryState State { get; init; } = RunningQueryState.Running;
 }
 
 public sealed record ClientSession
@@ -164,6 +236,9 @@ public interface IActivityMonitor
 
     /// <summary>False when the query is no longer running.</summary>
     bool Cancel(Guid runningQueryId);
+
+    /// <summary>Changes the state shown for a running query. Does nothing when it is no longer running.</summary>
+    void SetState(Guid runningQueryId, RunningQueryState state);
 }
 
 /// <summary>The MCP HTTP endpoint hosted inside the app.</summary>

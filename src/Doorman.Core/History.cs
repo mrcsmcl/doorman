@@ -42,6 +42,9 @@ public enum BlockReason
 
     /// <summary>The AI client is read-only and the SQL is not a plain read.</summary>
     ClientReadOnly,
+
+    /// <summary>A saved query does not exist, or a parameter is missing or has the wrong type.</summary>
+    SavedQueryInvalid,
 }
 
 /// <summary>One request made by an AI. Query results are never stored.</summary>
@@ -74,6 +77,12 @@ public sealed record HistoryEntry
 
     /// <summary>Database error message encrypted by the vault (it may contain data values).</summary>
     public byte[]? EncryptedError { get; init; }
+
+    /// <summary>Rows the optimizer estimated for the statements, when it was asked.</summary>
+    public long? EstimatedRows { get; init; }
+
+    /// <summary>True when an active grant let the request run without asking.</summary>
+    public bool ViaGrant { get; init; }
 }
 
 public sealed record HistoryFilter
@@ -106,4 +115,10 @@ public sealed record HistoryStats
 
     /// <summary>One bucket per hour from the hour containing "since" up to the hour containing "until", zero-filled.</summary>
     public IReadOnlyList<HourlyBucket> PerHour { get; init; } = [];
+
+    /// <summary>The five slowest executed requests of the day, slowest first.</summary>
+    public IReadOnlyList<HistoryEntry> SlowestToday { get; init; } = [];
+
+    /// <summary>Requests blocked today, counted by client name.</summary>
+    public IReadOnlyDictionary<string, int> BlockedByClient { get; init; } = new Dictionary<string, int>();
 }

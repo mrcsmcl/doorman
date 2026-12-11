@@ -31,6 +31,20 @@ public sealed record StatementResult
     public int? AffectedRows { get; init; }
 
     public long ElapsedMs { get; init; }
+
+    /// <summary>Rows of the affected table before and after a write, when a sample was requested.</summary>
+    public PreviewSample? Sample { get; init; }
+}
+
+/// <summary>A few rows of the table a write touched, before and after it ran.</summary>
+public sealed record PreviewSample
+{
+    public IReadOnlyList<ColumnInfo> Columns { get; init; } = [];
+    public IReadOnlyList<object?[]> Before { get; init; } = [];
+    public IReadOnlyList<object?[]> After { get; init; } = [];
+
+    /// <summary>True when more rows were affected than the sample holds.</summary>
+    public bool Truncated { get; init; }
 }
 
 public sealed record ExecutionRequest
@@ -48,6 +62,12 @@ public sealed record ExecutionRequest
 
     /// <summary>Applies to the sum of affected rows of INSERT/UPDATE/DELETE/MERGE statements.</summary>
     public int MaxAffectedRows { get; init; } = 100;
+
+    /// <summary>Values bound by the provider to the statement's parameters, never concatenated into the SQL.</summary>
+    public IReadOnlyDictionary<string, object?> Parameters { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>Rows to capture before and after a write for the preview. 0 = no sample.</summary>
+    public int SampleRows { get; init; }
 }
 
 public sealed record ExecutionResult

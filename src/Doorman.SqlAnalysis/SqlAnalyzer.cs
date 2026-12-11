@@ -13,6 +13,11 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
     /// <inheritdoc/>
     public SqlAnalysisResult Analyze(string sql, DatabaseKind dialect)
     {
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer))
+        {
+            return Invalid($"SQL analysis is not supported for {dialect} yet.", BlockReason.ParseError);
+        }
+
         try
         {
             return AnalyzeCore(sql, dialect);
