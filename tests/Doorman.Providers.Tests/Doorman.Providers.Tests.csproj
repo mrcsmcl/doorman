@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="..\fixtures\tnsnames\**\*.ora" Link="fixtures\tnsnames\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Doorman.Providers\Doorman.Providers.csproj" />
   </ItemGroup>
 

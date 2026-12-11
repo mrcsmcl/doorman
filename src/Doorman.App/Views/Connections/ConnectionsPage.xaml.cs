@@ -66,6 +66,70 @@ public sealed partial class ConnectionsPage : Page
 
     private async void Import_Click(object sender, RoutedEventArgs e)
     {
+        var source = new RadioButtons
+        {
+            SelectedIndex = 0,
+            Items =
+            {
+                Loc.Get("Connections", "ImportSourceFile"),
+                Loc.Get("Connections", "ImportSourceTns"),
+            },
+        };
+        var choose = new ContentDialog
+        {
+            Title = Loc.Get("Connections", "ImportTitle"),
+            Content = source,
+            PrimaryButtonText = Loc.Get("Connections", "ImportPasswordAction"),
+            CloseButtonText = Loc.Get("Connections", "CancelButton"),
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = XamlRoot,
+        };
+        if (await choose.ShowThemedAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        if (source.SelectedIndex == 1)
+        {
+            await ImportFromTnsAsync();
+        }
+        else
+        {
+            await ImportDoormanFileAsync();
+        }
+    }
+
+    private async Task ImportFromTnsAsync()
+    {
+        var import = App.Current.Services.Get<TnsImportViewModel>();
+        var read = await Task.Run(import.Read);
+        import.Prepare(read);
+        var dialog = new ImportTnsDialog(import) { XamlRoot = XamlRoot };
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var result = import.Commit();
+        if (result.Failed > 0)
+        {
+            ViewModel.ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "ImportPartial", result.Created, result.Failed));
+        }
+        else if (result.Created > 0)
+        {
+            ViewModel.ShowResult(
+                InfoBarSeverity.Success,
+                result.Created == 1 ? Loc.Get("Connections", "ImportOne") : Loc.Format("Connections", "ImportMany", result.Created),
+                Loc.Get("Connections", "TnsImportDone"));
+        }
+        else
+        {
+            ViewModel.ShowResult(InfoBarSeverity.Informational, Loc.Get("Connections", "ImportNothing"));
+        }
+    }
+
+    private async Task ImportDoormanFileAsync()
+    {
         var picker = new FileOpenPicker();
         picker.FileTypeFilter.Add(".doorman");
         InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.Current.Window!));

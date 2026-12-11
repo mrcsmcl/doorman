@@ -109,6 +109,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<ConnectionExportViewModel>();
         services.AddTransient<ConnectionImportViewModel>();
+        services.AddTransient<TnsImportViewModel>();
 
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Current = new AppServices(provider, dataDirectory);

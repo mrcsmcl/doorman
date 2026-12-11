@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using System.Text;
 using Microsoft.Win32;
 
 namespace Doorman.Providers;
@@ -9,10 +8,14 @@ namespace Doorman.Providers;
 /// installed Oracle Client configuration, so an alias such as "PRODDB" fails with ORA-12154 unless the driver
 /// is told where tnsnames.ora is (Tns_Admin). Folders searched, in order: the TNS_ADMIN environment variable,
 /// %USERPROFILE%\.oracle and its sub-folders, %ORACLE_HOME%\network\admin and the network\admin folder of every
-/// Oracle home registered in Windows.
+/// Oracle home registered in Windows. With "--tns-root" (<see cref="RootOverride"/>) only that folder and its
+/// sub-folders are searched.
 /// </summary>
 internal static class TnsLocator
 {
+    /// <summary>"--tns-root": when set, only this folder and its sub-folders are searched (tests and manual checks).</summary>
+    internal static string? RootOverride { get; set; }
+
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(1);
     private static readonly ConcurrentDictionary<string, (string? Folder, DateTime At)> Cache =
         new(StringComparer.OrdinalIgnoreCase);
@@ -39,17 +42,11 @@ internal static class TnsLocator
     {
         foreach (var folder in folders)
         {
-            var file = Path.Combine(folder, "tnsnames.ora");
-            try
+            // Reads IFILE inclusions too: the driver follows them, so an alias defined there is found.
+            var entries = TnsCatalog.ReadFolders([folder]).Entries;
+            if (entries.Any(e => e.Matches(alias) || e.MatchesWithDomain(alias)))
             {
-                if (File.Exists(file) && DefinesAlias(File.ReadAllText(file), alias))
-                {
-                    return folder;
-                }
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                // Unreadable folder: try the next one.
+                return folder;
             }
         }
 
@@ -63,58 +60,8 @@ internal static class TnsLocator
             || name.StartsWith(alias + ".", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Names defined at the top level of a tnsnames.ora ("A = (...)" and "A, B = (...)"); IFILE lines are skipped.</summary>
-    internal static IReadOnlyList<string> ReadAliases(string content)
-    {
-        var aliases = new List<string>();
-        var depth = 0;
-        var name = new StringBuilder();
-        foreach (var rawLine in content.Split('\n'))
-        {
-            var hash = rawLine.IndexOf('#');
-            var line = hash >= 0 ? rawLine[..hash] : rawLine;
-            for (var i = 0; i < line.Length; i++)
-            {
-                var c = line[i];
-                if (c == '(')
-                {
-                    depth++;
-                }
-                else if (c == ')')
-                {
-                    depth = Math.Max(0, depth - 1);
-                }
-                else if (depth == 0 && c == '=')
-                {
-                    foreach (var part in name.ToString().Split(','))
-                    {
-                        var candidate = part.Trim();
-                        if (candidate.Length > 0 && !candidate.Equals("IFILE", StringComparison.OrdinalIgnoreCase))
-                        {
-                            aliases.Add(candidate);
-                        }
-                    }
-
-                    name.Clear();
-                    // A value that is not a parenthesised descriptor (IFILE = path) ends at the end of the line.
-                    if (line[(i + 1)..].TrimStart() is { Length: > 0 } rest && rest[0] != '(')
-                    {
-                        break;
-                    }
-                }
-                else if (depth == 0)
-                {
-                    name.Append(c);
-                }
-            }
-
-            if (depth == 0)
-            {
-                name.Append(' ');
-            }
-        }
-
-        return aliases;
-    }
+    internal static IReadOnlyList<string> ReadAliases(string content) =>
+        TnsNamesParser.Parse(content).Items.SelectMany(item => item.Aliases).ToList();
 
     internal static IEnumerable<string> CandidateFolders()
     {
@@ -130,6 +77,20 @@ internal static class TnsLocator
 
     private static IEnumerable<string?> RawCandidates()
     {
+        if (RootOverride is { Length: > 0 } root)
+        {
+            yield return root;
+            if (Directory.Exists(root))
+            {
+                foreach (var folder in Directory.EnumerateDirectories(root).Order(StringComparer.OrdinalIgnoreCase))
+                {
+                    yield return folder;
+                }
+            }
+
+            yield break;
+        }
+
         yield return Environment.GetEnvironmentVariable("TNS_ADMIN");
 
         var dotOracle = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".oracle");
