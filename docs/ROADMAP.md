@@ -1,4 +1,4 @@
-# Doorman — Roteiro das versões 0.3 a 0.5
+# Doorman — Roteiro da versão 0.3
 
 > Documento de execução. Quem implementar (pessoa ou modelo) lê antes o [AGENTS.md](../AGENTS.md) e o
 > [PLAN.md](PLAN.md). Cada fase diz o que fazer, em que branch, o que toca, como verificar e com que mensagem
@@ -9,21 +9,19 @@
 | Tema | Decisão |
 |---|---|
 | Repositório | **Público** no GitHub. Nada interno no código, nos testes, nos dados de exemplo, nos prints ou nos docs. |
-| Branches | `main` = só versões lançadas (tag `vX.Y.Z`). `development` = integração. Trabalho em `feature/<nome>` a partir de `development`. |
-| Merge | `feature/*` → `development` com `--no-ff` depois da revisão. Lançamento: `development` → `main` com `--no-ff` + tag. |
+| Versão | Tudo deste roteiro sai **junto, na 0.3**. |
+| Branches | `development` = integração; trabalho em `feature/<nome>` a partir dela. **`main` nunca recebe commit**: só o merge da `development`. |
+| Lançamento | **O merge `development` → `main` lança a versão**: o workflow lê a versão do `Directory.Build.props`, cria a tag `vX.Y.Z` e a release. Ninguém cria tag à mão (fase 3.1). |
+| Merge | `feature/*` → `development` com `--no-ff` depois da revisão. `development` → `main` só com merge commit (nada de squash ou rebase). |
 | Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita localmente. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. Push só pelo dono. |
-| Versões | **0.3** importar, backup e conveniência · **0.4** controle fino · **0.5** projeto aberto. Cada versão começa com uma fase de contratos (revisor) e termina com lançamento. |
-| Contratos | Só a fase X.0 de cada versão muda `Doorman.Core` e as migrações. Os contratos da 0.4 e da 0.5 são fechados na fase X.0 delas, sobre o código da versão anterior; aqui ficam só as áreas. |
-| Senhas em texto aberto | Existe, a pedido do dono, com as travas da fase 3.3. Só pela interface; nunca por MCP, linha de comando ou argumento. |
+| Contratos | Só a fase 3.0 muda `Doorman.Core` e as migrações. Ajuste de contrato depois disso: só o revisor, num commit próprio. |
+| Assinatura | **Sem assinatura de código** (decisão do dono). O README mantém o aviso do SmartScreen e a conferência do SHA-256. |
+| Senhas em texto aberto | Existe, a pedido do dono, com as travas da fase 3.4. Só pela interface; nunca por MCP, linha de comando ou argumento. |
 
 ## Pendente de decisão do dono
 
-- **Release automática**: hoje a release sai quando a tag `vX.Y.Z` é enviada. Alternativa: o workflow cria a
-  tag e a release quando `main` recebe uma versão do `Directory.Build.props` que ainda não tem tag.
-- **Assinatura do MSI** (fase 5.5): comprar o certificado e escolher o fornecedor. Sem isso, a fase deixa o
-  passo pronto e desligado.
-- **winget** (fase 5.4): identificador do pacote e a primeira PR no repositório de manifestos, feita pelo dono.
-- **README público** (fase 5.1): continua em pt-BR com um `README.en.md`, ou o inverso.
+- **winget** (fase 3.17): identificador do pacote; a primeira PR no repositório de manifestos e o token são do dono.
+- **README público** (fase 3.16): continua em pt-BR com um `README.en.md`, ou o inverso.
 
 ---
 
@@ -35,17 +33,17 @@ dentro de uma IA cuja própria configuração MCP fica nesses arquivos, então:
 - Nunca ler, listar ou gravar o tnsnames real (`~\.oracle`, `TNS_ADMIN`, `ORACLE_HOME`) nem as configurações
   reais das IAs (`~\.claude.json`, `%APPDATA%\Claude`, `~\.cursor`, `%APPDATA%\Code\User`, `~\.codex`,
   `~\.gemini`). Nem para "só conferir".
-- A fase 3.1 cria `--tns-root <pasta>` (substitui as pastas procuradas) e a 3.4 cria
-  `--client-config-root <pasta>` (substitui a pasta do usuário, `%APPDATA%` e `%LOCALAPPDATA%`; com ela, nenhum
-  programa externo é chamado). Testes injetam as pastas; testes manuais usam as flags com pastas em
+- A fase 3.2 cria `--tns-root <pasta>` (substitui as pastas procuradas) e a 3.5 cria
+  `--client-config-root <pasta>` (substitui a pasta do usuário, `%APPDATA%` e `%LOCALAPPDATA%`; com ela,
+  nenhum programa externo é chamado). Testes injetam as pastas; testes manuais usam as flags com pastas em
   `C:\Temp\doorman-<fase>`.
 - Prints só com `--dev-seed` e arquivos fictícios. Nada de nome de banco, host ou usuário real.
-- Doorman de teste sempre com `--data-dir` e `--port` próprios (7495–7499, um por agente).
+- Doorman de teste sempre com `--data-dir` e `--port` próprios (7495–7499, um por agente ativo).
 
 **Formatos de arquivo.** `.doorman`, backup completo e JSON têm `format` e `version`. Leitores ignoram campo
 desconhecido; escritores nunca perdem campo. Um teste por reflexão passa **toda** propriedade de
-`ConnectionProfile`, `ConnectionRules` e `AiClient` por ida e volta em cada formato e falha quando alguém
-acrescenta um campo e esquece um formato (a 0.4 acrescenta vários).
+`ConnectionProfile`, `ConnectionRules`, `AiClient` e `SavedQuery` por ida e volta em cada formato que a leva e
+falha quando alguém acrescenta um campo e esquece um formato.
 
 **Segurança.** Toda chamada de IA passa pelo `QueryGateway` (regras de esquema, tabelas bloqueadas, cliente
 somente leitura, limite de pedidos, histórico). Nenhum log de SQL, senha, token ou resultado. Senha em
@@ -53,71 +51,190 @@ memória só o tempo necessário.
 
 ---
 
-# Versão 0.3 — Importar, backup e conveniência
+## Fases
 
 | Fase | O quê | Branch | Toca em | Depende de |
 |---|---|---|---|---|
-| 3.0 | Contratos v3 e migração 3 | `feature/contratos-v3` | Core, Storage, Security (DTOs), fakes | — |
-| 3.1 | Importar do tnsnames, gravar o endereço completo, colar string de conexão | `feature/importar-tnsnames` | Providers (leitor do tnsnames), App (Conexões, editor), DevSeeder | 3.0 |
-| 3.2 | Backup completo, restaurar e backup automático | `feature/backup` | Security (formato), Storage (backup online), App (Configurações, assistente) | 3.0 |
-| 3.3 | Exportar e importar JSON (com ou sem senhas) e Copiar senha | `feature/exportar-json` | Security, App (Conexões, editor) | 3.1, 3.2 |
-| 3.4 | Configurar a IA com um clique e trocar o token | `feature/configurar-ia` | App (Clientes de IA, serviço novo de configuração) | 3.0 |
-| 3.5 | `find_columns` e `get_source` | `feature/colunas-e-codigo` | Providers (metadados), Gateway, Mcp | 3.0 |
-| 3.6 | Bandeja, busca nas Conexões, Testar todas, Painel e correção do Em uso | `feature/bandeja-e-telas` | App (bandeja, Conexões, Painel, Em uso), Storage (estatísticas) | 3.3 |
-| 3.7 | Lançamento 0.3.0 | `main` | — | todas |
+| 3.0 | Contratos v3 e migração 3 | `feature/contratos-v3` | Core, Storage, fakes | — |
+| 3.1 | Release no merge para `main` e proteção da `main` | `feature/release-no-merge` | `.github/`, `.githooks/`, `tools/`, README | 3.0 |
+| 3.2 | Importar do tnsnames, gravar o endereço completo, colar string de conexão | `feature/importar-tnsnames` | Providers (leitor do tnsnames), App (Conexões, editor), DevSeeder | 3.0 |
+| 3.3 | Backup completo, restaurar e backup automático | `feature/backup` | Security (formato), Storage (backup online), App (Configurações, assistente) | 3.0 |
+| 3.4 | Exportar e importar JSON (com ou sem senhas) e Copiar senha | `feature/exportar-json` | Security, App (Conexões, editor) | 3.2, 3.3 |
+| 3.5 | Configurar a IA com um clique e trocar o token | `feature/configurar-ia` | App (Clientes de IA, serviço de configuração) | 3.0 |
+| 3.6 | `find_columns` e `get_source` | `feature/colunas-e-codigo` | Providers (metadados), Gateway, Mcp | 3.0 |
+| 3.7 | Bandeja, busca nas Conexões, Testar todas, Painel e correção do Em uso | `feature/bandeja-e-telas` | App (bandeja, Conexões, Painel, Em uso), Storage (estatísticas) | 3.4 |
+| 3.8 | Consultas salvas | `feature/consultas-salvas` | Storage, Providers (parâmetros), Gateway, Mcp, App (tela nova) | 3.6 |
+| 3.9 | Máscara pelo conteúdo | `feature/mascara-conteudo` | Gateway (máscara), App (Permissões) | 3.6 |
+| 3.10 | Usuário separado para gravações | `feature/usuario-escrita` | Gateway, Providers (privilégios), editor, formatos | 3.4, 3.8, 3.9 |
+| 3.11 | Aprovar parecidas por um tempo | `feature/aprovar-parecidas` | Gateway (aprovação), App (aprovação, notificação, Em uso) | 3.10 |
+| 3.12 | Prévia com amostra do antes e depois | `feature/previa-amostra` | Providers, Gateway, App (aprovação) | 3.11 |
+| 3.13 | Trava de custo | `feature/trava-custo` | Providers (estimativa), Gateway, App (Permissões) | 3.12 |
+| 3.14 | PostgreSQL | `feature/postgresql` | SqlAnalysis, Providers, editor, formatos | 3.10 |
+| 3.15 | MySQL | `feature/mysql` | SqlAnalysis, Providers, editor, formatos | 3.14 |
+| 3.16 | Interface em inglês | `feature/ingles` | App (todos os `.resw`, Configurações), AGENTS.md, README | 3.2–3.15 |
+| 3.17 | winget | `feature/winget` | `installer/winget/`, release.yml | 3.1 |
+| 3.18 | Lançamento 0.3.0 | merge para `main` | — | todas |
 
-**Ordem**: 3.0 → onda A em paralelo (**3.1, 3.2, 3.4, 3.5**: arquivos diferentes; conflitos pequenos em
-`AppServices.cs`, `DevSeeder.cs` e `PLAN.md` o revisor resolve no merge) → **3.3** → **3.6** → 3.7.
-A 3.3 e a 3.6 são sequenciais porque mexem na tela Conexões junto com a 3.1.
+**Ordem e paralelismo** (cada agente no seu worktree):
+
+1. **3.0** (revisor).
+2. **Onda A**, em paralelo: 3.1, 3.2, 3.3, 3.5, 3.6.
+3. **Onda B**, em paralelo: 3.4 (depois da 3.2 e da 3.3), 3.8 e 3.9 (depois da 3.6), 3.17 (depois da 3.1).
+4. **Onda C**, em paralelo: 3.7 (depois da 3.4) e 3.10 (depois da 3.4, 3.8 e 3.9).
+5. **Onda D**, duas filas em paralelo: **3.11 → 3.12 → 3.13** (aprovação) e **3.14 → 3.15** (bancos novos).
+6. **3.16** depois de todas as fases com tela (traduz tudo de uma vez).
+7. **3.18**.
+
+Conflitos pequenos em `AppServices.cs`, `DevSeeder.cs`, `QueryGateway.cs` e `PLAN.md` o revisor resolve no merge.
+
+---
 
 ## 3.0 — Contratos v3 (revisor, depois congelados)
 
-**Core**
+Todas as mudanças de contrato da versão entram de uma vez, com **uma única migração 3**. As implementações
+existentes ganham os membros novos lançando `NotSupportedException` até a fase que os implementa; os fakes dos
+testes são atualizados.
+
+**Conexões e regras**
 
 - `ConnectionProfile.TnsAlias` (`string?`): apelido de origem quando o endereço completo foi gravado em
-  `DataSource`; `null` nos outros casos.
-- `RunningQuery.State` (`RunningQueryState { Running, AwaitingApproval }`) e um método no `IActivityMonitor`
-  para mudar o estado. O gateway marca `AwaitingApproval` durante a espera da prévia (3e da 0.2).
-- `IVault.VerifyMasterPassword(string)` → `bool`: confere sem mudar o estado; `false` quando não há senha mestra.
-- `AiClient.ConfigTargets` (`IReadOnlyList<ClientConfigTarget>`): arquivos de configuração que o Doorman
-  gravou para o cliente. `ClientConfigTarget(Tool, FilePath, WrittenAt)`.
-- `AppEventType`: `PlaintextExported`, `PasswordCopied`, `ClientConfigWritten`, `AutoBackupFailed` (+ chaves
-  no `Enums.resw`). Backup completo e restauração usam os `BackupExported`/`BackupImported` existentes, com o
-  tipo no `Subject`.
-- `AppSettings` (JSON, sem coluna): `AutoBackupEnabled` (`false`), `AutoBackupFolder` (`string?`),
-  `AutoBackupKeep` (`7`), `LastAutoBackupAt` (`DateTimeOffset?`).
+  `DataSource`; `null` nos outros casos (3.2).
+- `ConnectionProfile.WriteUsername` (`string?`) e `EncryptedWritePassword` (`byte[]?`): usuário para gravações
+  (3.10). O gateway monta um perfil efetivo com eles; os providers não mudam por causa disso.
+- `ConnectionProfile.ExtraOptions` (`string`, padrão `""`): opções extras da string de conexão (`chave=valor;...`),
+  validadas pelo builder de cada provider; chaves de usuário e senha recusadas. Serve para modo SSL do
+  PostgreSQL, `Encrypt`/`TrustServerCertificate` do SQL Server etc.
+- `DatabaseKind.PostgreSql` e `MySql`. As telas só oferecem tipos com provider registrado, então nada aparece
+  antes da 3.14/3.15; a análise de SQL devolve erro para dialeto sem suporte.
+- `ConnectionRules.MaskedValueKinds` (`SensitiveValueKind`, flags: `None`, `Cpf`, `Cnpj`, `Email`, `Phone`),
+  padrão `None` (3.9).
+- `ConnectionRules.MaxEstimatedRows` (`long?`, `null` = desligado) e `EstimateFailureAction`
+  (`Run` | `AskApproval`, padrão `Run`) (3.13).
+
+**Execução e providers**
+
+- `ExecutionRequest.Parameters` (`IReadOnlyDictionary<string, object?>`, vazio por padrão): parâmetros
+  vinculados pelo provider, nunca concatenados (3.8).
+- `ExecutionRequest.SampleRows` (`int`, 0 = sem amostra) e `StatementResult.Sample` (`PreviewSample?`);
+  `PreviewSample` (`Columns`, `Before`, `After`, `Truncated`) (3.12).
 - `IDatabaseProvider.FindColumnsAsync(profile, password, pattern, schema, limit, ct)` →
-  `IReadOnlyList<ColumnMatch>` (`Schema`, `Table`, `Column`, `DataType`).
+  `IReadOnlyList<ColumnMatch>` (`Schema`, `Table`, `Column`, `DataType`) (3.6).
 - `IDatabaseProvider.GetSourceAsync(profile, password, objectName, ct)` → `ObjectSource?` (`Schema`, `Name`,
-  `Type`, `Lines`, `IsEncrypted`).
-- `IQueryGateway.FindColumnsAsync(client, connection, pattern, schema, ct)` e
-  `GetSourceAsync(client, connection, objectName, startLine, maxLines, ct)` → `GatewayResult<...>`.
-- `HistoryStats`: `SlowestToday` (5 pedidos mais lentos) e `BlockedByClient` (contagem por cliente, hoje).
-- `Packages.cs`: `FullBackup` (conexões com senha em memória, clientes, configurações), `IBackupService`
-  (`Create(backup, filePassword)` / `Read(content, filePassword)`) e `IJsonExportService`
+  `Type`, `Lines`, `IsEncrypted`) (3.6).
+- `IDatabaseProvider.EstimateRowsAsync(profile, password, statement, timeoutSeconds, ct)` → `long?` (3.13).
+
+**Gateway, aprovação e atividade**
+
+- `IQueryGateway.FindColumnsAsync(client, connection, pattern, schema, ct)`,
+  `GetSourceAsync(client, connection, objectName, startLine, maxLines, ct)`,
+  `ListSavedQueriesAsync(client, connection, ct)` e `RunSavedQueryAsync(client, name, parameters, ct)`.
+- `BlockReason.SavedQueryInvalid` (consulta inexistente, parâmetro faltando ou de tipo errado) + chave no `Enums.resw`.
+- `ApprovalRequest.EstimatedRows` (`long?`) e `ApprovalRequest.Sample` (`PreviewSample?`).
+- `ApprovalGrant` (`Id`, `ClientId`, `ConnectionName`, `Operations`, `Objects`, `ExpiresAt`) e no
+  `IApprovalBroker`: `Resolve(requestId, approved, grantFor)`, `Grants`, `FindGrant(request)`, `Revoke(id)`,
+  `RevokeAll()`, evento `GrantsChanged` (3.11).
+- `RunningQuery.State` (`RunningQueryState { Running, AwaitingApproval }`) e
+  `IActivityMonitor.SetState(queryId, state)`: o gateway marca `AwaitingApproval` durante a espera da prévia.
+- `HistoryEntry.EstimatedRows` (`long?`) e `HistoryEntry.ViaGrant` (`bool`).
+- `HistoryStats.SlowestToday` (5 pedidos mais lentos) e `BlockedByClient` (contagem por cliente, hoje) (3.7).
+
+**Consultas salvas** (3.8)
+
+- `SavedQuery` (`Id`, `Name`, `Description`, `ConnectionId`, `Sql`, `Parameters`, `SkipApproval`,
+  `ApprovedSqlHash`, `CreatedAt`, `UpdatedAt`) e `SavedQueryParameter` (`Name`, `Type`: `Text` | `Number` |
+  `Date`, `Required`, `DefaultValue`).
+- `ISavedQueryRepository` (`List`, `Get(name)`, `Save`, `Delete`). O SQL fica cifrado pelo cofre, como no histórico.
+
+**Clientes, cofre e eventos**
+
+- `AiClient.ConfigTargets` (`IReadOnlyList<ClientConfigTarget>`): arquivos que o Doorman gravou para o cliente.
+  `ClientConfigTarget(Tool, FilePath, WrittenAt)` (3.5).
+- `IVault.VerifyMasterPassword(string)` → `bool`: confere sem mudar o estado; `false` sem senha mestra (3.4).
+- `AppEventType`: `PlaintextExported`, `PasswordCopied`, `ClientConfigWritten`, `AutoBackupFailed`,
+  `SavedQueryChanged`, `GrantCreated`, `GrantRevoked` (+ chaves no `Enums.resw`). Backup completo e
+  restauração usam os `BackupExported`/`BackupImported` existentes, com o tipo no `Subject`.
+
+**Configurações** (`AppSettings`, no JSON, sem coluna)
+
+- `AutoBackupEnabled` (`false`), `AutoBackupFolder` (`string?`), `AutoBackupKeep` (`7`), `LastAutoBackupAt`.
+- `GrantMinutes` (`10`).
+- `Language` (`AppLanguage { System, Portuguese, English }`).
+
+**Arquivos** (`Packages.cs`)
+
+- `FullBackup` (conexões com senha só em memória, clientes, consultas salvas, configurações),
+  `IBackupService` (`Create(backup, filePassword)` / `Read(content, filePassword)`) e `IJsonExportService`
   (`Export(data, includePasswords)` / `Read(content)`).
-- Implementações existentes ganham os membros lançando `NotSupportedException` até a fase deles; fakes atualizados.
 
 **Migração 3 (SQLite)**
 
 ```sql
 ALTER TABLE connections ADD COLUMN tns_alias TEXT NULL;
+ALTER TABLE connections ADD COLUMN write_username TEXT NULL;
+ALTER TABLE connections ADD COLUMN write_password BLOB NULL;
+ALTER TABLE connections ADD COLUMN extra_options TEXT NOT NULL DEFAULT '';
 ALTER TABLE ai_clients ADD COLUMN config_targets TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE history ADD COLUMN estimated_rows INTEGER NULL;
+ALTER TABLE history ADD COLUMN via_grant INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE saved_queries (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    connection_id TEXT NOT NULL,
+    encrypted_sql BLOB NOT NULL,
+    parameters TEXT NOT NULL DEFAULT '[]',
+    skip_approval INTEGER NOT NULL DEFAULT 0,
+    approved_sql_hash BLOB NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 ```
 
-Teste: banco na versão 2 sobe para 3 sem perder dados. O teste de deriva entra aqui cobrindo o `.doorman`;
-a 3.2 e a 3.3 acrescentam os formatos delas.
+Os repositórios leem e gravam os campos novos; apagar uma conexão apaga as consultas salvas dela. Teste: banco
+na versão 2 sobe para 3 sem perder dados. O teste de deriva entra aqui cobrindo o `.doorman`; a 3.3 e a 3.4
+acrescentam os formatos delas.
 
 Commit: `Contratos v3 e migração 3`.
 
-## 3.1 — Importar do tnsnames e não depender dele
+---
+
+## 3.1 — Release no merge para `main` e proteção da `main`
+
+**`release.yml`**
+
+- Dispara em **push na `main`** (e `workflow_dispatch`, que continua gerando só o artefato). Sai o gatilho de tag.
+- **Guarda**, antes de tudo (script em `tools/`, para poder rodar localmente também):
+  - o commit da `main` precisa ser um **merge com dois pais**, o segundo pai contido em `origin/development`, e a
+    árvore igual à do segundo pai (`git diff --quiet HEAD^2 HEAD`);
+  - senão: falha com "main só recebe merge da development" e **não lança nada**.
+- Versão: lida do `Directory.Build.props` (3 números). Tag `v<versão>` já existe → falha com "versão já lançada:
+  suba a versão na development".
+- Testes, MSI e `gh release create v<versão> --target <commit do merge> --generate-notes`: o próprio workflow
+  cria a tag (tag criada pelo token do workflow não dispara outros workflows).
+- Merge pelo GitHub: só "Create a merge commit"; squash e rebase não passam na guarda.
+
+**Proteção local**: `.githooks/pre-commit` recusa commit com a `main` ativa (o merge sem conflito não passa por
+esse hook). Cada clone liga uma vez com `git config core.hooksPath .githooks` (README e AGENTS.md). Nunca usar
+`--no-verify`.
+
+**No GitHub (dono)**: regra na `main` bloqueando force push e exclusão; se o merge for por PR, exigir PR e
+permitir só merge commit.
+
+**Verificação**: não dá para rodar o workflow sem push. Testar o script da guarda num repositório temporário
+(merge certo, commit direto na `main`, merge de outra branch, versão repetida) e relatar.
+
+Commit: `Release automática no merge para main`.
+
+---
+
+## 3.2 — Importar do tnsnames e não depender dele
 
 **Leitor do tnsnames** (`Doorman.Providers`, evolui o `TnsLocator`): entradas com todos os apelidos
 (`A, B = (...)`), descritor em uma linha, host(s), porta e `SERVICE_NAME`/`SID`; comentários `#`; `IFILE`
 relativo à pasta do arquivo, com proteção contra ciclo e limite de profundidade; vários `ADDRESS` (mostra o
 primeiro e "+N"). Pastas procuradas: as de hoje, ou só a de `--tns-root`.
 
-**Importar**: Conexões → Importar vira menu (`.doorman`, **tnsnames.ora**, e JSON na 3.3). O diálogo lista os
+**Importar**: Conexões → Importar vira menu (`.doorman`, **tnsnames.ora**, e JSON na 3.4). O diálogo lista os
 apelidos de todos os arquivos achados, com host/porta/serviço e a pasta de origem, e marca os já cadastrados
 (`DataSource` ou `TnsAlias` iguais). Escolha múltipla, ambiente (padrão Desenvolvimento) e a opção **Gravar o
 endereço completo**. Cria conexões Oracle **desativadas**, sem senha; ao final, diz para informar a senha
@@ -134,6 +251,7 @@ endereço completo**. Cria conexões Oracle **desativadas**, sem senha; ao final
 ADO.NET (`Data Source`, `User Id`, `Password`, `Initial Catalog`, `Integrated Security`), JDBC Oracle
 (`@//host:porta/serviço`, `@host:porta:SID`, `@(DESCRIPTION...)`) e JDBC SQL Server. Detecta o tipo e
 preenche o formulário; a senha, se vier, vai direto para a caixa de senha (nunca aparece, nunca vai para log).
+Opções que não têm campo próprio vão para `ExtraOptions`.
 
 **Dev**: `--tns-root`; `tests/fixtures/tnsnames/` com arquivos fictícios (multi-apelido, IFILE, comentários,
 vários endereços, arquivo quebrado).
@@ -143,21 +261,21 @@ cada formato de string colada, senha colada nunca exposta no VM.
 
 Commit: `Importação do tnsnames e string de conexão`.
 
-## 3.2 — Backup completo, restaurar e backup automático
+## 3.3 — Backup completo, restaurar e backup automático
 
 **Backup completo** (Configurações → Backup → **Fazer backup completo**): arquivo `.doorman` com
 `format: "doorman-backup"`, `version: 1`, **sempre** protegido por senha do arquivo (digitada duas vezes;
-mesma derivação e cifra do `.doorman` de hoje). Conteúdo: todas as conexões (com senha), clientes de IA
-(nome, tipo, hash e prefixo do token, conexões permitidas, somente leitura, ativo) e configurações. Os
-`ConfigTargets` e o histórico não vão (são da máquina). Como o token só existe como hash, **as IAs continuam
-funcionando com os mesmos tokens** depois de restaurar.
+mesma derivação e cifra do `.doorman` de hoje). Conteúdo: todas as conexões (com senhas, inclusive a de
+gravação), clientes de IA (nome, tipo, hash e prefixo do token, conexões permitidas, somente leitura, ativo),
+consultas salvas e configurações. `ConfigTargets` e histórico não vão (são da máquina). Como o token só existe
+como hash, **as IAs continuam funcionando com os mesmos tokens** depois de restaurar.
 
 **Restaurar**:
 
 - No assistente da primeira execução: **Criar cofre novo** ou **Restaurar de um backup** (cofre vazio).
-- Em Configurações: **Substituir tudo por um backup**, com confirmação digitada; apaga conexões, clientes e
-  configurações atuais.
-- As senhas são cifradas de novo com a chave do cofre atual. Conexões voltam **desativadas**.
+- Em Configurações: **Substituir tudo por um backup**, com confirmação digitada; apaga conexões, clientes,
+  consultas salvas e configurações atuais.
+- Senhas e SQL das consultas são cifrados de novo com a chave do cofre atual. Conexões voltam **desativadas**.
 
 **Backup automático** (Configurações → Backup): ligar, pasta, quantos guardar (padrão 7). Uma vez por dia
 (ao abrir e por timer), cópia consistente pela **API de backup online do SQLite** (o banco está em WAL;
@@ -165,16 +283,16 @@ nunca copiar o arquivo) para `doorman-AAAAMMDD-HHmm.db`; apaga os mais antigos d
 Falha → `AutoBackupFailed` + InfoBar. Texto na tela: a cópia abre com a senha mestra; sem senha mestra, só
 neste usuário do Windows. README: como voltar uma cópia (fechar o Doorman e trocar o `doorman.db`).
 
-**Testes**: ida e volta com deriva por reflexão, senha errada, arquivo adulterado, restaurar recifra as
-senhas e mantém os hashes, retenção apaga só o padrão certo, backup com dados ainda no WAL.
+**Testes**: ida e volta com deriva por reflexão, senha errada, arquivo adulterado, restaurar recifra e mantém
+os hashes, retenção apaga só o padrão certo, backup com dados ainda no WAL.
 
 Commit: `Backup completo, restauração e backup automático`.
 
-## 3.3 — JSON e Copiar senha
+## 3.4 — JSON e Copiar senha
 
 **Exportar JSON** (Conexões → Exportar → **JSON**): `format: "doorman-json"`, `version: 1`, indentado.
-Conexões escolhidas (ou todas), com regras, permissões e instruções; opcionalmente clientes (sem token nem
-hash) e configurações. Sem senhas por padrão: a chave `password` **não existe** no arquivo.
+Conexões escolhidas (ou todas), com regras, permissões, instruções e consultas salvas; opcionalmente clientes
+(sem token nem hash) e configurações. Sem senhas por padrão: a chave `password` **não existe** no arquivo.
 
 **Incluir senhas em texto aberto** (caixa desligada por padrão):
 
@@ -185,8 +303,9 @@ hash) e configurações. Sem senhas por padrão: a chave `password` **não exist
 - Registra `PlaintextExported` (quantas conexões e o nome do arquivo).
 - Não prometer que permissões de arquivo protegem contra programas do mesmo usuário.
 
-**Importar JSON** (Conexões → Importar → **JSON**): cria as conexões desativadas; senhas presentes são
-cifradas na hora. Clientes e configurações do arquivo são ignorados (clientes precisam de token novo).
+**Importar JSON** (Conexões → Importar → **JSON**): cria as conexões desativadas, com as consultas salvas
+delas; senhas presentes são cifradas na hora. Clientes e configurações do arquivo são ignorados (clientes
+precisam de token novo).
 
 **Copiar senha** (menu "…" da conexão; não aparece com wallet ou autenticação do Windows): pede a senha mestra
 (sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`; depois de
@@ -197,7 +316,7 @@ senha mestra errada bloqueia; área de transferência por uma abstração testá
 
 Commit: `Exportação em JSON e cópia de senha`.
 
-## 3.4 — Configurar a IA com um clique
+## 3.5 — Configurar a IA com um clique
 
 Clientes de IA → depois de criar o cliente (ou no menu "…"): **Configurar automaticamente**, com a lista das
 ferramentas detectadas:
@@ -229,7 +348,7 @@ arquivo quebrado não é tocado; troca de token reescreve só os destinos guarda
 
 Commit: `Configuração automática das IAs`.
 
-## 3.5 — `find_columns` e `get_source`
+## 3.6 — `find_columns` e `get_source`
 
 - `find_columns(connection, pattern, schema?)` (somente leitura): nome de coluna com `LIKE`, padrão de no
   mínimo 3 caracteres fora os `%`, até 200 resultados com `truncated`. Oracle `ALL_TAB_COLUMNS`; SQL Server
@@ -246,7 +365,7 @@ Commit: `Configuração automática das IAs`.
 
 Commit: `Busca de colunas e código-fonte de objetos`.
 
-## 3.6 — Bandeja e telas
+## 3.7 — Bandeja e telas
 
 - **Bandeja**: menu **Conexões ▸** com cada conexão → Ativar 1 h / 4 h / até o fim do dia / Desativar;
   **Pausar tudo** / **Retomar**; **Abrir**; **Sair**. Cofre bloqueado: itens desligados e **Desbloquear**.
@@ -259,167 +378,144 @@ Commit: `Busca de colunas e código-fonte de objetos`.
 
 Commit: `Bandeja com conexões, busca e melhorias das telas`.
 
-## 3.7 — Lançamento 0.3.0
+## 3.8 — Consultas salvas
 
-Revisão final (build sem avisos, também com `-p:LangVersion=14`; todos os testes; prints de todas as telas;
-`dotnet list package --vulnerable --include-transitive` vazio), `Version` 0.3.0, `development` → `main`
-(`--no-ff`), tag `v0.3.0`. O dono envia a tag (ou o fluxo decidido para a release automática).
+- Tela **Consultas salvas** (item novo no menu): nome (identificador), descrição, conexão, SQL com parâmetros
+  nomeados, tipo e padrão de cada parâmetro, **Dispensar aprovação**.
+- MCP: `list_saved_queries(connection?)` e `run_saved_query(name, parameters)`. **Nenhuma** ferramenta cria ou
+  edita consulta salva.
+- Parâmetros sempre **vinculados** (`ExecutionRequest.Parameters`), nunca concatenados. A consulta é analisada
+  de novo a cada execução.
+- Permissões da conexão e cliente somente leitura continuam valendo. **Dispensar aprovação** guarda o hash do
+  SQL; mudou o SQL → a dispensa deixa de valer até ser ligada de novo.
+- Registra `SavedQueryChanged`.
 
-**O dono testa**: importar do tnsnames real, configurar o Claude Code real, backup e restauração do cofre
-real, exportação com senhas, bandeja.
+**Testes**: vinculação nos dois providers (LocalDB para o SQL Server), parâmetro faltando ou de tipo errado,
+dispensa invalidada pela mudança do SQL, cliente somente leitura com consulta de escrita.
 
----
+Commit: `Consultas salvas para a IA`.
 
-# Versão 0.4 — Controle fino
-
-| Fase | O quê | Branch | Toca em | Depende de |
-|---|---|---|---|---|
-| 4.0 | Contratos v4 e migração 4 | `feature/contratos-v4` | Core, Storage, formatos | 0.3.0 |
-| 4.1 | Consultas salvas | `feature/consultas-salvas` | Storage, Gateway, Mcp, App (tela nova) | 4.0 |
-| 4.2 | Máscara pelo conteúdo | `feature/mascara-conteudo` | Gateway (máscara), App (Permissões) | 4.0 |
-| 4.3 | Dois usuários por conexão | `feature/usuario-escrita` | Providers, Gateway, editor, formatos | 4.1, 4.2 |
-| 4.4 | Aprovar parecidas por um tempo | `feature/aprovar-parecidas` | Gateway (aprovação), App (aprovação, Em uso) | 4.3 |
-| 4.5 | Prévia com amostra do antes e depois | `feature/previa-amostra` | Providers, Gateway, App (aprovação) | 4.4 |
-| 4.6 | Trava de custo | `feature/trava-custo` | Providers (estimativa), Gateway, App (Permissões) | 4.5 |
-| 4.7 | Lançamento 0.4.0 | `main` | — | todas |
-
-**Ordem**: 4.0 → 4.1 e 4.2 em paralelo → 4.3 → 4.4 → 4.5 → 4.6 → 4.7 (o resto mexe no mesmo caminho do gateway).
-
-**Áreas da fase 4.0** (fechadas sobre o código da 0.3): consulta salva (registro, repositório, tabela);
-`ConnectionRules` com tipos de máscara por conteúdo e limite de linhas estimadas; usuário de escrita na
-conexão; concessão de aprovação no broker; amostra na `ApprovalRequest`; estimativa no provider. Os três
-formatos ganham os campos novos (o teste de deriva cobra).
-
-## 4.1 — Consultas salvas
-
-- Tela **Consultas salvas**: nome (identificador), descrição, conexão, SQL com parâmetros nomeados, tipo e
-  padrão de cada parâmetro, **Dispensar aprovação**.
-- MCP: `list_saved_queries(connection?)` e `run_saved_query(name, parameters)`. **Nenhuma** ferramenta cria
-  ou edita consulta salva.
-- Parâmetros sempre **vinculados**, nunca concatenados. A consulta é analisada de novo a cada execução.
-- Permissões da conexão e cliente somente leitura continuam valendo. Mudou o SQL → a dispensa de aprovação
-  volta a desligada.
-- Commit: `Consultas salvas para a IA`.
-
-## 4.2 — Máscara pelo conteúdo
+## 3.9 — Máscara pelo conteúdo
 
 - Permissões → **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail, telefone. Padrão ligado em conexões novas de
   Produção.
 - CPF e CNPJ conferidos pelos dígitos verificadores (menos falso positivo); valores numéricos completados com
   zeros à esquerda antes de conferir (CPF guardado como número perde os zeros).
-- Vale em todo resultado que vai para a IA: `run_query`, consultas salvas e a amostra da prévia (4.5).
-- Commit: `Máscara de dados sensíveis pelo conteúdo`.
+- Vale em todo resultado que vai para a IA: `run_query`, consultas salvas e a amostra da prévia (3.12).
 
-## 4.3 — Dois usuários por conexão
+**Testes**: cada tipo, com e sem formatação; números sem zeros à esquerda; falsos positivos comuns (datas,
+códigos de 11 dígitos inválidos).
+
+Commit: `Máscara de dados sensíveis pelo conteúdo`.
+
+## 3.10 — Usuário separado para gravações
 
 - Editor: **Usuário para gravar** (opcional, usuário e senha). Leituras sempre pelo usuário principal;
   gravações pelo de escrita, só quando permitidas e aprovadas; a prévia (3e da 0.2) usa o de escrita.
 - **Verificar privilégios** confere os dois e avisa se o de leitura consegue gravar.
-- `.doorman`, backup e JSON levam os campos novos.
-- Commit: `Usuário separado para gravações`.
+- `.doorman`, backup e JSON levam os campos novos; **Copiar senha** oferece as duas.
 
-## 4.4 — Aprovar parecidas por um tempo
+**Testes**: gateway escolhe o usuário certo em cada caminho (leitura, gravação, prévia, consulta salva);
+formatos com deriva.
 
-- Aprovação (janela, notificação e Em uso): **Aprovar e liberar parecidas por 10 min** (duração configurável).
+Commit: `Usuário separado para gravações`.
+
+## 3.11 — Aprovar parecidas por um tempo
+
+- Aprovação (janela, notificação e Em uso): **Aprovar e liberar parecidas por 10 min** (`GrantMinutes`).
 - "Parecida" = mesmo cliente, mesma conexão, mesmos tipos de operação e mesmos objetos
   (`ReferencedObjects`, que é aproximado). Uma liberação de UPDATE nunca cobre DELETE.
 - Limite de linhas alteradas continua valendo. Liberações aparecem no Em uso com **Revogar** e acabam ao
-  bloquear, pausar ou fechar o Doorman. O histórico marca o que passou por liberação.
-- Commit: `Liberação temporária de pedidos parecidos`.
+  bloquear, pausar ou fechar o Doorman. O histórico marca `ViaGrant`; eventos `GrantCreated`/`GrantRevoked`.
 
-## 4.5 — Prévia com amostra
+**Testes**: casa e não casa (outro objeto, outra operação, outro cliente), expiração com relógio falso,
+revogação, limpeza ao bloquear e pausar.
+
+Commit: `Liberação temporária de pedidos parecidos`.
+
+## 3.12 — Prévia com amostra
 
 - Com a prévia ligada, a aprovação mostra até 5 linhas antes e depois, com a máscara aplicada.
 - SQL Server: `OUTPUT deleted.*, inserted.*`; em tabela com trigger ativa o `OUTPUT` sem `INTO` falha →
   volta para só a contagem.
 - Oracle: só UPDATE/DELETE de uma tabela; lê os `ROWID` das linhas-alvo antes e relê depois.
 - INSERT e MERGE: só a contagem.
-- Commit: `Amostra das linhas na prévia da aprovação`.
 
-## 4.6 — Trava de custo
+**Testes**: LocalDB (UPDATE, DELETE, tabela com trigger), geração do SQL do Oracle, máscara na amostra.
+
+Commit: `Amostra das linhas na prévia da aprovação`.
+
+## 3.13 — Trava de custo
 
 - Permissões → **Pedir aprovação acima de N linhas estimadas** (desligado por padrão). Vale para leituras
   (`run_query` e consultas salvas).
 - Usar **linhas estimadas**, não custo (as unidades de custo mudam entre bancos). Oracle: cardinalidade da
   linha 0 do plano (mesma mecânica do `explain_query`, com rollback); SQL Server: `SHOWPLAN_XML`.
 - Se a estimativa falhar (sem permissão, por exemplo): **Rodar mesmo assim** (padrão) ou **Pedir aprovação**.
-  O histórico guarda a estimativa.
-- Commit: `Aprovação para consultas com muitas linhas estimadas`.
+  O histórico guarda a estimativa; a aprovação mostra "Estimativa: N linhas".
 
-## 4.7 — Lançamento 0.4.0
+**Testes**: gateway com estimativas falsas (abaixo, acima, falha em cada modo); LocalDB para o `SHOWPLAN_XML`.
 
-Como a 3.7. **O dono testa**: consultas salvas no Oracle, máscara em dados reais, usuário de escrita,
-amostra no Oracle, estimativa no Oracle.
+Commit: `Aprovação para consultas com muitas linhas estimadas`.
 
----
+## 3.14 — PostgreSQL
 
-# Versão 0.5 — Projeto aberto
-
-| Fase | O quê | Branch | Toca em | Depende de |
-|---|---|---|---|---|
-| 5.0 | Contratos v5 | `feature/contratos-v5` | Core, SqlAnalysis (dialetos) | 0.4.0 |
-| 5.1 | Interface em inglês | `feature/ingles` | App (resw, Configurações), AGENTS.md, README | 5.0 |
-| 5.2 | PostgreSQL | `feature/postgresql` | SqlAnalysis, Providers, editor, formatos | 5.1 |
-| 5.3 | MySQL | `feature/mysql` | SqlAnalysis, Providers, editor, formatos | 5.2 |
-| 5.4 | winget | `feature/winget` | `installer/winget/`, release.yml | 5.0 |
-| 5.5 | Assinatura do MSI | `feature/assinatura` | release.yml, build-installer.ps1, Updates | 5.0 |
-| 5.6 | Lançamento 0.5.0 | `main` | — | todas |
-
-**Ordem**: 5.0 → 5.1 → 5.2 → 5.3 (a 5.1 vem antes para que os textos novos já nasçam nas duas línguas).
-A 5.4 e a 5.5 correm em paralelo com qualquer uma (só `.github/` e `installer/`).
-
-**Áreas da fase 5.0**: `DatabaseKind.PostgreSql` e `MySql`; dialeto na análise de SQL; idioma em `AppSettings`.
-
-## 5.1 — Interface em inglês
-
-- **Antes de traduzir**: provar como trocar o idioma num app WinUI sem pacote (sobreposição do idioma do
-  MRT Core). Se não der, segue o idioma do Windows, sem opção na tela.
-- `Strings/en-US/*.resw` para todos os arquivos; teste de paridade de chaves entre pt-BR e en-US.
-- Configurações → **Idioma** (Automático / Português / English), com reinício.
-- `AGENTS.md`: a regra de idioma passa a exigir o texto nos dois `.resw`. README em inglês conforme a decisão
-  pendente. Prints das telas nos dois idiomas.
-- Commit: `Interface em inglês`.
-
-## 5.2 — PostgreSQL
-
-- Npgsql. Análise de SQL (o núcleo de segurança): strings com `$$`/`$tag$` e `E''`, `::`, identificadores
+- Npgsql. **Análise de SQL** (o núcleo de segurança): strings com `$$`/`$tag$` e `E''`, `::`, identificadores
   com aspas; `DO` e funções = código; `COPY` e `SET ROLE`/`SET SESSION AUTHORIZATION` bloqueados;
   `FOR UPDATE/SHARE` = trava; `SELECT INTO` cria tabela; `dblink`/FDW = outro banco.
 - Leitura: `SET TRANSACTION READ ONLY`. Plano: `EXPLAIN (FORMAT TEXT)`. Metadados por `information_schema` e
-  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`.
-- Editor: host, porta, banco, modo SSL. Testes de integração pulados sem servidor; na CI, verificar se a
-  imagem Windows tem PostgreSQL instalado e subir o serviço, senão pular.
-- `AGENTS.md`: atualizar a linha do projeto (bancos suportados).
-- Commit: `Suporte a PostgreSQL`.
+  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`; estimativa pelo plano; amostra por `RETURNING`.
+- Editor: host, porta, banco; SSL por `ExtraOptions`. Formatos e colar string (URI `postgresql://`).
+- Testes de integração pulados sem servidor; na CI, verificar se a imagem Windows tem PostgreSQL instalado e
+  subir o serviço, senão pular.
+- `AGENTS.md` e README: bancos suportados.
 
-## 5.3 — MySQL
+Commit: `Suporte a PostgreSQL`.
 
-- MySqlConnector. Análise de SQL: crases, comentário `#`, e **`/*! ... */` é código executável** (analisar o
+## 3.15 — MySQL
+
+- MySqlConnector. **Análise de SQL**: crases, comentário `#`, e **`/*! ... */` é código executável** (analisar o
   conteúdo ou bloquear); `DELIMITER` rejeitado; `LOAD DATA`, `SELECT ... INTO OUTFILE/DUMPFILE` e `HANDLER`
   bloqueados; `LOCK TABLES` e `FOR UPDATE`/`LOCK IN SHARE MODE` = trava.
 - Leitura: `START TRANSACTION READ ONLY`. Plano: `EXPLAIN FORMAT=TREE` (com `EXPLAIN` simples de reserva).
-  Metadados por `information_schema`; código por `SHOW CREATE`. Anotar diferenças do MariaDB.
-- Testes como na 5.2.
-- Commit: `Suporte a MySQL`.
+  Metadados por `information_schema`; código por `SHOW CREATE`. Amostra: só a contagem. Anotar diferenças do
+  MariaDB.
+- Formatos e colar string (URI `mysql://`). Testes como na 3.14.
 
-## 5.4 — winget
+Commit: `Suporte a MySQL`.
+
+## 3.16 — Interface em inglês
+
+- **Antes de traduzir**: provar como trocar o idioma num app WinUI sem pacote (sobreposição do idioma do
+  MRT Core). Se não der, segue o idioma do Windows, sem opção na tela.
+- `Strings/en-US/*.resw` para todos os arquivos (inclusive os das fases 3.2–3.15); teste de paridade de chaves
+  entre pt-BR e en-US.
+- Configurações → **Idioma** (Automático / Português / English), com reinício.
+- `AGENTS.md`: a regra de idioma passa a exigir o texto nos dois `.resw`. README em inglês conforme a decisão
+  pendente. Prints das telas nos dois idiomas.
+
+Commit: `Interface em inglês`.
+
+## 3.17 — winget
 
 - Manifestos em `installer/winget/` (por usuário, tipo `wix`, localidades pt-BR e en-US).
-- Passo no `release.yml` que atualiza o manifesto e abre a PR com `wingetcreate`, **pulado sem o segredo** do
-  token. A primeira PR e o token são do dono.
-- Commit: `Manifesto do winget`.
+- Passo no `release.yml`, depois da release, que atualiza o manifesto e abre a PR com `wingetcreate`,
+  **pulado sem o segredo** do token. A primeira PR e o token são do dono.
 
-## 5.5 — Assinatura do MSI
+Commit: `Manifesto do winget`.
 
-- `release.yml` assina `Doorman.exe`, `Doorman.Bridge.exe` e o MSI quando os segredos existirem; sem eles, o
-  passo é pulado e a release sai como hoje.
-- Atualizador: continua conferindo o SHA-256; conferir a assinatura só quando a versão em execução já for
-  assinada (não travar a passagem de não assinada para assinada).
-- Commit: `Assinatura do instalador`.
+## 3.18 — Lançamento 0.3.0
 
-## 5.6 — Lançamento 0.5.0
+1. Revisão final em `development`: build sem avisos (também com `-p:LangVersion=14`); todos os testes; prints
+   de todas as telas nos dois temas e nos dois idiomas; `dotnet list package --vulnerable --include-transitive`
+   vazio.
+2. `Version` 0.3.0 no `Directory.Build.props` (commit na `development`).
+3. Merge `development` → `main` (`--no-ff`). O dono envia; o workflow confere a guarda, cria a tag `v0.3.0` e
+   a release.
 
-Como a 3.7. **O dono testa**: idioma, PostgreSQL e MySQL reais, instalação pelo winget, MSI assinado.
+**O dono testa**: importar do tnsnames real; configurar o Claude Code real; backup e restauração do cofre real;
+exportação com senhas; bandeja; consultas salvas, máscara, usuário de escrita, amostra e estimativa no Oracle;
+PostgreSQL e MySQL reais; idioma; winget.
 
 ---
 
@@ -432,4 +528,5 @@ Como a 3.7. **O dono testa**: idioma, PostgreSQL e MySQL reais, instalação pel
 - Segurança: nenhum log de SQL, senha, token ou resultado; nenhum caminho novo que pule o gateway; o agente
   não tocou em tnsnames nem em configuração de IA reais.
 - Formatos: teste de deriva passando.
-- Commit com a mensagem da fase, sem corpo e sem coautor; merge `--no-ff` em `development`.
+- Commit com a mensagem da fase, sem corpo e sem coautor; merge `--no-ff` em `development`. Nada na `main`
+  fora o merge do lançamento.

@@ -34,6 +34,8 @@ Telas para `--open`: `Dashboard`, `Connections`, `Permissions`, `Clients`, `Acti
 - **Segurança**: nunca registrar em log SQL, senha, token ou resultado. Toda chamada de IA passa pelo
   `QueryGateway`. O usuário do banco é a barreira real; o Doorman é a segunda.
 - **Contratos**: `src/Doorman.Core` e as migrações do SQLite só mudam pelo revisor (ver `docs/ROADMAP.md`).
+- **Branches**: nunca commite na `main`; ela só recebe o merge da `development`, e esse merge lança a versão.
+  Nunca crie tag à mão nem use `--no-verify`.
 
 ## Processos e o Doorman real
 
