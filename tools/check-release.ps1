@@ -16,6 +16,11 @@ param(
     [string] $Development = 'origin/development'
 )
 
+# Every failure is handled below through exit codes. The Actions pwsh wrapper sets 'Stop', and a missing tag
+# (the normal case) must not end the script early.
+$ErrorActionPreference = 'Continue'
+$PSNativeCommandUseErrorActionPreference = $false
+
 function Stop-Release([string] $Message) {
     [Console]::Error.WriteLine($Message)
     exit 1
