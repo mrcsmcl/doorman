@@ -109,6 +109,18 @@ Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.1904
   - Claude Desktop e outras só-stdio: `Doorman.Bridge.exe --url http://127.0.0.1:7410/mcp`
     com o token na variável `DOORMAN_TOKEN`.
   - Genérico: URL + cabeçalho.
+- **Configurar automaticamente** (tela Clientes, projeto `Doorman.ClientConfig`): depois de criar ou gerar
+  novo token (e pelo menu "…", que gera um token novo), lista as ferramentas detectadas, mostra só a
+  diferença da entrada `doorman` (token oculto) e grava. Arquivos: Claude Code `~\.claude.json` (CLI
+  `claude mcp add` só quando o arquivo ainda não existe), Claude Desktop `claude_desktop_config.json`
+  (comum e pacote da loja), Cursor `~\.cursor\mcp.json`, VS Code `%APPDATA%\Code\User\mcp.json`, Codex
+  `~\.codex\config.toml` (`http_headers` com o token), Gemini `~\.gemini\settings.json`. Mescla sem
+  perder outras entradas, atualiza todas as entradas `doorman` (usuário e projetos do Claude Code), copia
+  `<arquivo>.doorman-bak-<data>` antes de alterar, não grava se já estiver igual e não toca em arquivo
+  inválido ou com comentários. Os arquivos gravados ficam em `ConfigTargets` (evento `ClientConfigWritten`);
+  um arquivo pertence a um só cliente (a entrada se chama sempre `doorman`). Gerar novo token oferece
+  **Atualizar as configurações** desses arquivos. `--client-config-root <pasta>` troca a pasta do usuário,
+  `%APPDATA%` e `%LOCALAPPDATA%` e dispensa qualquer CLI.
 
 ## 6. Ferramentas MCP
 

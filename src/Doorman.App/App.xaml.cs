@@ -46,7 +46,10 @@ public partial class App : Application
             return;
         }
 
-        Services = AppServices.Create(dataDirectory, DataDirectory.GetPort(commandLine));
+        Services = AppServices.Create(
+            dataDirectory,
+            DataDirectory.GetPort(commandLine),
+            DataDirectory.GetValue(commandLine, "--client-config-root"));
         if (DataDirectory.HasArgument(commandLine, "--dev-seed"))
         {
             DevSeeder.SeedIfEmpty(Services);

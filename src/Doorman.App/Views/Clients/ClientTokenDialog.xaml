@@ -5,6 +5,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Doorman.App.Views"
+    xmlns:vm="using:Doorman.App.ViewModels"
     DefaultButton="Close">
 
   <ScrollViewer MaxHeight="560" Padding="0,0,12,0">
@@ -38,6 +39,79 @@
               x:Uid="/Clients/CopyToken"
               Click="CopyToken_Click" />
         </Grid>
+      </StackPanel>
+
+      <!-- Automatic configuration: only while the token is known -->
+      <StackPanel
+          Spacing="8"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(HasConfigure), Mode=OneTime}">
+        <TextBlock
+            x:Uid="/Clients/ConfigAutoHeader"
+            Style="{StaticResource BodyStrongTextBlockStyle}" />
+        <StackPanel
+            Spacing="8"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(Configure.HasStored), Mode=OneWay}">
+          <TextBlock
+              Text="{x:Bind Configure.StoredText, Mode=OneWay}"
+              Style="{StaticResource BodyTextBlockStyle}"
+              TextWrapping="Wrap" />
+          <Button
+              x:Uid="/Clients/ConfigRefresh"
+              Command="{x:Bind Configure.RefreshCommand}" />
+        </StackPanel>
+        <TextBlock
+            x:Uid="/Clients/ConfigAutoNone"
+            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(Configure.HasItems), Mode=OneWay}"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{x:Bind Configure.Items}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ConfigToolItemViewModel">
+              <StackPanel Spacing="2" Margin="0,0,0,8">
+                <CheckBox
+                    Content="{x:Bind ToolText}"
+                    IsEnabled="{x:Bind CanSelect}"
+                    IsChecked="{x:Bind IsSelected, Mode=TwoWay}" />
+                <TextBlock
+                    Margin="28,0,0,0"
+                    Text="{x:Bind FilePath}"
+                    FontFamily="Cascadia Mono"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    TextWrapping="Wrap" />
+                <TextBlock
+                    Margin="28,0,0,0"
+                    Text="{x:Bind StateText}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Expander
+                    x:Uid="/Clients/ConfigDiff"
+                    Margin="28,4,0,0"
+                    HorizontalAlignment="Stretch"
+                    HorizontalContentAlignment="Stretch"
+                    Visibility="{x:Bind local:ViewHelpers.ToVisibility(HasDiff)}">
+                  <TextBox
+                      IsReadOnly="True"
+                      AcceptsReturn="True"
+                      TextWrapping="NoWrap"
+                      FontFamily="Cascadia Mono"
+                      MaxHeight="160"
+                      Text="{x:Bind Diff}" />
+                </Expander>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button
+            x:Uid="/Clients/ConfigApply"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(Configure.HasItems), Mode=OneWay}"
+            Command="{x:Bind Configure.ApplyCommand}" />
+        <TextBlock
+            Text="{x:Bind Configure.StatusText, Mode=OneWay}"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(Configure.HasStatus), Mode=OneWay}"
+            Style="{StaticResource BodyTextBlockStyle}"
+            TextWrapping="Wrap" />
       </StackPanel>
 
       <!-- Configuration for the chosen kind -->
