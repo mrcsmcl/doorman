@@ -14,6 +14,7 @@ Oracle e SQL Server e deixa IAs consultarem pelo MCP sem ver as credenciais. Pro
 ```powershell
 dotnet build src/Doorman.App/Doorman.App.csproj -v q -nologo
 Get-ChildItem tests\*\*.csproj | ForEach-Object { dotnet test $_.FullName -v q -nologo }
+git config core.hooksPath .githooks   # uma vez por clone: recusa commit na main
 powershell -File tools\capture-window.ps1 -ExePath "src\Doorman.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Doorman.exe" -OutFile <png> -WaitSeconds 20 -Arguments @('--data-dir','C:\Temp\doorman-<algo>','--dev-seed','--port','7499','--open','<Tela>')
 ```
 
