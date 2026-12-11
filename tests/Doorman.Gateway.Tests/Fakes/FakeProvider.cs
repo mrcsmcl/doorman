@@ -64,6 +64,18 @@ internal sealed class FakeProvider : IDatabaseProvider
         return Result;
     }
 
+    public Task<IReadOnlyList<ColumnMatch>> FindColumnsAsync(
+        ConnectionProfile profile, string? password, string pattern, string? schema, int limit,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<ObjectSource?> GetSourceAsync(
+        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<long?> EstimateRowsAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public List<string> ExplainCalls { get; } = [];
 
     public QueryResult Plan { get; set; } = new() { Columns = [new ColumnInfo("PLAN", "TEXT")], Rows = [] };

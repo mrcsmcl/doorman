@@ -19,7 +19,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     private static readonly EnvironmentKind[] EnvironmentOrder =
         [EnvironmentKind.Development, EnvironmentKind.Staging, EnvironmentKind.Production];
 
-    private static readonly DatabaseKind[] KindOrder = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+    /// <summary>Kinds offered in the editor: only those with a registered provider, in enum order.</summary>
+    private readonly DatabaseKind[] _kindOrder;
 
     private readonly IConnectionRepository _connections;
     private readonly IEventLog _events;
@@ -42,8 +43,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         _vault = vault;
         _time = time;
         _checker = new ConnectionChecker(providers, vault);
+        _kindOrder = Enum.GetValues<DatabaseKind>().Where(kind => providers.SupportedKinds.Contains(kind)).ToArray();
         EnvironmentLabels = EnvironmentOrder.Select(kind => Loc.Enum(kind)).ToArray();
-        KindLabels = KindOrder.Select(kind => Loc.Enum(kind)).ToArray();
+        KindLabels = _kindOrder.Select(kind => Loc.Enum(kind)).ToArray();
     }
 
     /// <summary>Raised after a successful save; the page goes back.</summary>
@@ -154,7 +156,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
-    public bool IsSqlServer => KindIndex == 1;
+    public bool IsSqlServer => KindIndex >= 0 && KindIndex < _kindOrder.Length && _kindOrder[KindIndex] == DatabaseKind.SqlServer;
 
     public bool IsProduction => EnvironmentOrder[EnvironmentIndex] == EnvironmentKind.Production;
 
@@ -193,7 +195,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Description = profile?.Description ?? "";
             AiInstructions = profile?.AiInstructions ?? "";
             EnvironmentIndex = Array.IndexOf(EnvironmentOrder, profile?.Environment ?? EnvironmentKind.Development);
-            KindIndex = Array.IndexOf(KindOrder, profile?.Kind ?? DatabaseKind.Oracle);
+            KindIndex = Math.Max(0, Array.IndexOf(_kindOrder, profile?.Kind ?? DatabaseKind.Oracle));
             DataSource = profile?.DataSource ?? "";
             Database = profile?.Database ?? "";
             UseWindowsAuthentication = profile?.UseWindowsAuthentication ?? false;
@@ -380,7 +382,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Name = Name.Trim(),
             Description = Description.Trim(),
             AiInstructions = AiInstructions.Trim(),
-            Kind = KindOrder[KindIndex],
+            Kind = _kindOrder[KindIndex],
             Environment = environment,
             DataSource = DataSource.Trim(),
             Database = IsSqlServer ? NullIfBlank(Database) : null,
@@ -388,6 +390,12 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             UseWindowsAuthentication = windowsAuthentication,
             UseWallet = WalletInUse,
             EncryptedPassword = encryptedPassword,
+
+            // Not editable here yet: keep what the stored profile has.
+            TnsAlias = _existing?.TnsAlias,
+            ExtraOptions = _existing?.ExtraOptions ?? "",
+            WriteUsername = _existing?.WriteUsername,
+            EncryptedWritePassword = _existing?.EncryptedWritePassword,
             IsEnabled = _existing?.IsEnabled ?? false,
             EnabledUntil = _existing?.EnabledUntil,
             LastUsedAt = _existing?.LastUsedAt,

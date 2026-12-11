@@ -1,7 +1,7 @@
 namespace Doorman.Core;
 
 /// <summary>One connection read from a shared file. <see cref="Password"/> is plain text, in memory only.</summary>
-public sealed record ConnectionPackageItem(ConnectionProfile Profile, string? Password);
+public sealed record ConnectionPackageItem(ConnectionProfile Profile, string? Password, string? WritePassword = null);
 
 /// <summary>Contents of a ".doorman" file (docs/PLAN.md section 19).</summary>
 public sealed record ConnectionPackage(
@@ -36,3 +36,36 @@ public interface IConnectionPackageService
 }
 
 public sealed class PackagePasswordException() : Exception("The file password is missing or wrong.");
+
+/// <summary>
+/// Everything Doorman stores, for the full backup and the JSON export. Passwords are plain text, in memory only.
+/// </summary>
+public sealed record FullBackup(
+    IReadOnlyList<ConnectionPackageItem> Connections,
+    IReadOnlyList<AiClient> Clients,
+    IReadOnlyList<SavedQuery> SavedQueries,
+    AppSettings Settings,
+    DateTimeOffset CreatedAt);
+
+/// <summary>Writes and reads the full backup file, protected by a password chosen for the file.</summary>
+public interface IBackupService
+{
+    /// <summary>Builds the file content. <paramref name="filePassword"/> has at least 8 characters.</summary>
+    string Create(FullBackup backup, string filePassword);
+
+    /// <summary>
+    /// Parses the file. Throws <see cref="InvalidDataException"/> for malformed or unsupported files and
+    /// <see cref="PackagePasswordException"/> when the file password is wrong.
+    /// </summary>
+    FullBackup Read(string content, string filePassword);
+}
+
+/// <summary>Plain JSON export of the same data, for reading by other tools.</summary>
+public interface IJsonExportService
+{
+    /// <summary>With <paramref name="includePasswords"/> false, passwords are left out.</summary>
+    string Export(FullBackup data, bool includePasswords);
+
+    /// <summary>Throws <see cref="InvalidDataException"/> for malformed or unsupported content.</summary>
+    FullBackup Read(string content);
+}

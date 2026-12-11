@@ -36,6 +36,9 @@ public sealed class DatabaseProviderFactory : IDatabaseProviderFactory
     }
 
     /// <inheritdoc />
+    public IReadOnlyCollection<DatabaseKind> SupportedKinds { get; } = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+
+    /// <inheritdoc />
     public IDatabaseProvider Get(DatabaseKind kind) => kind switch
     {
         DatabaseKind.Oracle => _oracle,

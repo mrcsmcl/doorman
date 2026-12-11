@@ -67,6 +67,22 @@ internal sealed class FakeGateway : IQueryGateway
         return Task.FromResult(Tables);
     }
 
+    public Task<GatewayResult<IReadOnlyList<ColumnMatch>>> FindColumnsAsync(
+        ClientContext client, string connection, string pattern, string? schema, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<GatewayResult<ObjectSource>> GetSourceAsync(
+        ClientContext client, string connection, string objectName, int startLine, int maxLines,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
+    public Task<GatewayResult<IReadOnlyList<SavedQuerySummary>>> ListSavedQueriesAsync(
+        ClientContext client, string? connection, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
+
+    public Task<GatewayResult<ExecutionResult>> RunSavedQueryAsync(
+        ClientContext client, string name, IReadOnlyDictionary<string, object?> parameters,
+        CancellationToken cancellationToken) => throw new NotSupportedException();
+
     public Task<GatewayResult<TableDescription>> DescribeTableAsync(
         ClientContext client, string connection, string table, CancellationToken cancellationToken)
     {
@@ -205,6 +221,10 @@ internal sealed class FakeActivityMonitor : IActivityMonitor
     public IDisposable BeginQuery(RunningQuery query, CancellationTokenSource cancellation) => new NoopDisposable();
 
     public bool Cancel(Guid runningQueryId) => false;
+
+    public void SetState(Guid runningQueryId, RunningQueryState state)
+    {
+    }
 
     private sealed class NoopDisposable : IDisposable
     {

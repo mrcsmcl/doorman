@@ -14,13 +14,13 @@ public sealed class DoormanDatabaseTests : IDisposable
         _test.Database.Initialize();
 
         Assert.Equal(1L, _test.Scalar("SELECT COUNT(*) FROM schema_version"));
-        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]
     public void Initialize_SetsCurrentSchemaVersion()
     {
-        Assert.Equal(2L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class DoormanDatabaseTests : IDisposable
             }
         }
 
-        foreach (var table in new[] { "schema_version", "settings", "vault", "connections", "ai_clients", "history", "events" })
+        foreach (var table in new[] { "schema_version", "settings", "vault", "connections", "ai_clients", "history", "events", "saved_queries" })
         {
             Assert.Contains(table, tables);
         }

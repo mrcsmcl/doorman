@@ -30,6 +30,12 @@ public sealed class ConnectionPackageService : IConnectionPackageService
     private const int MaximumFileBytes = 5 * 1024 * 1024;
     private const int MaximumConnections = 1000;
 
+    /// <summary>
+    /// Kinds this version can import: the ones with a registered provider. Files with other kinds are refused with
+    /// a clear message instead of creating connections that no screen can edit or run.
+    /// </summary>
+    private static readonly DatabaseKind[] ImportableKinds = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 
     private static readonly JsonSerializerOptions WriteOptions = new()
@@ -87,7 +93,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
 
         if (packagePassword is null)
         {
-            file.Connections = profiles.Select(profile => ToDto(profile, null)).ToList();
+            file.Connections = profiles.Select(profile => ToDto(profile, null, null)).ToList();
         }
         else
         {
@@ -103,7 +109,10 @@ public sealed class ConnectionPackageService : IConnectionPackageService
                     Check = Convert.ToBase64String(PackageCrypto.Seal(key, CheckBytes)),
                 };
                 file.Connections = profiles
-                    .Select(profile => ToDto(profile, ProtectPassword(profile, key)))
+                    .Select(profile => ToDto(
+                        profile,
+                        ProtectPassword(profile.EncryptedPassword, key),
+                        ProtectPassword(profile.EncryptedWritePassword, key)))
                     .ToList();
             }
             finally
@@ -151,7 +160,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             for (int i = 0; i < body.Connections.Count; i++)
             {
                 ConnectionDto dto = body.Connections[i];
-                if (dto.Password is not null)
+                if (dto.Password is not null || dto.WritePassword is not null)
                 {
                     throw new InvalidDataException(
                         $"Connection {i + 1} has a password, but the file has no password protection.");
@@ -196,7 +205,10 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             for (int i = 0; i < body.Connections.Count; i++)
             {
                 ConnectionDto dto = body.Connections[i];
-                items.Add(new ConnectionPackageItem(MapProfile(dto, i, now), RecoverPassword(dto.Password, key, i)));
+                items.Add(new ConnectionPackageItem(
+                    MapProfile(dto, i, now),
+                    RecoverPassword(dto.Password, key, i),
+                    RecoverPassword(dto.WritePassword, key, i)));
             }
 
             return new ConnectionPackage(items, true, exportedAt);
@@ -312,14 +324,14 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         }
     }
 
-    private string? ProtectPassword(ConnectionProfile profile, byte[] key)
+    private string? ProtectPassword(byte[]? encryptedPassword, byte[] key)
     {
-        if (profile.EncryptedPassword is null)
+        if (encryptedPassword is null)
         {
             return null;
         }
 
-        string plaintext = _vault.Decrypt(profile.EncryptedPassword);
+        string plaintext = _vault.Decrypt(encryptedPassword);
         byte[] plainBytes = Encoding.UTF8.GetBytes(plaintext);
         try
         {
@@ -376,7 +388,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         }
     }
 
-    private static ConnectionDto ToDto(ConnectionProfile profile, string? password) => new()
+    private static ConnectionDto ToDto(ConnectionProfile profile, string? password, string? writePassword) => new()
     {
         Name = profile.Name,
         Description = profile.Description,
@@ -388,6 +400,9 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         UseWindowsAuthentication = profile.UseWindowsAuthentication,
         AiInstructions = profile.AiInstructions,
         UseWallet = profile.UseWallet,
+        TnsAlias = profile.TnsAlias,
+        ExtraOptions = profile.ExtraOptions,
+        WriteUsername = profile.WriteUsername,
         Rules = new RulesDto
         {
             MaxRows = profile.Rules.MaxRows,
@@ -399,6 +414,12 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             AllowedSchemas = profile.Rules.AllowedSchemas.ToList(),
             BlockedTables = profile.Rules.BlockedTables.ToList(),
             MaskedColumnPatterns = profile.Rules.MaskedColumnPatterns.ToList(),
+            MaskedValueKinds = Enum.GetValues<SensitiveValueKind>()
+                .Where(kind => kind != SensitiveValueKind.None && profile.Rules.MaskedValueKinds.HasFlag(kind))
+                .Select(kind => kind.ToString())
+                .ToList(),
+            MaxEstimatedRows = profile.Rules.MaxEstimatedRows,
+            EstimateFailureAction = profile.Rules.EstimateFailureAction.ToString(),
         },
         Permissions = profile.Permissions.Rules
             .OrderBy(entry => entry.Key)
@@ -410,6 +431,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
                     RequiresApproval = entry.Value.RequiresApproval,
                 }),
         Password = password,
+        WritePassword = writePassword,
     };
 
     /// <summary>Builds a new, disabled profile from a file entry. Missing optional values take the defaults.</summary>
@@ -424,7 +446,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             Id = Guid.NewGuid(),
             Name = name,
             Description = dto.Description ?? "",
-            Kind = ParseEnum<DatabaseKind>(kind, "kind", index),
+            Kind = ParseKind(kind, index),
             Environment = dto.Environment is null
                 ? EnvironmentKind.Development
                 : ParseEnum<EnvironmentKind>(dto.Environment, "environment", index),
@@ -434,7 +456,11 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             UseWindowsAuthentication = dto.UseWindowsAuthentication,
             AiInstructions = dto.AiInstructions ?? "",
             UseWallet = dto.UseWallet ?? false,
+            TnsAlias = dto.TnsAlias,
+            ExtraOptions = dto.ExtraOptions ?? "",
+            WriteUsername = dto.WriteUsername,
             EncryptedPassword = null,
+            EncryptedWritePassword = null,
             IsEnabled = false,
             EnabledUntil = null,
             LastUsedAt = null,
@@ -465,6 +491,40 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         return result;
     }
 
+    /// <summary>Known kinds without a provider yet (and unknown names) are refused with a readable message.</summary>
+    private static DatabaseKind ParseKind(string value, int index)
+    {
+        DatabaseKind kind = ParseEnum<DatabaseKind>(value, "kind", index);
+        if (!ImportableKinds.Contains(kind))
+        {
+            throw new InvalidDataException(
+                $"Connection {index + 1} uses the database type '{value}', which this version of Doorman does not support yet.");
+        }
+
+        return kind;
+    }
+
+    private static SensitiveValueKind MapValueKinds(List<string>? names, SensitiveValueKind fallback)
+    {
+        if (names is null)
+        {
+            return fallback;
+        }
+
+        SensitiveValueKind kinds = SensitiveValueKind.None;
+        foreach (string name in names)
+        {
+            // Unknown names come from a newer version: ignore them like any unknown field.
+            if (name is not null && Enum.TryParse(name, ignoreCase: false, out SensitiveValueKind kind)
+                && Enum.IsDefined(kind) && kind != SensitiveValueKind.None)
+            {
+                kinds |= kind;
+            }
+        }
+
+        return kinds;
+    }
+
     private static ConnectionRules MapRules(RulesDto? dto, int index)
     {
         ConnectionRules defaults = new();
@@ -484,6 +544,13 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             AllowedSchemas = TextList(dto.AllowedSchemas, defaults.AllowedSchemas, "allowedSchemas", index),
             BlockedTables = TextList(dto.BlockedTables, defaults.BlockedTables, "blockedTables", index),
             MaskedColumnPatterns = TextList(dto.MaskedColumnPatterns, defaults.MaskedColumnPatterns, "maskedColumnPatterns", index),
+            MaskedValueKinds = MapValueKinds(dto.MaskedValueKinds, defaults.MaskedValueKinds),
+            MaxEstimatedRows = dto.MaxEstimatedRows is < 0
+                ? throw new InvalidDataException($"Connection {index + 1} has a negative maxEstimatedRows.")
+                : dto.MaxEstimatedRows ?? defaults.MaxEstimatedRows,
+            EstimateFailureAction = dto.EstimateFailureAction is null
+                ? defaults.EstimateFailureAction
+                : ParseEnum<EstimateFailureAction>(dto.EstimateFailureAction, "estimateFailureAction", index),
         };
     }
 

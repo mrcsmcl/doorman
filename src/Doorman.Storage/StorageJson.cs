@@ -48,6 +48,18 @@ internal static class StorageJson
         return new PermissionSet { Rules = rules };
     }
 
+    public static string SerializeConfigTargets(IReadOnlyList<ClientConfigTarget> targets) =>
+        JsonSerializer.Serialize(targets, Options);
+
+    public static IReadOnlyList<ClientConfigTarget> DeserializeConfigTargets(string json) =>
+        JsonSerializer.Deserialize<List<ClientConfigTarget>>(json, Options) ?? [];
+
+    public static string SerializeSavedQueryParameters(IReadOnlyList<SavedQueryParameter> parameters) =>
+        JsonSerializer.Serialize(parameters, Options);
+
+    public static IReadOnlyList<SavedQueryParameter> DeserializeSavedQueryParameters(string json) =>
+        JsonSerializer.Deserialize<List<SavedQueryParameter>>(json, Options) ?? [];
+
     public static string SerializeConnectionIds(IEnumerable<Guid> ids) =>
         JsonSerializer.Serialize(ids.Select(SqliteValues.FormatGuid).ToArray(), Options);
 

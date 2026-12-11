@@ -18,6 +18,12 @@
   <data name="DatabaseKind_SqlServer" xml:space="preserve">
     <value>SQL Server</value>
   </data>
+  <data name="DatabaseKind_PostgreSql" xml:space="preserve">
+    <value>PostgreSQL</value>
+  </data>
+  <data name="DatabaseKind_MySql" xml:space="preserve">
+    <value>MySQL</value>
+  </data>
   <data name="EnvironmentKind_Development" xml:space="preserve">
     <value>Desenvolvimento</value>
   </data>
@@ -159,6 +165,9 @@
   <data name="BlockReason_ClientReadOnly" xml:space="preserve">
     <value>Cliente somente leitura</value>
   </data>
+  <data name="BlockReason_SavedQueryInvalid" xml:space="preserve">
+    <value>Consulta salva inválida</value>
+  </data>
   <data name="AppEventType_VaultCreated" xml:space="preserve">
     <value>Cofre criado</value>
   </data>
@@ -245,6 +254,27 @@
   </data>
   <data name="AppEventType_BackupImported" xml:space="preserve">
     <value>Backup importado</value>
+  </data>
+  <data name="AppEventType_PlaintextExported" xml:space="preserve">
+    <value>Dados exportados sem proteção</value>
+  </data>
+  <data name="AppEventType_PasswordCopied" xml:space="preserve">
+    <value>Senha copiada</value>
+  </data>
+  <data name="AppEventType_ClientConfigWritten" xml:space="preserve">
+    <value>Configuração da IA gravada</value>
+  </data>
+  <data name="AppEventType_AutoBackupFailed" xml:space="preserve">
+    <value>Backup automático falhou</value>
+  </data>
+  <data name="AppEventType_SavedQueryChanged" xml:space="preserve">
+    <value>Consulta salva alterada</value>
+  </data>
+  <data name="AppEventType_GrantCreated" xml:space="preserve">
+    <value>Aprovação por tempo criada</value>
+  </data>
+  <data name="AppEventType_GrantRevoked" xml:space="preserve">
+    <value>Aprovação por tempo revogada</value>
   </data>
   <data name="AiClientKind_ClaudeCode" xml:space="preserve">
     <value>Claude Code</value>

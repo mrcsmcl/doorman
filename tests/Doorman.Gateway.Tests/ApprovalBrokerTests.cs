@@ -130,6 +130,26 @@ public sealed class ApprovalBrokerTests
         Assert.False(broker.Resolve(request.Id, approved: true));
     }
 
+    [Fact]
+    public async Task Grant_members_are_inert_until_grants_are_implemented()
+    {
+        var time = new FakeTimeProvider(Now);
+        var broker = new ApprovalBroker(time);
+        var request = NewRequest(Now.AddMinutes(2));
+        var grantsChanged = 0;
+        broker.GrantsChanged += (_, _) => grantsChanged++;
+
+        var pending = broker.RequestAsync(request, default);
+        Assert.True(broker.Resolve(request.Id, approved: true, grantFor: TimeSpan.FromMinutes(10)));
+
+        Assert.Equal(ApprovalDecision.Approved, await pending);
+        Assert.Empty(broker.Grants);
+        Assert.Null(broker.FindGrant(request));
+        Assert.False(broker.Revoke(Guid.NewGuid()));
+        broker.RevokeAll();
+        Assert.Equal(0, grantsChanged);
+    }
+
     private static ApprovalRequest NewRequest(DateTimeOffset expiresAt) =>
         new()
         {
