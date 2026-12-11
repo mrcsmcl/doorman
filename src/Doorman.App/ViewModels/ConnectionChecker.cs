@@ -40,18 +40,30 @@ internal sealed class ConnectionChecker
         return profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
     }
 
-    public Task<CheckOutcome<string>> TestAsync(ConnectionProfile profile, string? password) =>
-        RunAsync(profile, ct => _providers.Get(profile.Kind).TestConnectionAsync(profile, password, ct));
+    /// <summary>
+    /// Opens and closes a connection. <paramref name="cancellationToken"/> (leaving the screen) is rethrown as
+    /// <see cref="OperationCanceledException"/>; only the 30-second limit counts as timed out.
+    /// </summary>
+    public Task<CheckOutcome<string>> TestAsync(
+        ConnectionProfile profile, string? password, CancellationToken cancellationToken = default) =>
+        RunAsync(profile, ct => _providers.Get(profile.Kind).TestConnectionAsync(profile, password, ct), cancellationToken);
 
     public Task<CheckOutcome<PrivilegeReport>> PrivilegesAsync(ConnectionProfile profile, string? password) =>
         RunAsync(profile, ct => _providers.Get(profile.Kind).CheckPrivilegesAsync(profile, password, ct));
 
-    private static async Task<CheckOutcome<T>> RunAsync<T>(ConnectionProfile profile, Func<CancellationToken, Task<T>> action)
+    private static async Task<CheckOutcome<T>> RunAsync<T>(
+        ConnectionProfile profile, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)
     {
-        using var cancellation = new CancellationTokenSource(Limit);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cancellation.CancelAfter(Limit);
         try
         {
             return new CheckOutcome<T>(await action(cancellation.Token), null, false);
+        }
+        catch (Exception ex) when (cancellationToken.IsCancellationRequested)
+        {
+            // The caller gave up (the screen was left): not a failure of the connection.
+            throw new OperationCanceledException(ex.Message, ex, cancellationToken);
         }
         catch (OperationCanceledException)
         {

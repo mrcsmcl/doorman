@@ -6,7 +6,13 @@
     xmlns:local="using:Doorman.App.Views"
     xmlns:vm="using:Doorman.App.ViewModels"
     xmlns:shared="using:Doorman.App.Views.Shared"
-    Background="Transparent">
+    Background="Transparent"
+    KeyboardAcceleratorPlacementMode="Hidden">
+
+  <!-- Esc leaves selection mode -->
+  <Page.KeyboardAccelerators>
+    <KeyboardAccelerator Key="Escape" Invoked="Escape_Invoked" />
+  </Page.KeyboardAccelerators>
 
   <Page.Resources>
     <DataTemplate x:Key="ConnectionCardTemplate" x:DataType="vm:ConnectionItemViewModel">
@@ -18,22 +24,29 @@
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
-          <!-- Connection icon -->
-          <Border
-              Grid.Column="0"
-              Width="40"
-              Height="40"
-              VerticalAlignment="Top"
-              Background="{ThemeResource ControlFillColorSecondaryBrush}"
-              CornerRadius="8">
-            <FontIcon
-                Glyph="&#xE968;"
-                FontSize="18"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center" />
-          </Border>
+          <!-- Check box (selection mode only) and connection icon -->
+          <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Top">
+            <CheckBox
+                MinWidth="0"
+                Margin="0,0,4,0"
+                VerticalAlignment="Center"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                AutomationProperties.Name="{x:Bind Name, Mode=OneWay}"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(IsSelectionMode), Mode=OneWay}" />
+            <Border
+                Width="40"
+                Height="40"
+                Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                CornerRadius="8">
+              <FontIcon
+                  Glyph="&#xE968;"
+                  FontSize="18"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center" />
+            </Border>
+          </StackPanel>
 
-          <!-- Name, badges, description, status -->
+          <!-- Name, badges, description, status, test result -->
           <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock
@@ -67,14 +80,49 @@
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                 Visibility="{x:Bind local:ViewHelpers.ToVisibility(IsActive), Mode=OneWay}" />
+
+            <!-- Connection test: running, then the result; the full error is in the tooltip -->
+            <Grid
+                ColumnSpacing="6"
+                Background="Transparent"
+                ToolTipService.ToolTip="{x:Bind TestDetail, Mode=OneWay}"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(HasTestRow), Mode=OneWay}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <ProgressRing
+                  Width="12"
+                  Height="12"
+                  MinWidth="0"
+                  MinHeight="0"
+                  VerticalAlignment="Center"
+                  IsActive="{x:Bind IsTesting, Mode=OneWay}"
+                  Visibility="{x:Bind local:ViewHelpers.ToVisibility(IsTesting), Mode=OneWay}" />
+              <FontIcon
+                  Glyph="{x:Bind TestGlyph, Mode=OneWay}"
+                  FontSize="12"
+                  VerticalAlignment="Center"
+                  Foreground="{x:Bind TestBrush, Mode=OneWay}"
+                  Visibility="{x:Bind local:ViewHelpers.ToVisibility(HasTestResult), Mode=OneWay}" />
+              <TextBlock
+                  Grid.Column="1"
+                  Text="{x:Bind TestText, Mode=OneWay}"
+                  Foreground="{x:Bind TestBrush, Mode=OneWay}"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  TextWrapping="NoWrap"
+                  TextTrimming="CharacterEllipsis"
+                  VerticalAlignment="Center" />
+            </Grid>
           </StackPanel>
 
-          <!-- Controls -->
+          <!-- Controls (hidden in selection mode: the bar above acts on the selected cards) -->
           <StackPanel
               Grid.Column="2"
               Orientation="Horizontal"
               Spacing="12"
-              VerticalAlignment="Center">
+              VerticalAlignment="Center"
+              Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(IsSelectionMode), Mode=OneWay}">
             <ToggleSwitch
                 x:Uid="/Connections/ActiveSwitch"
                 IsOn="{x:Bind IsActive, Mode=OneWay}"
@@ -92,10 +140,16 @@
               </DropDownButton.Flyout>
             </DropDownButton>
 
-            <Button Padding="10,6">
+            <Button x:Uid="/Connections/MoreButton" Padding="10,6">
               <FontIcon Glyph="&#xE712;" FontSize="14" />
               <Button.Flyout>
                 <MenuFlyout>
+                  <MenuFlyoutItem x:Uid="/Connections/MenuTest" Command="{x:Bind TestCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE9D9;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
+                  <MenuFlyoutSeparator />
                   <MenuFlyoutItem x:Uid="/Connections/MenuEdit" Command="{x:Bind EditCommand}">
                     <MenuFlyoutItem.Icon>
                       <FontIcon Glyph="&#xE70F;" />
@@ -121,6 +175,35 @@
     </DataTemplate>
   </Page.Resources>
 
+  <Grid>
+    <VisualStateManager.VisualStateGroups>
+      <!-- Wide: search and the three filters in one row. Narrow: the filters go under the search box. -->
+      <VisualStateGroup x:Name="FilterLayout">
+        <VisualState x:Name="FiltersBeside">
+          <VisualState.StateTriggers>
+            <AdaptiveTrigger MinWindowWidth="1000" />
+          </VisualState.StateTriggers>
+        </VisualState>
+        <VisualState x:Name="FiltersBelow">
+          <VisualState.StateTriggers>
+            <AdaptiveTrigger MinWindowWidth="0" />
+          </VisualState.StateTriggers>
+          <VisualState.Setters>
+            <Setter Target="SearchBox.(Grid.ColumnSpan)" Value="2" />
+            <Setter Target="FiltersGrid.(Grid.Row)" Value="1" />
+            <Setter Target="FiltersGrid.(Grid.Column)" Value="0" />
+            <Setter Target="FiltersGrid.(Grid.ColumnSpan)" Value="2" />
+            <Setter Target="EnvironmentCol.Width" Value="*" />
+            <Setter Target="KindCol.Width" Value="*" />
+            <Setter Target="StateCol.Width" Value="*" />
+            <Setter Target="EnvironmentFilter.HorizontalAlignment" Value="Stretch" />
+            <Setter Target="KindFilter.HorizontalAlignment" Value="Stretch" />
+            <Setter Target="StateFilter.HorizontalAlignment" Value="Stretch" />
+          </VisualState.Setters>
+        </VisualState>
+      </VisualStateGroup>
+    </VisualStateManager.VisualStateGroups>
+
   <ScrollViewer Style="{StaticResource PageScrollViewerStyle}">
     <!-- One left edge: the column starts at the page gutter, like the title in the shell header. -->
     <Grid>
@@ -135,8 +218,19 @@
         </TransitionCollection>
       </StackPanel.ChildrenTransitions>
 
-      <Grid>
-        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+      <!-- Top buttons; in selection mode the selection bar takes their place -->
+      <Grid MinHeight="40">
+        <StackPanel
+            Orientation="Horizontal"
+            Spacing="8"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Center"
+            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
+          <Button
+              x:Name="SelectButton"
+              x:Uid="/Connections/SelectButton"
+              Command="{x:Bind ViewModel.StartSelectionCommand}"
+              Click="Select_Click" />
           <Button
               x:Uid="/Connections/ExportButton"
               Click="Export_Click" />
@@ -148,6 +242,77 @@
               Style="{StaticResource AccentButtonStyle}"
               Click="NewConnection_Click" />
         </StackPanel>
+
+        <!-- Selection bar: select all, counter, bulk actions (they overflow into "..." when narrow), Cancelar -->
+        <Grid
+            ColumnSpacing="16"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <CheckBox
+              x:Name="SelectAllBox"
+              x:Uid="/Connections/SelectAll"
+              VerticalAlignment="Center"
+              IsChecked="{x:Bind ViewModel.SelectAllState, Mode=OneWay}"
+              Command="{x:Bind ViewModel.ToggleSelectAllCommand}" />
+          <TextBlock
+              Grid.Column="1"
+              Text="{x:Bind ViewModel.SelectionText, Mode=OneWay}"
+              Style="{StaticResource BodyTextBlockStyle}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              VerticalAlignment="Center" />
+          <CommandBar
+              Grid.Column="2"
+              HorizontalAlignment="Right"
+              VerticalAlignment="Center"
+              Background="Transparent"
+              DefaultLabelPosition="Right"
+              OverflowButtonVisibility="Auto">
+            <AppBarButton x:Uid="/Connections/BulkTest" Command="{x:Bind ViewModel.TestSelectedCommand}">
+              <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE9D9;" />
+              </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton x:Uid="/Connections/BulkActivate" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
+              <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE823;" />
+              </AppBarButton.Icon>
+              <AppBarButton.Flyout>
+                <MenuFlyout Placement="Bottom">
+                  <MenuFlyoutItem x:Uid="/Connections/ActivateOneHour" Command="{x:Bind ViewModel.ActivateSelectedOneHourCommand}" />
+                  <MenuFlyoutItem x:Uid="/Connections/ActivateFourHours" Command="{x:Bind ViewModel.ActivateSelectedFourHoursCommand}" />
+                  <MenuFlyoutItem x:Uid="/Connections/ActivateEndOfDay" Command="{x:Bind ViewModel.ActivateSelectedEndOfDayCommand}" />
+                  <MenuFlyoutSeparator />
+                  <MenuFlyoutItem x:Uid="/Connections/ActivateUntilOff" Command="{x:Bind ViewModel.ActivateSelectedUntilOffCommand}" />
+                </MenuFlyout>
+              </AppBarButton.Flyout>
+            </AppBarButton>
+            <AppBarButton x:Uid="/Connections/BulkDeactivate" Command="{x:Bind ViewModel.DeactivateSelectedCommand}">
+              <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE7E8;" />
+              </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton x:Uid="/Connections/BulkExport" Command="{x:Bind ViewModel.ExportSelectedCommand}">
+              <AppBarButton.Icon>
+                <FontIcon Glyph="&#xEDE1;" />
+              </AppBarButton.Icon>
+            </AppBarButton>
+            <AppBarButton x:Uid="/Connections/BulkDelete" Command="{x:Bind ViewModel.DeleteSelectedCommand}">
+              <AppBarButton.Icon>
+                <FontIcon Glyph="&#xE74D;" />
+              </AppBarButton.Icon>
+            </AppBarButton>
+          </CommandBar>
+          <Button
+              Grid.Column="3"
+              x:Uid="/Connections/CancelSelection"
+              VerticalAlignment="Center"
+              Click="CancelSelection_Click" />
+        </Grid>
       </Grid>
 
       <!-- Result of the last export or import -->
@@ -164,6 +329,66 @@
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextWrapping="Wrap"
             IsTextSelectionEnabled="True" />
+      </StackPanel>
+
+      <!-- Search and filters; "N de M" below while something is filtered -->
+      <StackPanel
+          Spacing="8"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasConnections), Mode=OneWay}">
+        <Grid ColumnSpacing="8" RowSpacing="8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <AutoSuggestBox
+              x:Name="SearchBox"
+              x:Uid="/Connections/SearchBox"
+              QueryIcon="Find"
+              VerticalAlignment="Center"
+              Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}" />
+          <Grid x:Name="FiltersGrid" Grid.Column="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition x:Name="EnvironmentCol" Width="Auto" />
+              <ColumnDefinition x:Name="KindCol" Width="Auto" />
+              <ColumnDefinition x:Name="StateCol" Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <ComboBox
+                x:Name="EnvironmentFilter"
+                x:Uid="/Connections/EnvironmentFilter"
+                MinWidth="160"
+                VerticalAlignment="Center"
+                DisplayMemberPath="Text"
+                ItemsSource="{x:Bind ViewModel.EnvironmentOptions}"
+                SelectedItem="{x:Bind ViewModel.SelectedEnvironment, Mode=TwoWay}" />
+            <ComboBox
+                x:Name="KindFilter"
+                Grid.Column="1"
+                x:Uid="/Connections/KindFilter"
+                MinWidth="140"
+                VerticalAlignment="Center"
+                DisplayMemberPath="Text"
+                ItemsSource="{x:Bind ViewModel.KindOptions}"
+                SelectedItem="{x:Bind ViewModel.SelectedKind, Mode=TwoWay}" />
+            <ComboBox
+                x:Name="StateFilter"
+                Grid.Column="2"
+                x:Uid="/Connections/StateFilter"
+                MinWidth="150"
+                VerticalAlignment="Center"
+                DisplayMemberPath="Text"
+                ItemsSource="{x:Bind ViewModel.StateOptions}"
+                SelectedItem="{x:Bind ViewModel.SelectedState, Mode=TwoWay}" />
+          </Grid>
+        </Grid>
+        <TextBlock
+            Text="{x:Bind ViewModel.CountText, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.CountText), Mode=OneWay}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </StackPanel>
 
       <!-- Empty state -->
@@ -197,6 +422,25 @@
             Click="NewConnection_Click" />
       </StackPanel>
 
+      <!-- Nothing matches the search and filters -->
+      <StackPanel
+          Spacing="12"
+          Margin="0,32,0,0"
+          HorizontalAlignment="Center"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasNoMatches), Mode=OneWay}">
+        <FontIcon
+            Glyph="&#xE721;"
+            FontSize="32"
+            HorizontalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+        <TextBlock
+            x:Uid="/Connections/NoMatches"
+            Style="{StaticResource BodyTextBlockStyle}"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center" />
+      </StackPanel>
+
       <!-- Cards -->
       <ItemsControl
           ItemsSource="{x:Bind ViewModel.Items}"
@@ -217,4 +461,5 @@
     </StackPanel>
     </Grid>
   </ScrollViewer>
+  </Grid>
 </Page>

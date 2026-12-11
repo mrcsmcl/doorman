@@ -64,7 +64,8 @@ memória só o tempo necessário.
 | 3.4 | Exportar e importar JSON (com ou sem senhas) e Copiar senha | `feature/exportar-json` | Security, App (Conexões, editor) | 3.2, 3.3 |
 | 3.5 | Configurar a IA com um clique e trocar o token | `feature/configurar-ia` | App (Clientes de IA, serviço de configuração) | 3.0 |
 | 3.6 | `find_columns` e `get_source` | `feature/colunas-e-codigo` | Providers (metadados), Gateway, Mcp | 3.0 |
-| 3.7 | Bandeja, busca nas Conexões, Testar todas, Painel e correção do Em uso | `feature/bandeja-e-telas` | App (bandeja, Conexões, Painel, Em uso), Storage (estatísticas) | 3.4 |
+| 3.7a | Tela Conexões: busca, filtros, testar pelo cartão e ações em massa | `feature/tela-conexoes` | App (Conexões), Core (busca) | 3.0 |
+| 3.7b | Bandeja, Painel e correção do Em uso | `feature/bandeja-e-telas` | App (bandeja, Painel, Em uso), Storage (estatísticas) | 3.4 |
 | 3.8 | Consultas salvas | `feature/consultas-salvas` | Storage, Providers (parâmetros), Gateway, Mcp, App (tela nova) | 3.6 |
 | 3.9 | Máscara pelo conteúdo | `feature/mascara-conteudo` | Gateway (máscara), App (Permissões) | 3.6 |
 | 3.10 | Usuário separado para gravações | `feature/usuario-escrita` | Gateway, Providers (privilégios), editor, formatos | 3.4, 3.8, 3.9 |
@@ -82,7 +83,7 @@ memória só o tempo necessário.
 1. **3.0** (revisor).
 2. **Onda A**, em paralelo: 3.1, 3.2, 3.3, 3.5, 3.6.
 3. **Onda B**, em paralelo: 3.4 (depois da 3.2 e da 3.3), 3.8 e 3.9 (depois da 3.6), 3.17 (depois da 3.1).
-4. **Onda C**, em paralelo: 3.7 (depois da 3.4) e 3.10 (depois da 3.4, 3.8 e 3.9).
+4. **Onda C**, em paralelo: 3.7b (depois da 3.4) e 3.10 (depois da 3.4, 3.8 e 3.9).
 5. **Onda D**, duas filas em paralelo: **3.11 → 3.12 → 3.13** (aprovação) e **3.14 → 3.15** (bancos novos).
 6. **3.16** depois de todas as fases com tela (traduz tudo de uma vez).
 7. **3.18**.
@@ -142,7 +143,7 @@ ferramenta MCP nova é registrada; toda chave nova de enum entra no `Enums.resw`
 - `RunningQuery.State` (`RunningQueryState { Running, AwaitingApproval }`) e
   `IActivityMonitor.SetState(queryId, state)`: o gateway marca `AwaitingApproval` durante a espera da prévia.
 - `HistoryEntry.EstimatedRows` (`long?`) e `HistoryEntry.ViaGrant` (`bool`).
-- `HistoryStats.SlowestToday` (5 pedidos mais lentos) e `BlockedByClient` (contagem por cliente, hoje) (3.7).
+- `HistoryStats.SlowestToday` (5 pedidos mais lentos) e `BlockedByClient` (contagem por cliente, hoje) (3.7b).
 
 **Consultas salvas** (3.8)
 
@@ -373,18 +374,40 @@ Commit: `Configuração automática das IAs`.
 
 Commit: `Busca de colunas e código-fonte de objetos`.
 
-## 3.7 — Bandeja e telas
+## 3.7a — Tela Conexões: busca, teste e ações em massa
+
+Pedido do dono (11/12): pesquisar, testar sem abrir a configuração e agir em várias conexões de uma vez.
+
+- **Busca** no topo: nome, descrição e endereço (servidor, serviço, fonte de dados, alias TNS), sem diferenciar
+  maiúsculas nem acentos. **Filtros** de ambiente, tipo e estado (ativas/inativas). Mostra "N de M" e uma
+  mensagem quando nada bate. A regra de busca fica no Core (pura, com testes).
+- **Testar pelo cartão**: item **Testar conexão** no menu "…", com o mesmo `ConnectionChecker` do editor e a
+  senha guardada. O resultado fica no cartão (conectou em N ms, ou a falha resumida com o detalhe na dica)
+  até a próxima mudança da conexão.
+- **Modo de seleção**: botão **Selecionar** põe uma caixa em cada cartão; **Selecionar tudo** marca só o que o
+  filtro mostra; contador de selecionadas; **Esc** ou **Cancelar** sai. Ações:
+  - **Testar** (no máximo 4 ao mesmo tempo, resultado em cada cartão; sair da tela cancela);
+  - **Ativar por ▸** (1 h, 4 h, até o fim do dia, até desligar) e **Desativar**;
+  - **Exportar** (abre a exportação só com as selecionadas marcadas);
+  - **Excluir** (uma confirmação com os nomes; as de produção em destaque). Cada exclusão segue o mesmo
+    caminho da exclusão de uma conexão (eventos, consultas salvas).
+- Nada muda no Storage nem no MCP.
+
+**Testes**: regra de busca (acentos, maiúsculas, campos, filtros combinados) no Core; exportação com
+pré-seleção; prints da tela em lista, filtrada, em seleção e com resultado de teste.
+
+Commit: `Tela Conexões com busca, teste e ações em massa`.
+
+## 3.7b — Bandeja, Painel e Em uso
 
 - **Bandeja**: menu **Conexões ▸** com cada conexão → Ativar 1 h / 4 h / até o fim do dia / Desativar;
   **Pausar tudo** / **Retomar**; **Abrir**; **Sair**. Cofre bloqueado: itens desligados e **Desbloquear**.
-- **Conexões**: busca (nome, descrição, endereço), filtros de ambiente e tipo, **Testar todas** (no máximo 4
-  ao mesmo tempo, resultado no cartão).
 - **Painel**: "Mais lentas hoje" e "Bloqueios por cliente".
 - **Em uso**: pedido em `AwaitingApproval` aparece só como aprovação pendente.
 
-**Testes**: filtros e busca no VM; consultas de estatística no Storage; estado no monitor de atividade.
+**Testes**: consultas de estatística no Storage; estado no monitor de atividade.
 
-Commit: `Bandeja com conexões, busca e melhorias das telas`.
+Commit: `Bandeja com conexões e melhorias do Painel e do Em uso`.
 
 ## 3.8 — Consultas salvas
 
