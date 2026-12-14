@@ -175,6 +175,24 @@
   <data name="Masked.Description" xml:space="preserve">
     <value>Um padrão por linha. Aceita *.</value>
   </data>
+  <data name="MaskContent.Header" xml:space="preserve">
+    <value>Mascarar pelo conteúdo</value>
+  </data>
+  <data name="MaskContent.Description" xml:space="preserve">
+    <value>Em qualquer coluna, pelo valor.</value>
+  </data>
+  <data name="MaskCpf.Content" xml:space="preserve">
+    <value>CPF</value>
+  </data>
+  <data name="MaskCnpj.Content" xml:space="preserve">
+    <value>CNPJ</value>
+  </data>
+  <data name="MaskEmail.Content" xml:space="preserve">
+    <value>E-mail</value>
+  </data>
+  <data name="MaskPhone.Content" xml:space="preserve">
+    <value>Telefone</value>
+  </data>
   <data name="RestoreDefaults.Content" xml:space="preserve">
     <value>Restaurar padrão</value>
   </data>

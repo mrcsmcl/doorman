@@ -311,8 +311,10 @@ Fonte de SQL: Cascadia Mono.
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
-   mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
+   mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
    privilégios** (lista o que o usuário pode gravar).
+
+   **Máscara pelo conteúdo** (`ContentMasker`, no `ColumnMasker.Apply`, depois da máscara por nome): vale em todo resultado com linhas que vai para a IA. CPF e CNPJ só com dígitos verificadores válidos (formatados ou só dígitos; dígitos todos iguais não valem); textos são varridos e o trecho achado é trocado, número inteiro (`long`, `decimal` sem fração...) é conferido inteiro, completado com zeros à esquerda a partir de 9 dígitos (CPF) ou 12 (CNPJ). Telefone só com sinal de formatação: `+55`, DDD entre parênteses, `DD 9XXXX-XXXX` ou `9XXXX-XXXX`; dígitos soltos nunca. Os dígitos viram `*` e a pontuação fica (`***.***.***-**`); e-mail vira `***@***`. Colunas com valor mascarado pelo conteúdo entram em `maskedColumns`.
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
    sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
    aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
