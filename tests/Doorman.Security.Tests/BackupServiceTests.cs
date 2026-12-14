@@ -247,7 +247,8 @@ internal static class FormatSamples
         return instance;
     }
 
-    public static void AssertSurvives(object original, object restored, ISet<string> exclusions)
+    /// <param name="format">Where a missing property must be added, for the failure message.</param>
+    public static void AssertSurvives(object original, object restored, ISet<string> exclusions, string format = "BackupService")
     {
         var type = original.GetType();
         var defaults = NewDefault(type);
@@ -264,7 +265,7 @@ internal static class FormatSamples
                 $"{type.Name}.{property.Name}: the test value equals the default; fix the test value generator.");
             Assert.True(
                 Same(before, property.GetValue(restored)),
-                $"{type.Name}.{property.Name} does not survive a backup and a read. Make sure BackupService carries it " +
+                $"{type.Name}.{property.Name} does not survive a write and a read. Make sure {format} carries it " +
                 "or add it to the exclusion list with a reason.");
         }
     }

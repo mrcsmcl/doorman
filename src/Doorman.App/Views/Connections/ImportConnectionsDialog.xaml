@@ -53,6 +53,11 @@
                 Text="{x:Bind PasswordText, Mode=OneTime}"
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock
+                Text="{x:Bind QueriesText, Mode=OneTime}"
+                Visibility="{x:Bind shared:UiBindings.TextToVisibility(QueriesText), Mode=OneTime}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           </StackPanel>
 
           <!-- Name conflict -->

@@ -160,6 +160,14 @@
                       <FontIcon Glyph="&#xE8C8;" />
                     </MenuFlyoutItem.Icon>
                   </MenuFlyoutItem>
+                  <MenuFlyoutItem
+                      x:Uid="/Connections/MenuCopyPassword"
+                      Command="{x:Bind CopyPasswordCommand}"
+                      Visibility="{x:Bind local:ViewHelpers.ToVisibility(CanCopyPassword), Mode=OneWay}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE8D7;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
                   <MenuFlyoutSeparator />
                   <MenuFlyoutItem x:Uid="/Connections/MenuDelete" Command="{x:Bind DeleteCommand}">
                     <MenuFlyoutItem.Icon>
@@ -231,12 +239,23 @@
               x:Uid="/Connections/SelectButton"
               Command="{x:Bind ViewModel.StartSelectionCommand}"
               Click="Select_Click" />
-          <Button
-              x:Uid="/Connections/ExportButton"
-              Click="Export_Click" />
-          <Button
-              x:Uid="/Connections/ImportButton"
-              Click="Import_Click" />
+          <DropDownButton x:Uid="/Connections/ExportButton">
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="Bottom">
+                <MenuFlyoutItem x:Uid="/Connections/ExportMenuDoorman" Click="Export_Click" />
+                <MenuFlyoutItem x:Uid="/Connections/ExportMenuJson" Click="ExportJson_Click" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
+          <DropDownButton x:Uid="/Connections/ImportButton">
+            <DropDownButton.Flyout>
+              <MenuFlyout Placement="Bottom">
+                <MenuFlyoutItem x:Uid="/Connections/ImportMenuDoorman" Click="ImportDoorman_Click" />
+                <MenuFlyoutItem x:Uid="/Connections/ImportMenuTns" Click="ImportTns_Click" />
+                <MenuFlyoutItem x:Uid="/Connections/ImportMenuJson" Click="ImportJson_Click" />
+              </MenuFlyout>
+            </DropDownButton.Flyout>
+          </DropDownButton>
           <Button
               x:Uid="/Connections/NewConnection"
               Style="{StaticResource AccentButtonStyle}"
@@ -296,10 +315,16 @@
                 <FontIcon Glyph="&#xE7E8;" />
               </AppBarButton.Icon>
             </AppBarButton>
-            <AppBarButton x:Uid="/Connections/BulkExport" Command="{x:Bind ViewModel.ExportSelectedCommand}">
+            <AppBarButton x:Uid="/Connections/BulkExport" IsEnabled="{x:Bind ViewModel.HasSelection, Mode=OneWay}">
               <AppBarButton.Icon>
                 <FontIcon Glyph="&#xEDE1;" />
               </AppBarButton.Icon>
+              <AppBarButton.Flyout>
+                <MenuFlyout Placement="Bottom">
+                  <MenuFlyoutItem x:Uid="/Connections/ExportMenuDoorman" Command="{x:Bind ViewModel.ExportSelectedCommand}" />
+                  <MenuFlyoutItem x:Uid="/Connections/ExportMenuJson" Command="{x:Bind ViewModel.ExportSelectedJsonCommand}" />
+                </MenuFlyout>
+              </AppBarButton.Flyout>
             </AppBarButton>
             <AppBarButton x:Uid="/Connections/BulkDelete" Command="{x:Bind ViewModel.DeleteSelectedCommand}">
               <AppBarButton.Icon>

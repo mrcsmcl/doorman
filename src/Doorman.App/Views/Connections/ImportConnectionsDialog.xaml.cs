@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 
 namespace Doorman.App.Views;
 
-/// <summary>Preview of a ".doorman" file: which connections to import and what to do with name conflicts.</summary>
+/// <summary>Preview of a ".doorman" or JSON file: which connections to import and what to do with name conflicts.</summary>
 public sealed partial class ImportConnectionsDialog : ContentDialog
 {
     public ImportConnectionsDialog(ConnectionImportViewModel viewModel)
