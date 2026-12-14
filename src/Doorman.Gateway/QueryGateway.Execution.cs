@@ -7,7 +7,11 @@ using Doorman.Core;
 public sealed partial class QueryGateway
 {
     /// <summary>Builds the provider request for the analysed statements, with the connection's limits.</summary>
-    private static ExecutionRequest BuildRequest(ConnectionProfile profile, SqlAnalysis analysis, int? maxRows) =>
+    private static ExecutionRequest BuildRequest(
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? maxRows,
+        IReadOnlyDictionary<string, object?>? parameters = null) =>
         new()
         {
             Statements = analysis.Statements,
@@ -15,6 +19,7 @@ public sealed partial class QueryGateway
             MaxRows = ClampMaxRows(maxRows, profile.Rules.MaxRows),
             TimeoutSeconds = profile.Rules.TimeoutSeconds,
             MaxAffectedRows = profile.Rules.MaxAffectedRows,
+            Parameters = parameters ?? new Dictionary<string, object?>(),
         };
 
     /// <summary>
@@ -27,9 +32,10 @@ public sealed partial class QueryGateway
         ConnectionProfile profile,
         SqlAnalysis analysis,
         int? maxRows,
-        CancellationToken callerToken)
+        CancellationToken callerToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        var request = BuildRequest(profile, analysis, maxRows);
+        var request = BuildRequest(profile, analysis, maxRows, parameters);
         return RunProviderAsync(
             trace,
             profile,
@@ -50,9 +56,10 @@ public sealed partial class QueryGateway
         ConnectionProfile profile,
         SqlAnalysis analysis,
         int? maxRows,
-        CancellationToken callerToken)
+        CancellationToken callerToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        var request = BuildRequest(profile, analysis, maxRows);
+        var request = BuildRequest(profile, analysis, maxRows, parameters);
         ApprovalDecision? decision = null;
         var waited = false;
 

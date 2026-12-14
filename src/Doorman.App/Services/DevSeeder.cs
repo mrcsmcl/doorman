@@ -1,4 +1,5 @@
 using Doorman.Core;
+using Doorman.Gateway;
 
 namespace Doorman.App.Services;
 
@@ -110,6 +111,8 @@ internal static class DevSeeder
         clients.Save(claude);
         clients.Save(cursor);
 
+        SeedSavedQueries(services.Get<ISavedQueryRepository>(), development, staging, now);
+
         SeedHistory(services.Get<IHistoryRepository>(), vault, now, development, staging, claude, cursor);
 
         var events = services.Get<IEventLog>();
@@ -119,6 +122,39 @@ internal static class DevSeeder
         events.Add(AppEventType.ClientCreated, claude.Name);
         events.Add(AppEventType.ClientCreated, cursor.Name);
         events.Add(AppEventType.PermissionsChanged, development.Name);
+        events.Add(AppEventType.SavedQueryChanged, "PEDIDOS_DO_CLIENTE");
+    }
+
+    private static void SeedSavedQueries(
+        ISavedQueryRepository queries, ConnectionProfile development, ConnectionProfile staging, DateTimeOffset now)
+    {
+        const string StockSql = "SELECT PRODUTO, SALDO FROM ESTOQUE WHERE SALDO < @MINIMO ORDER BY SALDO";
+        queries.Save(new SavedQuery
+        {
+            Name = "PEDIDOS_DO_CLIENTE",
+            Description = "Pedidos de um cliente a partir de uma data",
+            ConnectionId = development.Id,
+            Sql = "SELECT ID, DATA_PEDIDO, VALOR FROM PEDIDOS WHERE CLIENTE_ID = :CLIENTE_ID AND DATA_PEDIDO >= :DESDE ORDER BY DATA_PEDIDO DESC",
+            Parameters = new[]
+            {
+                new SavedQueryParameter { Name = "CLIENTE_ID", Type = SavedQueryParameterType.Number },
+                new SavedQueryParameter { Name = "DESDE", Type = SavedQueryParameterType.Date, Required = false, DefaultValue = "2026-01-01" },
+            },
+            CreatedAt = now.AddDays(-3),
+            UpdatedAt = now.AddDays(-3),
+        });
+        queries.Save(new SavedQuery
+        {
+            Name = "ESTOQUE_BAIXO",
+            Description = "Produtos abaixo do estoque mínimo",
+            ConnectionId = staging.Id,
+            Sql = StockSql,
+            Parameters = new[] { new SavedQueryParameter { Name = "MINIMO", Type = SavedQueryParameterType.Number, DefaultValue = "10" } },
+            SkipApproval = true,
+            ApprovedSqlHash = SavedQueryBinder.HashSql(StockSql),
+            CreatedAt = now.AddDays(-1),
+            UpdatedAt = now.AddDays(-1),
+        });
     }
 
     private static void SeedHistory(

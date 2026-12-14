@@ -104,6 +104,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<ConnectionEditorViewModel>();
         services.AddTransient<PermissionsViewModel>();
         services.AddTransient<ClientsViewModel>();
+        services.AddTransient<SavedQueriesViewModel>();
         services.AddTransient<ActivityViewModel>();
         services.AddTransient<HistoryViewModel>();
         services.AddTransient<SettingsViewModel>();

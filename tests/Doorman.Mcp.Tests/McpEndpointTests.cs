@@ -87,18 +87,25 @@ public sealed class McpEndpointTests
         var tools = await mcp.ListToolsAsync(cancellationToken: Ct());
 
         Assert.Equal(
-            new[] { "describe_table", "execute_sql", "explain_query", "find_columns", "get_source", "list_connections", "list_tables", "run_query" },
+            new[]
+            {
+                "describe_table", "execute_sql", "explain_query", "find_columns", "get_source", "list_connections",
+                "list_saved_queries", "list_tables", "run_query", "run_saved_query",
+            },
             tools.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray());
 
-        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query", "find_columns", "get_source" })
+        foreach (var name in new[] { "list_connections", "list_tables", "describe_table", "run_query", "explain_query", "find_columns", "get_source", "list_saved_queries" })
         {
             var annotations = tools.Single(t => t.Name == name).ProtocolTool.Annotations;
             Assert.True(annotations?.ReadOnlyHint == true, $"{name} should be read-only");
         }
 
-        var execute = tools.Single(t => t.Name == "execute_sql").ProtocolTool.Annotations;
-        Assert.True(execute?.DestructiveHint == true);
-        Assert.False(execute?.ReadOnlyHint == true);
+        foreach (var name in new[] { "execute_sql", "run_saved_query" })
+        {
+            var write = tools.Single(t => t.Name == name).ProtocolTool.Annotations;
+            Assert.True(write?.DestructiveHint == true, $"{name} should be destructive");
+            Assert.False(write?.ReadOnlyHint == true);
+        }
     }
 
     [Fact]
@@ -146,6 +153,77 @@ public sealed class McpEndpointTests
         Assert.False(payload["truncated"]!.GetValue<bool>());
         Assert.Equal("CPF", payload["columns"]![0]!["column"]!.GetValue<string>());
         Assert.Equal(("%CPF%", "APP"), harness.Gateway.ColumnCalls.Single());
+    }
+
+    [Fact]
+    public async Task ListSavedQueriesReturnsNamesAndParametersWithoutSql()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (_, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "list_saved_queries",
+            new Dictionary<string, object?> { ["connection"] = "VENDAS-DEV" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var payload = System.Text.Json.Nodes.JsonNode.Parse(TextOf(result))!.AsObject();
+        var query = payload["savedQueries"]![0]!.AsObject();
+        Assert.Equal("PEDIDOS_DO_CLIENTE", query["name"]!.GetValue<string>());
+        Assert.Equal("VENDAS-DEV", query["connection"]!.GetValue<string>());
+        Assert.Equal("number", query["parameters"]![0]!["type"]!.GetValue<string>());
+        Assert.False(query.ContainsKey("sql"));
+        Assert.Equal("VENDAS-DEV", harness.Gateway.SavedQueryListCalls.Single());
+    }
+
+    [Fact]
+    public async Task RunSavedQueryPassesTypedParameterValues()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (_, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "run_saved_query",
+            new Dictionary<string, object?>
+            {
+                ["name"] = "PEDIDOS_DO_CLIENTE",
+                ["parameters"] = new Dictionary<string, object?>
+                {
+                    ["CLIENTE_ID"] = 42,
+                    ["VALOR"] = 1.5,
+                    ["NOME"] = "ana",
+                    ["INICIO"] = "2026-01-31",
+                    ["NADA"] = null,
+                },
+            },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        var (name, values) = harness.Gateway.SavedQueryRuns.Single();
+        Assert.Equal("PEDIDOS_DO_CLIENTE", name);
+        Assert.Equal(42L, values["CLIENTE_ID"]);
+        Assert.Equal(1.5m, values["VALOR"]);
+        Assert.Equal("ana", values["NOME"]);
+        Assert.Equal("2026-01-31", values["INICIO"]);
+        Assert.Null(values["NADA"]);
+    }
+
+    [Fact]
+    public async Task RunSavedQueryWithoutParametersSendsAnEmptySet()
+    {
+        await using var harness = await Harness.StartAsync(requireToken: true);
+        var (_, token) = harness.AddClient();
+        await using var mcp = await ConnectAsync(harness.Port, token);
+
+        var result = await mcp.CallToolAsync(
+            "run_saved_query",
+            new Dictionary<string, object?> { ["name"] = "PEDIDOS_DO_CLIENTE" },
+            cancellationToken: Ct());
+
+        Assert.True(result.IsError != true);
+        Assert.Empty(harness.Gateway.SavedQueryRuns.Single().Parameters);
     }
 
     [Fact]

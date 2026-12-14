@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Doorman.Core;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +9,7 @@ using ModelContextProtocol.Server;
 namespace Doorman.Mcp;
 
 /// <summary>
-/// The eight MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
+/// The ten MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
 /// <see cref="ClientContext"/>, recorded by the activity monitor and then decided by <see cref="IQueryGateway"/>.
 /// </summary>
 [McpServerToolType]
@@ -172,6 +173,43 @@ public sealed class DoormanTools
         InvokeAsync(
             server,
             context => _gateway.ExecuteSqlAsync(context, connection, sql, maxRows, cancellationToken),
+            (result, _) => ResultShaper.Execution(result));
+
+    /// <summary>Lists the saved queries this client may run.</summary>
+    [McpServerTool(Name = "list_saved_queries", Title = "List saved queries", ReadOnly = true)]
+    [Description(
+        "Lists the saved queries the user prepared in Doorman, with name, description, connection and " +
+        "parameters (name, type text, number or date, whether required, default). Run one with " +
+        "run_saved_query. The SQL itself is not shown. Only queries on connections this client may use are listed.")]
+    public Task<CallToolResult> ListSavedQueriesAsync(
+        McpServer server,
+        [Description("Optional connection name, as returned by list_connections, to list only its saved queries.")]
+        string? connection = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ListSavedQueriesAsync(context, connection, cancellationToken),
+            (queries, _) => ResultShaper.SavedQueries(queries));
+
+    /// <summary>Runs a saved query by name with parameters.</summary>
+    [McpServerTool(Name = "run_saved_query", Title = "Run saved query", Destructive = true)]
+    [Description(
+        "Runs a saved query by name, binding the parameters you pass (values are never pasted into the SQL). " +
+        "The same rules as execute_sql apply: the connection's permissions, a read-only client and the user's " +
+        "approval, which can take up to a few minutes unless the user switched it off for that query. " +
+        "Results may be truncated and some columns masked. Numbers may be JSON numbers; dates are text as " +
+        "yyyy-MM-dd or yyyy-MM-ddTHH:mm:ss. A missing required parameter or a value of the wrong type is refused. " +
+        "You cannot create or change saved queries.")]
+    public Task<CallToolResult> RunSavedQueryAsync(
+        McpServer server,
+        [Description("Saved query name, as returned by list_saved_queries.")] string name,
+        [Description("Values by parameter name, for example {\"CLIENT_ID\": 42}. Omit it when the query has no parameters.")]
+        Dictionary<string, JsonElement>? parameters = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.RunSavedQueryAsync(
+                context, name, ResultShaper.ToParameterValues(parameters), cancellationToken),
             (result, _) => ResultShaper.Execution(result));
 
     private async Task<CallToolResult> InvokeAsync<T>(

@@ -68,14 +68,31 @@ public sealed class PrivilegeAndValidationTests
     }
 
     [Fact]
-    public void Validate_RejectsBoundParametersUntilTheyAreSupported()
+    public void Validate_AcceptsBoundParameters()
     {
         var request = Request(StatementKind.Select) with
         {
-            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
+            Parameters = new Dictionary<string, object?> { ["id"] = 1, ["NOME_2"] = null },
         };
 
-        Assert.Throws<NotSupportedException>(() => ExecutionRunner.Validate(request));
+        ExecutionRunner.Validate(request);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1id")]
+    [InlineData("a b")]
+    [InlineData("a;DROP")]
+    [InlineData("@id")]
+    [InlineData(":id")]
+    public void Validate_RejectsParameterNamesThatAreNotPlainIdentifiers(string name)
+    {
+        var request = Request(StatementKind.Select) with
+        {
+            Parameters = new Dictionary<string, object?> { [name] = 1 },
+        };
+
+        Assert.Throws<ArgumentException>(() => ExecutionRunner.Validate(request));
     }
 
     [Fact]
@@ -90,16 +107,11 @@ public sealed class PrivilegeAndValidationTests
 
     [Theory]
     [MemberData(nameof(Providers))]
-    public async Task Providers_refuse_parameters_and_samples_before_connecting(IDatabaseProvider provider)
+    public async Task Providers_refuse_samples_before_connecting(IDatabaseProvider provider)
     {
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
-        var withParameters = Request(StatementKind.Select) with
-        {
-            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
-        };
         var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = 3 };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withParameters, default));
         await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withSample, default));
         await Assert.ThrowsAsync<NotSupportedException>(() =>
             provider.ExecuteWithConfirmationAsync(profile, null, withSample, (_, _) => Task.FromResult(true), default));

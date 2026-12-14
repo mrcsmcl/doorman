@@ -101,13 +101,36 @@ internal sealed class FakeGateway : IQueryGateway
         return Task.FromResult(Source);
     }
 
+    public GatewayResult<IReadOnlyList<SavedQuerySummary>> SavedQueries { get; set; } =
+        GatewayResult<IReadOnlyList<SavedQuerySummary>>.Success(
+        [
+            new SavedQuerySummary(
+                "PEDIDOS_DO_CLIENTE",
+                "Pedidos de um cliente",
+                "VENDAS-DEV",
+                [new SavedQueryParameter { Name = "CLIENTE_ID", Type = SavedQueryParameterType.Number, DefaultValue = null }]),
+        ]);
+
+    public List<string?> SavedQueryListCalls { get; } = [];
+
+    public List<(string Name, IReadOnlyDictionary<string, object?> Parameters)> SavedQueryRuns { get; } = [];
+
     public Task<GatewayResult<IReadOnlyList<SavedQuerySummary>>> ListSavedQueriesAsync(
-        ClientContext client, string? connection, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        ClientContext client, string? connection, CancellationToken cancellationToken)
+    {
+        Seen.Enqueue(client);
+        SavedQueryListCalls.Add(connection);
+        return Task.FromResult(SavedQueries);
+    }
 
     public Task<GatewayResult<ExecutionResult>> RunSavedQueryAsync(
         ClientContext client, string name, IReadOnlyDictionary<string, object?> parameters,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        Seen.Enqueue(client);
+        SavedQueryRuns.Add((name, parameters));
+        return Task.FromResult(Execution);
+    }
 
     public Task<GatewayResult<TableDescription>> DescribeTableAsync(
         ClientContext client, string connection, string table, CancellationToken cancellationToken)

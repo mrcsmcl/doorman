@@ -63,6 +63,65 @@ internal static class ResultShaper
         return new JsonObject { ["connections"] = items };
     }
 
+    internal static JsonObject SavedQueries(IReadOnlyList<SavedQuerySummary> queries)
+    {
+        var items = new JsonArray();
+        foreach (var query in queries)
+        {
+            var parameters = new JsonArray();
+            foreach (var parameter in query.Parameters)
+            {
+                parameters.Add(new JsonObject
+                {
+                    ["name"] = parameter.Name,
+                    ["type"] = parameter.Type.ToString().ToLowerInvariant(),
+                    ["required"] = parameter.Required,
+                    ["defaultValue"] = parameter.DefaultValue,
+                });
+            }
+
+            items.Add(new JsonObject
+            {
+                ["name"] = query.Name,
+                ["description"] = query.Description,
+                ["connection"] = query.ConnectionName,
+                ["parameters"] = parameters,
+            });
+        }
+
+        return new JsonObject { ["savedQueries"] = items };
+    }
+
+    /// <summary>
+    /// The arguments of run_saved_query as plain values for the gateway: text, long, decimal and null. Booleans,
+    /// objects and arrays are passed on as they are, so that the gateway refuses them as the wrong type.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, object?> ToParameterValues(IReadOnlyDictionary<string, JsonElement>? arguments)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (arguments is null)
+        {
+            return values;
+        }
+
+        foreach (var (name, element) in arguments)
+        {
+            values[name] = element.ValueKind switch
+            {
+                JsonValueKind.String => element.GetString(),
+                JsonValueKind.Number when element.TryGetInt64(out var integer) => integer,
+                JsonValueKind.Number when element.TryGetDecimal(out var number) => number,
+                JsonValueKind.Number => element.GetDouble(),
+                JsonValueKind.Null or JsonValueKind.Undefined => null,
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => element,
+            };
+        }
+
+        return values;
+    }
+
     internal static JsonObject Tables(IReadOnlyList<TableInfo> tables)
     {
         var items = new JsonArray();

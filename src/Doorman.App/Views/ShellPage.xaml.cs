@@ -16,6 +16,7 @@ public sealed partial class ShellPage : Page
         ["Permissions"] = typeof(PermissionsPage),
         ["Clients"] = typeof(ClientsPage),
         ["Activity"] = typeof(ActivityPage),
+        ["SavedQueries"] = typeof(SavedQueriesPage),
         ["History"] = typeof(HistoryPage),
         ["Settings"] = typeof(SettingsPage),
     };

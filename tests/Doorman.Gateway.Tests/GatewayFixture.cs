@@ -24,6 +24,7 @@ internal sealed class GatewayFixture
             Approvals,
             Activity,
             History,
+            SavedQueries,
             Settings,
             Time,
             NullLogger<QueryGateway>.Instance);
@@ -46,6 +47,8 @@ internal sealed class GatewayFixture
     public ActivityMonitor Activity { get; }
 
     public FakeHistory History { get; } = new();
+
+    public FakeSavedQueries SavedQueries { get; } = new();
 
     public FakeSettings Settings { get; } = new();
 
