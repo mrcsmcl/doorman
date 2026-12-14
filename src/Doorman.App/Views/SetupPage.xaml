@@ -52,7 +52,51 @@
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           </StackPanel>
 
-          <!-- 2. Protection -->
+          <!-- 2. New vault or restore -->
+          <StackPanel
+              Spacing="12"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsOriginStep), Mode=OneWay}">
+            <TextBlock x:Uid="/Setup/OriginTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+
+            <RadioButton
+                x:Name="NewVaultOption"
+                x:Uid="/Setup/NewVaultOption"
+                GroupName="Origin"
+                IsChecked="True"
+                Checked="OriginOption_Checked"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Padding="16,12">
+              <StackPanel Spacing="4">
+                <TextBlock x:Uid="/Setup/OptionNewTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="/Setup/OptionNewText"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </RadioButton>
+
+            <RadioButton
+                x:Name="RestoreOption"
+                x:Uid="/Setup/RestoreOption"
+                GroupName="Origin"
+                Checked="OriginOption_Checked"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Stretch"
+                Padding="16,12">
+              <StackPanel Spacing="4">
+                <TextBlock x:Uid="/Setup/OptionRestoreTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock
+                    x:Uid="/Setup/OptionRestoreText"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              </StackPanel>
+            </RadioButton>
+          </StackPanel>
+
+          <!-- 3. Protection -->
           <StackPanel
               Spacing="12"
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsProtectionStep), Mode=OneWay}">
@@ -102,7 +146,7 @@
                 IsOpen="{x:Bind ViewModel.ShowNoPasswordWarning, Mode=OneWay}" />
           </StackPanel>
 
-          <!-- 3. Master password (skipped when there is no master password) -->
+          <!-- 4. Master password (skipped when there is no master password) -->
           <StackPanel
               Spacing="12"
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsPasswordStep), Mode=OneWay}">
@@ -145,7 +189,35 @@
                 Message="{x:Bind ViewModel.PasswordError, Mode=OneWay}" />
           </StackPanel>
 
-          <!-- 4. MCP port and start-up -->
+          <!-- 5. Backup file (restoring only) -->
+          <StackPanel
+              Spacing="12"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsBackupStep), Mode=OneWay}">
+            <TextBlock x:Uid="/Setup/BackupTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+            <TextBlock
+                x:Uid="/Setup/BackupText"
+                Style="{StaticResource BodyTextBlockStyle}"
+                TextWrapping="Wrap"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+            <Button
+                x:Uid="/Setup/BackupChooseButton"
+                Click="ChooseBackup_Click" />
+            <TextBlock
+                Text="{x:Bind ViewModel.BackupPath, Mode=OneWay}"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasBackupPath), Mode=OneWay}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                FontFamily="Cascadia Mono"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="True" />
+
+            <PasswordBox
+                x:Uid="/Setup/BackupFilePassword"
+                PasswordChanged="BackupFilePassword_PasswordChanged"
+                MaxLength="256" />
+          </StackPanel>
+
+          <!-- 5. MCP port and start-up -->
           <StackPanel
               Spacing="16"
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsServerStep), Mode=OneWay}">
@@ -215,6 +287,14 @@
               Command="{x:Bind ViewModel.NextCommand}"
               IsEnabled="{x:Bind ViewModel.IsNextEnabled, Mode=OneWay}"
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowNextButton), Mode=OneWay}" />
+
+          <Button
+              Grid.Column="3"
+              x:Uid="/Setup/RestoreButton"
+              Style="{StaticResource AccentButtonStyle}"
+              Command="{x:Bind ViewModel.RestoreCommand}"
+              IsEnabled="{x:Bind ViewModel.IsRestoreEnabled, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowRestoreButton), Mode=OneWay}" />
 
           <Button
               Grid.Column="3"

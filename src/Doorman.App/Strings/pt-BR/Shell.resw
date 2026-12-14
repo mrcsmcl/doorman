@@ -106,4 +106,7 @@ Mova o programa para uma pasta sua ou use --data-dir.</value>
   <data name="UpdateAction.Content" xml:space="preserve">
     <value>Atualizar</value>
   </data>
+  <data name="AutoBackupFailed" xml:space="preserve">
+    <value>O backup automático falhou: {0}</value>
+  </data>
 </root>

@@ -85,8 +85,16 @@ colunas pelo nome), `get_source` (código de views, procedures, functions, packa
 
 ## Backup e compartilhamento
 
-- **Backup**: feche o Doorman (ícone da bandeja → Sair) e copie o `doorman.db`. A cópia abre com a sua senha
-  mestra em qualquer computador; sem senha mestra, só no mesmo usuário do Windows.
+- **Backup completo**: **Configurações → Backup → Fazer backup completo** gera um arquivo `.doorman` protegido
+  por uma senha do arquivo (PBKDF2-SHA256 600.000 + AES-256-GCM, tudo cifrado). Leva as conexões com senhas, os
+  clientes de IA (as IAs continuam com os mesmos tokens), as consultas salvas e as configurações; não leva o
+  histórico. Para voltar: **Substituir tudo por um backup** em Configurações (pede para digitar a confirmação e
+  apaga o que existe; as conexões voltam desativadas) ou **Restaurar de um backup** na primeira execução.
+- **Backup automático**: em **Configurações → Backup**, uma cópia por dia do banco em `doorman-AAAAMMDD-HHmm.db`
+  na pasta escolhida, guardando as últimas N (só arquivos com esse nome são apagados). A cópia abre com a sua
+  senha mestra; sem senha mestra, só no mesmo usuário do Windows. Para voltar uma cópia: feche o Doorman
+  (ícone da bandeja → Sair) e troque o `doorman.db` da pasta de dados (Configurações → Sobre) pela cópia,
+  renomeada para `doorman.db`.
 - **Compartilhar conexões**: **Conexões → Exportar** gera um arquivo `.doorman` com as conexões escolhidas
   (regras e permissões incluídas). As senhas só vão se você marcar **Incluir senhas**, protegidas por uma
   senha do arquivo que você passa ao colega por outro canal. **Importar** traz as conexões desativadas.

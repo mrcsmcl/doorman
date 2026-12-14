@@ -130,12 +130,6 @@
   <data name="OpenDataFolder.Content" xml:space="preserve">
     <value>Abrir pasta</value>
   </data>
-  <data name="BackupReminder.Title" xml:space="preserve">
-    <value>Backup</value>
-  </data>
-  <data name="BackupReminder.Message" xml:space="preserve">
-    <value>Backup: feche o Doorman e copie o doorman.db.</value>
-  </data>
   <data name="LogFolder.Header" xml:space="preserve">
     <value>Logs técnicos</value>
   </data>
@@ -300,5 +294,116 @@
   </data>
   <data name="UpdateStatusNotInstalled" xml:space="preserve">
     <value>Atualização indisponível nesta cópia (não instalada pelo MSI)</value>
+  </data>
+  <data name="SectionBackup.Text" xml:space="preserve">
+    <value>Backup</value>
+  </data>
+  <data name="FullBackup.Header" xml:space="preserve">
+    <value>Backup completo</value>
+  </data>
+  <data name="FullBackup.Description" xml:space="preserve">
+    <value>Conexões com senhas, clientes de IA, consultas salvas e configurações, num arquivo com senha.</value>
+  </data>
+  <data name="FullBackupButton.Content" xml:space="preserve">
+    <value>Fazer backup completo</value>
+  </data>
+  <data name="RestoreBackup.Header" xml:space="preserve">
+    <value>Substituir tudo por um backup</value>
+  </data>
+  <data name="RestoreBackup.Description" xml:space="preserve">
+    <value>Apaga o que existe aqui e traz o conteúdo do arquivo.</value>
+  </data>
+  <data name="RestoreBackupButton.Content" xml:space="preserve">
+    <value>Escolher arquivo</value>
+  </data>
+  <data name="AutoBackup.Header" xml:space="preserve">
+    <value>Backup automático</value>
+  </data>
+  <data name="AutoBackup.Description" xml:space="preserve">
+    <value>Uma cópia por dia.</value>
+  </data>
+  <data name="AutoBackupFolder.Header" xml:space="preserve">
+    <value>Pasta das cópias</value>
+  </data>
+  <data name="AutoBackupFolderButton.Content" xml:space="preserve">
+    <value>Escolher pasta</value>
+  </data>
+  <data name="AutoBackupKeep.Header" xml:space="preserve">
+    <value>Cópias guardadas</value>
+  </data>
+  <data name="AutoBackupFailedBar.Title" xml:space="preserve">
+    <value>Backup automático falhou</value>
+  </data>
+  <data name="BackupNote.Message" xml:space="preserve">
+    <value>A cópia abre com a senha mestra. Sem senha mestra, só neste usuário do Windows.</value>
+  </data>
+  <data name="BackupPasswordText.Text" xml:space="preserve">
+    <value>Esta senha protege o arquivo. Sem ela, não há como abri-lo.</value>
+  </data>
+  <data name="BackupPasswordBox.Header" xml:space="preserve">
+    <value>Senha do arquivo</value>
+  </data>
+  <data name="BackupPasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Pelo menos 8 caracteres</value>
+  </data>
+  <data name="BackupPasswordConfirmBox.Header" xml:space="preserve">
+    <value>Confirmar senha</value>
+  </data>
+  <data name="BackupPasswordConfirmBox.PlaceholderText" xml:space="preserve">
+    <value>Repita a senha</value>
+  </data>
+  <data name="BackupPasswordTitle" xml:space="preserve">
+    <value>Senha do backup</value>
+  </data>
+  <data name="BackupPasswordAction" xml:space="preserve">
+    <value>Continuar</value>
+  </data>
+  <data name="BackupCopies" xml:space="preserve">
+    <value>{0} cópias</value>
+  </data>
+  <data name="AutoBackupNoFolder" xml:space="preserve">
+    <value>Nenhuma pasta escolhida</value>
+  </data>
+  <data name="AutoBackupLast" xml:space="preserve">
+    <value>Último backup: {0}</value>
+  </data>
+  <data name="AutoBackupNever" xml:space="preserve">
+    <value>Nenhuma cópia feita ainda</value>
+  </data>
+  <data name="BackupEventSubject" xml:space="preserve">
+    <value>Completo: {0}</value>
+  </data>
+  <data name="BackupCreated" xml:space="preserve">
+    <value>Backup salvo.</value>
+  </data>
+  <data name="BackupCreateFailed" xml:space="preserve">
+    <value>Não foi possível salvar o backup.</value>
+  </data>
+  <data name="BackupRestored" xml:space="preserve">
+    <value>Backup restaurado. As conexões voltaram desativadas.</value>
+  </data>
+  <data name="BackupInvalid" xml:space="preserve">
+    <value>Este arquivo não é um backup válido.</value>
+  </data>
+  <data name="BackupRestoreFailed" xml:space="preserve">
+    <value>Não foi possível restaurar o backup. Nada foi alterado.</value>
+  </data>
+  <data name="BackupPasswordWrong" xml:space="preserve">
+    <value>Senha incorreta.</value>
+  </data>
+  <data name="ReplaceBackupTitle" xml:space="preserve">
+    <value>Substituir tudo?</value>
+  </data>
+  <data name="ReplaceBackupText" xml:space="preserve">
+    <value>O backup traz {0} conexões, {1} clientes de IA e {2} consultas salvas. Tudo o que existe aqui, inclusive as configurações, será apagado. Não dá para desfazer.</value>
+  </data>
+  <data name="ReplaceBackupConfirm" xml:space="preserve">
+    <value>Substituir</value>
+  </data>
+  <data name="ReplaceBackupWord" xml:space="preserve">
+    <value>SUBSTITUIR</value>
+  </data>
+  <data name="ReplaceBackupInputHeader" xml:space="preserve">
+    <value>Digite {0} para confirmar</value>
   </data>
 </root>

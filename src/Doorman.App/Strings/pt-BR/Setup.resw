@@ -118,4 +118,52 @@
   <data name="NoPasswordOption.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
     <value>Sem senha mestra</value>
   </data>
+  <data name="OriginTitle.Text" xml:space="preserve">
+    <value>O que você quer fazer?</value>
+  </data>
+  <data name="NewVaultOption.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Criar cofre novo</value>
+  </data>
+  <data name="RestoreOption.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Restaurar de um backup</value>
+  </data>
+  <data name="OptionNewTitle.Text" xml:space="preserve">
+    <value>Criar cofre novo</value>
+  </data>
+  <data name="OptionNewText.Text" xml:space="preserve">
+    <value>Começa vazio.</value>
+  </data>
+  <data name="OptionRestoreTitle.Text" xml:space="preserve">
+    <value>Restaurar de um backup</value>
+  </data>
+  <data name="OptionRestoreText.Text" xml:space="preserve">
+    <value>Traz conexões, clientes de IA, consultas salvas e configurações de um backup completo.</value>
+  </data>
+  <data name="BackupTitle.Text" xml:space="preserve">
+    <value>Backup completo</value>
+  </data>
+  <data name="BackupText.Text" xml:space="preserve">
+    <value>Escolha o arquivo e digite a senha dele. As conexões voltam desativadas.</value>
+  </data>
+  <data name="BackupChooseButton.Content" xml:space="preserve">
+    <value>Escolher arquivo</value>
+  </data>
+  <data name="BackupFilePassword.Header" xml:space="preserve">
+    <value>Senha do arquivo</value>
+  </data>
+  <data name="BackupFilePassword.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha do arquivo</value>
+  </data>
+  <data name="RestoreButton.Content" xml:space="preserve">
+    <value>Restaurar</value>
+  </data>
+  <data name="BackupPasswordWrong" xml:space="preserve">
+    <value>Senha do arquivo incorreta.</value>
+  </data>
+  <data name="BackupInvalid" xml:space="preserve">
+    <value>Este arquivo não é um backup válido: {0}</value>
+  </data>
+  <data name="RestoreFailed" xml:space="preserve">
+    <value>Não foi possível restaurar o backup: {0}</value>
+  </data>
 </root>

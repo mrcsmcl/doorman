@@ -75,8 +75,22 @@ public sealed class SqliteSavedQueryRepository : ISavedQueryRepository
 
         var encryptedSql = _vault.Encrypt(query.Sql);
         using (var connection = _database.OpenConnection())
+        {
+            Upsert(connection, null, query, encryptedSql);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raises <see cref="Changed"/> after a bulk change made outside the repository (backup restore).</summary>
+    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Insert or update on the given connection, inside <paramref name="transaction"/> when one is given.</summary>
+    internal static void Upsert(SqliteConnection connection, SqliteTransaction? transaction, SavedQuery query, byte[] encryptedSql)
+    {
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = transaction;
             command.CommandText = UpsertSql;
             command
                 .WithParameter("@id", SqliteValues.FormatGuid(query.Id))
@@ -100,8 +114,6 @@ public sealed class SqliteSavedQueryRepository : ISavedQueryRepository
                 throw new InvalidOperationException("A saved query with this name already exists.", ex);
             }
         }
-
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc />

@@ -37,6 +37,33 @@ public sealed partial class SettingsPage : Page, ISettingsPrompts
         return await dialog.ShowThemedAsync() == ContentDialogResult.Primary ? dialog.Result : null;
     }
 
+    async Task<string?> ISettingsPrompts.AskNewBackupPasswordAsync()
+    {
+        var dialog = new BackupPasswordDialog { XamlRoot = XamlRoot };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary ? dialog.Password : null;
+    }
+
+    async Task<string?> ISettingsPrompts.AskBackupFilePasswordAsync(string error)
+    {
+        var dialog = new ImportPasswordDialog(error) { XamlRoot = XamlRoot };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary ? dialog.Password : null;
+    }
+
+    async Task<bool> ISettingsPrompts.ConfirmReplaceAsync(int connections, int clients, int savedQueries)
+    {
+        var dialog = new ReplaceBackupDialog(connections, clients, savedQueries) { XamlRoot = XamlRoot };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+    }
+
+    Task<string?> ISettingsPrompts.PickBackupSavePathAsync(string suggestedName) => BackupPickers.SaveFileAsync(suggestedName);
+
+    Task<string?> ISettingsPrompts.PickBackupOpenPathAsync() => BackupPickers.OpenFileAsync();
+
+    Task<string?> ISettingsPrompts.PickFolderAsync() => BackupPickers.FolderAsync();
+
+    private async void AutoBackup_Toggled(object sender, RoutedEventArgs e) =>
+        await ViewModel.ChangeAutoBackupEnabledAsync(((ToggleSwitch)sender).IsOn);
+
     private async void RequireClientToken_Toggled(object sender, RoutedEventArgs e) =>
         await ViewModel.ChangeRequireClientTokenAsync(((ToggleSwitch)sender).IsOn);
 

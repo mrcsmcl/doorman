@@ -354,7 +354,7 @@ Fonte de SQL: Cascadia Mono.
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
     (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
-    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la, Backup (backup completo, substituir tudo por um backup, backup automático: seção 19),
     abrir pasta de logs).
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
@@ -446,11 +446,23 @@ descreve no relatório); não faz commit.
 
 ## 19. Compartilhar conexões (e backup)
 
-**Backup** não é um recurso do app: o `doorman.db` fica ao lado do executável, então basta **fechar o
-Doorman e copiar o arquivo** (fechado, o SQLite já incorporou o `-wal`; copiar com o app aberto pode levar
-uma cópia desatualizada). A cópia abre com a sua senha mestra em qualquer computador; sem senha mestra, só
-no mesmo usuário do Windows. A tela Configurações → Sobre mostra a pasta de dados, com um botão para abri-la
-e esse lembrete.
+**Backup completo** (Configurações → Backup → Fazer backup completo): arquivo `.doorman` com
+`format: "doorman-backup"`, `version: 1`, **sempre** protegido por senha do arquivo (duas vezes, mínimo 8;
+PBKDF2-SHA256 600.000 + AES-256-GCM, como o `.doorman` de conexões). Só o cabeçalho é legível
+(`format`, `version`, `protection {kdf, iterations, salt, check}`); o corpo inteiro (`data`) é um bloco
+AES-GCM com conexões (com senhas, inclusive a de gravação), clientes de IA (hash e prefixo do token, conexões
+permitidas, somente leitura, ativo), consultas salvas e configurações. Ids são mantidos. Fora: histórico,
+eventos e `ConfigTargets`. Senha errada → "senha incorreta"; corpo alterado → arquivo inválido.
+
+**Restaurar**: na primeira execução (**Restaurar de um backup**, num cofre vazio) ou em Configurações
+(**Substituir tudo por um backup**, com confirmação digitada). Troca conexões, clientes, consultas salvas e
+configurações **numa transação**; senhas e SQL são cifrados de novo com a chave do cofre atual; os hashes de
+token ficam como estavam (as IAs seguem com os mesmos tokens); as conexões voltam **desativadas**.
+
+**Backup automático** (Configurações → Backup): uma cópia por dia (dia local; ao abrir e a cada hora) pela API de
+backup online do SQLite, em `doorman-AAAAMMDD-HHmm.db`, guardando as últimas N (padrão 7); só arquivos com esse nome
+são apagados. Falha: evento `AutoBackupFailed` e barra de erro no topo. A cópia abre com a senha mestra; sem senha
+mestra, só no mesmo usuário do Windows. Para voltar uma cópia: fechar o Doorman e trocar o `doorman.db`.
 
 **Compartilhar conexões** é o recurso para mandar conexões a um colega ou outro computador:
 

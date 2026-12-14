@@ -11,6 +11,7 @@ public sealed partial class SetupPage : Page
     public SetupPage()
     {
         ViewModel = App.Current.Services.Get<SetupViewModel>();
+        ViewModel.ConfirmReplaceAsync = ConfirmReplaceAsync;
         InitializeComponent();
     }
 
@@ -18,6 +19,26 @@ public sealed partial class SetupPage : Page
 
     private void ProtectionOption_Checked(object sender, RoutedEventArgs e) =>
         ViewModel.UseMasterPassword = ReferenceEquals(sender, MasterPasswordOption);
+
+    private void OriginOption_Checked(object sender, RoutedEventArgs e) =>
+        ViewModel.RestoreFromBackup = ReferenceEquals(sender, RestoreOption);
+
+    private async void ChooseBackup_Click(object sender, RoutedEventArgs e)
+    {
+        if (await BackupPickers.OpenFileAsync() is { } path)
+        {
+            ViewModel.BackupPath = path;
+        }
+    }
+
+    private void BackupFilePassword_PasswordChanged(object sender, RoutedEventArgs e) =>
+        ViewModel.BackupFilePassword = ((PasswordBox)sender).Password;
+
+    private async Task<bool> ConfirmReplaceAsync(int connections, int clients, int savedQueries)
+    {
+        var dialog = new ReplaceBackupDialog(connections, clients, savedQueries) { XamlRoot = XamlRoot };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary;
+    }
 
     // PasswordBox.Password is not a dependency property, so it is copied into the view model on each change.
     private void PasswordInput_PasswordChanged(object sender, RoutedEventArgs e) =>
