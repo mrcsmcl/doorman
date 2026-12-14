@@ -126,7 +126,17 @@ public sealed record ObjectSource
     /// <summary>VIEW, PROCEDURE, FUNCTION, PACKAGE, TRIGGER...</summary>
     public required string Type { get; init; }
 
+    /// <summary>
+    /// Source lines. Providers return all of them; the gateway slices the requested range and sets
+    /// <see cref="StartLine"/> and <see cref="TotalLines"/>.
+    /// </summary>
     public IReadOnlyList<string> Lines { get; init; } = [];
+
+    /// <summary>1-based number of the first entry of <see cref="Lines"/>.</summary>
+    public int StartLine { get; init; } = 1;
+
+    /// <summary>Number of lines of the whole object; 0 when the provider did not count them.</summary>
+    public int TotalLines { get; init; }
 
     /// <summary>True when the engine hides the source (wrapped Oracle code, encrypted SQL Server modules).</summary>
     public bool IsEncrypted { get; init; }

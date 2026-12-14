@@ -67,13 +67,39 @@ internal sealed class FakeGateway : IQueryGateway
         return Task.FromResult(Tables);
     }
 
+    public GatewayResult<IReadOnlyList<ColumnMatch>> Columns { get; set; } =
+        GatewayResult<IReadOnlyList<ColumnMatch>>.Success([new ColumnMatch("APP", "CLIENTE", "CPF", "VARCHAR2(11)")]);
+
+    public GatewayResult<ObjectSource> Source { get; set; } =
+        GatewayResult<ObjectSource>.Success(new ObjectSource
+        {
+            Schema = "APP",
+            Name = "V_CLIENTE",
+            Type = "VIEW",
+            Lines = ["SELECT 1", "FROM DUAL"],
+            TotalLines = 5,
+        });
+
+    public List<(string Pattern, string? Schema)> ColumnCalls { get; } = [];
+
+    public List<(string Object, int StartLine, int MaxLines)> SourceCalls { get; } = [];
+
     public Task<GatewayResult<IReadOnlyList<ColumnMatch>>> FindColumnsAsync(
-        ClientContext client, string connection, string pattern, string? schema, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        ClientContext client, string connection, string pattern, string? schema, CancellationToken cancellationToken)
+    {
+        Seen.Enqueue(client);
+        ColumnCalls.Add((pattern, schema));
+        return Task.FromResult(Columns);
+    }
 
     public Task<GatewayResult<ObjectSource>> GetSourceAsync(
         ClientContext client, string connection, string objectName, int startLine, int maxLines,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        Seen.Enqueue(client);
+        SourceCalls.Add((objectName, startLine, maxLines));
+        return Task.FromResult(Source);
+    }
 
     public Task<GatewayResult<IReadOnlyList<SavedQuerySummary>>> ListSavedQueriesAsync(
         ClientContext client, string? connection, CancellationToken cancellationToken) =>

@@ -8,7 +8,7 @@ using ModelContextProtocol.Server;
 namespace Doorman.Mcp;
 
 /// <summary>
-/// The six MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
+/// The eight MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
 /// <see cref="ClientContext"/>, recorded by the activity monitor and then decided by <see cref="IQueryGateway"/>.
 /// </summary>
 [McpServerToolType]
@@ -77,6 +77,47 @@ public sealed class DoormanTools
             server,
             context => _gateway.DescribeTableAsync(context, connection, table, cancellationToken),
             (description, _) => ResultShaper.Table(description));
+
+    /// <summary>Finds columns by name.</summary>
+    [McpServerTool(Name = "find_columns", Title = "Find columns", ReadOnly = true)]
+    [Description(
+        "Finds columns whose name matches a pattern, across the tables and views of one connection, with " +
+        "schema, table, column and data type. Use it to locate where a piece of data lives before describe_table. " +
+        "Only schemas and tables the user allowed in Doorman are shown. Returns at most 200 items; " +
+        "'truncated' is true when there may be more, so use a more specific pattern or a schema.")]
+    public Task<CallToolResult> FindColumnsAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description(
+            "Column name pattern using SQL LIKE syntax, where % matches any text (for example '%CPF%'). " +
+            "It needs at least 3 characters besides the %.")]
+        string pattern,
+        [Description("Optional schema (owner) name to restrict the search to.")] string? schema = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.FindColumnsAsync(context, connection, pattern, schema, cancellationToken),
+            (columns, _) => ResultShaper.Columns(columns));
+
+    /// <summary>Reads the source of a view, procedure, function, package or trigger.</summary>
+    [McpServerTool(Name = "get_source", Title = "Get source", ReadOnly = true)]
+    [Description(
+        "Reads the source code of a view, procedure, function, package (specification and body) or trigger. " +
+        "Returns at most 400 lines per call with 'totalLines'; when 'nextStartLine' is present, call again " +
+        "with it as startLine to read on. Encrypted or wrapped code is reported with 'isEncrypted' and has no " +
+        "lines. Objects in schemas or tables the user blocked in Doorman are refused.")]
+    public Task<CallToolResult> GetSourceAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("Object name, either NAME or SCHEMA.NAME.")] string @object,
+        [Description("Optional first line to return, starting at 1. Default 1.")] int? startLine = null,
+        [Description("Optional number of lines to return, from 1 to 400. Default 400.")] int? maxLines = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.GetSourceAsync(
+                context, connection, @object, startLine ?? 1, maxLines ?? 400, cancellationToken),
+            (source, _) => ResultShaper.Source(source));
 
     /// <summary>Runs exactly one read-only SELECT.</summary>
     [McpServerTool(Name = "run_query", Title = "Run query", ReadOnly = true)]

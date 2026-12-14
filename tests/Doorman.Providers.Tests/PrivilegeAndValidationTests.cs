@@ -112,8 +112,6 @@ public sealed class PrivilegeAndValidationTests
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
         var statement = new SqlStatement { Text = "SELECT 1", Kind = StatementKind.Select };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.FindColumnsAsync(profile, null, "%ID", null, 10, default));
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.GetSourceAsync(profile, null, "P", default));
         await Assert.ThrowsAsync<NotSupportedException>(() => provider.EstimateRowsAsync(profile, null, statement, 5, default));
     }
 

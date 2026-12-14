@@ -92,6 +92,14 @@ internal static class GatewayMessages
     public static string DatabaseError(string connection, string databaseMessage) =>
         $"The database returned an error on connection '{connection}': {databaseMessage}";
 
+    public const string ObjectNameRequired = "get_source needs the name of a view, procedure, function, package or trigger.";
+
+    public static string ColumnPatternTooShort(int minimum) =>
+        $"The pattern is too short. Use at least {minimum} characters besides '%' so the search is not too broad.";
+
+    public static string ObjectNotFound(string objectName) =>
+        $"No view, procedure, function, package or trigger named '{objectName}' was found, or it is not visible to the database user.";
+
     public static string TableNotFound(string table) =>
         $"Table '{table}' was not found or is not visible to the database user.";
 

@@ -79,7 +79,8 @@ workflow como o artefato `winget-manifests-<versão>`. O workflow não usa token
    Para IAs que só aceitam programas locais (stdio), como o Claude Desktop, a configuração usa o
    `Doorman.Bridge.exe` da mesma pasta, com o token na variável `DOORMAN_TOKEN`.
 
-A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `run_query`,
+A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `find_columns` (busca
+colunas pelo nome), `get_source` (código de views, procedures, functions, packages e triggers), `run_query`,
 `explain_query` (plano de execução, sem rodar a consulta) e `execute_sql`.
 
 ## Backup e compartilhamento
