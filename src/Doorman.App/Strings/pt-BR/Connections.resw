@@ -535,5 +535,82 @@
   </data>
   <data name="DeleteManyText" xml:space="preserve">
     <value>Estas conexões e as senhas guardadas serão removidas:</value>
+  <data name="ImportSourceFile" xml:space="preserve">
+    <value>Arquivo .doorman</value>
+  </data>
+  <data name="ImportSourceTns" xml:space="preserve">
+    <value>tnsnames.ora</value>
+  </data>
+  <data name="TnsImportTitle" xml:space="preserve">
+    <value>Importar do tnsnames.ora</value>
+  </data>
+  <data name="TnsNoFiles" xml:space="preserve">
+    <value>Nenhum tnsnames.ora encontrado.</value>
+  </data>
+  <data name="TnsNoAliases" xml:space="preserve">
+    <value>Nenhum apelido pôde ser lido.</value>
+  </data>
+  <data name="TnsSkipped" xml:space="preserve">
+    <value>{0} item(ns) com erro foram ignorados.</value>
+  </data>
+  <data name="TnsImportDone" xml:space="preserve">
+    <value>Entram desativadas e sem senha. Informe a senha (ou ligue a wallet) em cada uma.</value>
+  </data>
+  <data name="TnsFilter.PlaceholderText" xml:space="preserve">
+    <value>Filtrar apelidos</value>
+  </data>
+  <data name="TnsEnvironment.Header" xml:space="preserve">
+    <value>Ambiente</value>
+  </data>
+  <data name="TnsImportSaveFull.Content" xml:space="preserve">
+    <value>Gravar o endereço completo</value>
+  </data>
+  <data name="TnsAlreadyRegistered.Text" xml:space="preserve">
+    <value>já cadastrado</value>
+  </data>
+  <data name="TnsSaveFullAddress.Content" xml:space="preserve">
+    <value>Gravar endereço completo</value>
+  </data>
+  <data name="TnsWalletBlocked.Text" xml:space="preserve">
+    <value>Com wallet o apelido é necessário: a wallet é achada pela pasta do tnsnames.</value>
+  </data>
+  <data name="TnsRefresh.Content" xml:space="preserve">
+    <value>Atualizar do tnsnames</value>
+  </data>
+  <data name="TnsBackToAlias.Content" xml:space="preserve">
+    <value>Voltar ao apelido</value>
+  </data>
+  <data name="TnsCopiedFrom" xml:space="preserve">
+    <value>Copiado de {0}</value>
+  </data>
+  <data name="TnsAliasGone" xml:space="preserve">
+    <value>O apelido não está mais em nenhum tnsnames.ora.</value>
+  </data>
+  <data name="TnsAliasGoneNamed" xml:space="preserve">
+    <value>{0} não está em nenhum tnsnames.ora.</value>
+  </data>
+  <data name="TnsFullAddressSaved" xml:space="preserve">
+    <value>Endereço completo gravado.</value>
+  </data>
+  <data name="TnsUpToDate" xml:space="preserve">
+    <value>O endereço já está igual ao do tnsnames.</value>
+  </data>
+  <data name="TnsUpdated" xml:space="preserve">
+    <value>Endereço atualizado.</value>
+  </data>
+  <data name="PasteConnectionString.Content" xml:space="preserve">
+    <value>Colar string de conexão</value>
+  </data>
+  <data name="PasteUnrecognized" xml:space="preserve">
+    <value>String de conexão não reconhecida.</value>
+  </data>
+  <data name="PasteApplied" xml:space="preserve">
+    <value>Formulário preenchido.</value>
+  </data>
+  <data name="PastePasswordFilled" xml:space="preserve">
+    <value>A senha foi para a caixa de senha.</value>
+  </data>
+  <data name="PasteIgnored" xml:space="preserve">
+    <value>{0} opção(ões) sem suporte foram ignoradas.</value>
   </data>
 </root>

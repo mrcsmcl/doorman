@@ -46,6 +46,11 @@ public partial class App : Application
             return;
         }
 
+        if (DataDirectory.GetValue(commandLine, "--tns-root") is { Length: > 0 } tnsRoot)
+        {
+            Doorman.Providers.TnsCatalog.RootOverride = Path.GetFullPath(tnsRoot);
+        }
+
         Services = AppServices.Create(
             dataDirectory,
             DataDirectory.GetPort(commandLine),

@@ -481,6 +481,20 @@ ambiente, permissões de escrita em destaque) para marcar o que importar → con
 (padrão, "<nome> (2)"), **substituir** ou **pular**. As conexões importadas entram **desativadas**; as
 senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada uma.
 
+**Importar do tnsnames.ora:** o botão Importar pergunta a origem (arquivo `.doorman` ou tnsnames.ora). A lista traz
+os apelidos de todos os `tnsnames.ora` achados (vários apelidos por entrada, `IFILE` relativo com proteção contra
+ciclo e profundidade 5, comentários, vários endereços como "+N"), com host/porta/serviço e pasta, e marca os já
+cadastrados (`DataSource` ou `TnsAlias` iguais, ou o mesmo descriptor). Escolha múltipla, ambiente (padrão
+Desenvolvimento) e **Gravar o endereço completo**. Cria conexões Oracle desativadas e sem senha. `--tns-root <pasta>`
+troca as pastas procuradas pela pasta e suas subpastas (testes e prints; fixtures em `tests/fixtures/tnsnames/`).
+
+**Não depender do tnsnames (editor Oracle):** com `DataSource` igual a um apelido encontrado, **Gravar endereço
+completo** grava o descriptor em `DataSource` e o apelido em `TnsAlias`; com `TnsAlias`, a linha "Copiado de X" traz
+**Atualizar do tnsnames** e **Voltar ao apelido**. Com wallet o botão fica desligado (a wallet é achada pela pasta
+do tnsnames). **Colar string de conexão** lê a área de transferência (EZConnect, descriptor, ADO.NET, JDBC Oracle e
+SQL Server), detecta o tipo e preenche o formulário; a senha vai direto à caixa de senha e as opções sem campo vão
+para `ExtraOptions`, que os providers aplicam (chaves de usuário, senha e endereço são recusadas).
+
 ## 18. Fora da primeira versão
 
 Legenda dos campos vinda de um dicionário de dados no `describe_table`; desbloqueio com Windows Hello; acesso pela rede (o Doorman só escuta em

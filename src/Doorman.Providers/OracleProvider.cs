@@ -64,6 +64,7 @@ public sealed partial class OracleProvider : IDatabaseProvider
             }
 
             builder.UserID = "/";
+            ConnectionOptions.Apply(builder, profile.ExtraOptions);
             return builder.ConnectionString;
         }
 
@@ -77,6 +78,7 @@ public sealed partial class OracleProvider : IDatabaseProvider
             builder.Password = password;
         }
 
+        ConnectionOptions.Apply(builder, profile.ExtraOptions);
         return builder.ConnectionString;
     }
 

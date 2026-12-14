@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
 using Doorman.Providers;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Doorman.App.ViewModels;
@@ -30,6 +31,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     private ConnectionProfile? _existing;
     private Guid _id = Guid.NewGuid();
     private bool _loading;
+    private string _extraOptions = "";
+    private CancellationTokenSource? _aliasLookup;
 
     public ConnectionEditorViewModel(
         IConnectionRepository connections,
@@ -47,6 +50,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         EnvironmentLabels = EnvironmentOrder.Select(kind => Loc.Enum(kind)).ToArray();
         KindLabels = _kindOrder.Select(kind => Loc.Enum(kind)).ToArray();
     }
+
+    /// <summary>Raised when a pasted connection string brought a password; the page copies <see cref="Password"/> into the password box.</summary>
+    public event EventHandler? PasswordFilled;
 
     /// <summary>Raised after a successful save; the page goes back.</summary>
     public event EventHandler? Saved;
@@ -80,11 +86,21 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     // Server
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning))]
+    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning), nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(ShowWalletBlockedHint))]
     public partial int KindIndex { get; set; }
 
     [ObservableProperty]
     public partial string DataSource { get; set; } = "";
+
+    /// <summary>Alias the full address was copied from; empty when DataSource was not copied from a tnsnames.ora.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(CopiedFromText), nameof(ShowWalletBlockedHint))]
+    public partial string TnsAlias { get; set; } = "";
+
+    /// <summary>True when DataSource is a bare alias that a tnsnames.ora defines (looked up shortly after typing).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSaveFullAddress), nameof(ShowWalletBlockedHint))]
+    public partial bool AliasFound { get; set; }
 
     [ObservableProperty]
     public partial string DataSourceError { get; set; } = "";
@@ -98,7 +114,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     /// <summary>Oracle only: the credential comes from the Oracle wallet, so no user or password is kept here.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(ShowWalletWarning))]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(ShowWalletWarning), nameof(CanSaveFullAddress), nameof(ShowWalletBlockedHint))]
     public partial bool UseWallet { get; set; }
 
     [ObservableProperty]
@@ -169,6 +185,17 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     private bool WalletInUse => !IsSqlServer && UseWallet;
 
+    public bool ShowSaveFullAddress => !IsSqlServer && TnsAlias.Length == 0 && AliasFound;
+
+    /// <summary>The wallet is found through the alias, so the full address cannot replace it.</summary>
+    public bool CanSaveFullAddress => !UseWallet;
+
+    public bool ShowWalletBlockedHint => ShowSaveFullAddress && UseWallet;
+
+    public bool ShowCopiedFrom => !IsSqlServer && TnsAlias.Length > 0;
+
+    public string CopiedFromText => Loc.Format("Connections", "TnsCopiedFrom", TnsAlias);
+
     public bool ShowSavedPassword => HasSavedPassword && !IsChangingPassword;
 
     public bool ShowPasswordEditor => !HasSavedPassword || IsChangingPassword;
@@ -200,6 +227,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Database = profile?.Database ?? "";
             UseWindowsAuthentication = profile?.UseWindowsAuthentication ?? false;
             UseWallet = profile?.UseWallet ?? false;
+            TnsAlias = profile?.TnsAlias ?? "";
+            _extraOptions = profile?.ExtraOptions ?? "";
             Username = profile?.Username ?? "";
             HasSavedPassword = profile?.EncryptedPassword is not null;
             IsChangingPassword = !HasSavedPassword;
@@ -224,6 +253,160 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         {
             _loading = false;
         }
+
+        UpdateAliasFound();
+    }
+
+    partial void OnDataSourceChanged(string value)
+    {
+        if (!_loading)
+        {
+            UpdateAliasFound();
+        }
+    }
+
+    partial void OnKindIndexChanged(int value)
+    {
+        if (!_loading)
+        {
+            UpdateAliasFound();
+        }
+    }
+
+    /// <summary>Looks the typed alias up in the tnsnames.ora files, off the UI thread and after a short pause.</summary>
+    private void UpdateAliasFound()
+    {
+        _aliasLookup?.Cancel();
+        var source = DataSource.Trim();
+        if (IsSqlServer || TnsAlias.Length > 0 || !TnsCatalog.IsAlias(source))
+        {
+            AliasFound = false;
+            return;
+        }
+
+        var cancellation = _aliasLookup = new CancellationTokenSource();
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(400, cancellation.Token);
+                var found = TnsCatalog.Find(source) is not null;
+                void Apply()
+                {
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        AliasFound = found;
+                    }
+                }
+
+                if (dispatcher is null)
+                {
+                    Apply();
+                }
+                else
+                {
+                    dispatcher.TryEnqueue(Apply);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer keystroke replaced this lookup.
+            }
+        });
+    }
+
+    [RelayCommand]
+    private void SaveFullAddress()
+    {
+        if (TnsCatalog.Find(DataSource.Trim()) is not { } entry)
+        {
+            AliasFound = false;
+            ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "TnsAliasGone"));
+            return;
+        }
+
+        TnsAlias = entry.Alias;
+        DataSource = entry.Descriptor;
+        ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "TnsFullAddressSaved"));
+    }
+
+    [RelayCommand]
+    private void RefreshFromTns()
+    {
+        if (TnsCatalog.Find(TnsAlias) is not { } entry)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "TnsAliasGoneNamed", TnsAlias));
+            return;
+        }
+
+        if (TnsCatalog.NormalizeDescriptor(DataSource) == entry.Descriptor)
+        {
+            ShowResult(InfoBarSeverity.Informational, Loc.Get("Connections", "TnsUpToDate"));
+            return;
+        }
+
+        DataSource = entry.Descriptor;
+        ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "TnsUpdated"));
+    }
+
+    [RelayCommand]
+    private void BackToAlias()
+    {
+        var alias = TnsAlias;
+        TnsAlias = "";
+        DataSource = alias;
+        HasResult = false;
+    }
+
+    /// <summary>
+    /// Fills the form from a pasted connection string. A password in it goes straight to the password box
+    /// (<see cref="PasswordFilled"/>); the text itself is never kept or shown. False when it is not recognised.
+    /// </summary>
+    public bool ApplyConnectionString(string? text)
+    {
+        var parsed = ConnectionStringParser.Parse(text);
+        var index = parsed is null ? -1 : Array.IndexOf(_kindOrder, parsed.Kind);
+        if (parsed is null || index < 0)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "PasteUnrecognized"));
+            return false;
+        }
+
+        KindIndex = index;
+        TnsAlias = "";
+        DataSource = parsed.DataSource;
+        Database = parsed.Database ?? "";
+        UseWindowsAuthentication = parsed.UseWindowsAuthentication;
+        UseWallet = parsed.UseWallet;
+        if (parsed.Username is not null)
+        {
+            Username = parsed.Username;
+        }
+        else if (parsed.UseWallet || parsed.UseWindowsAuthentication)
+        {
+            Username = "";
+        }
+
+        _extraOptions = parsed.ExtraOptions;
+        DataSourceError = "";
+        UsernameError = "";
+        var message = Loc.Get("Connections", "PasteApplied");
+        if (parsed.Password is not null)
+        {
+            Password = parsed.Password;
+            IsChangingPassword = true;
+            PasswordFilled?.Invoke(this, EventArgs.Empty);
+            message += " " + Loc.Get("Connections", "PastePasswordFilled");
+        }
+
+        if (parsed.IgnoredOptions.Count > 0)
+        {
+            message += " " + Loc.Format("Connections", "PasteIgnored", parsed.IgnoredOptions.Count);
+        }
+
+        ShowResult(InfoBarSeverity.Success, message);
+        return true;
     }
 
     /// <summary>Choosing Produção on a new connection turns on the approval for reads (PLAN section 7).</summary>
@@ -391,9 +574,10 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             UseWallet = WalletInUse,
             EncryptedPassword = encryptedPassword,
 
+            TnsAlias = IsSqlServer || TnsAlias.Length == 0 ? null : TnsAlias,
+            ExtraOptions = _extraOptions,
+
             // Not editable here yet: keep what the stored profile has.
-            TnsAlias = _existing?.TnsAlias,
-            ExtraOptions = _existing?.ExtraOptions ?? "",
             WriteUsername = _existing?.WriteUsername,
             EncryptedWritePassword = _existing?.EncryptedWritePassword,
             IsEnabled = _existing?.IsEnabled ?? false,
