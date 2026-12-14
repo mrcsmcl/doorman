@@ -224,7 +224,7 @@ public sealed partial class QueryGateway : IQueryGateway
             }
 
             var single = execution.Statements.FirstOrDefault()?.Result ?? new QueryResult();
-            var masked = ColumnMasker.Apply(single, profile.Rules.MaskedColumnPatterns);
+            var masked = ColumnMasker.Apply(single, profile.Rules.MaskedColumnPatterns, profile.Rules.MaskedValueKinds);
             return Succeed(trace, masked, masked.Rows.Count, null);
         });
 
@@ -264,7 +264,7 @@ public sealed partial class QueryGateway : IQueryGateway
                         ? statement
                         : statement with
                         {
-                            Result = ColumnMasker.Apply(statement.Result, profile.Rules.MaskedColumnPatterns),
+                            Result = ColumnMasker.Apply(statement.Result, profile.Rules.MaskedColumnPatterns, profile.Rules.MaskedValueKinds),
                         })
                     .ToArray(),
             };

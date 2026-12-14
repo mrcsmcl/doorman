@@ -159,6 +159,18 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial string MaskedColumnsText { get; set; } = "";
 
+    [ObservableProperty]
+    public partial bool MaskCpf { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskCnpj { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskEmail { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskPhone { get; set; }
+
     // Results of the checks and of the save
     [ObservableProperty]
     public partial bool HasResult { get; set; }
@@ -243,6 +255,10 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             AllowedSchemasText = string.Join(LineBreak, rules.AllowedSchemas);
             BlockedTablesText = string.Join(LineBreak, rules.BlockedTables);
             MaskedColumnsText = string.Join(LineBreak, rules.MaskedColumnPatterns);
+            MaskCpf = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Cpf);
+            MaskCnpj = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Cnpj);
+            MaskEmail = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Email);
+            MaskPhone = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Phone);
 
             NameError = "";
             DataSourceError = "";
@@ -415,6 +431,10 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         if (!_loading && IsNew && EnvironmentOrder[value] == EnvironmentKind.Production)
         {
             RequireApprovalForReads = true;
+            MaskCpf = true;
+            MaskCnpj = true;
+            MaskEmail = true;
+            MaskPhone = true;
         }
     }
 
@@ -542,6 +562,12 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         Saved?.Invoke(this, EventArgs.Empty);
     }
 
+    private SensitiveValueKind ValueKinds() =>
+        (MaskCpf ? SensitiveValueKind.Cpf : SensitiveValueKind.None)
+        | (MaskCnpj ? SensitiveValueKind.Cnpj : SensitiveValueKind.None)
+        | (MaskEmail ? SensitiveValueKind.Email : SensitiveValueKind.None)
+        | (MaskPhone ? SensitiveValueKind.Phone : SensitiveValueKind.None);
+
     private ConnectionProfile BuildProfile(byte[]? encryptedPassword)
     {
         var now = _time.GetUtcNow();
@@ -557,6 +583,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             AllowedSchemas = Lines(AllowedSchemasText),
             BlockedTables = Lines(BlockedTablesText),
             MaskedColumnPatterns = Lines(MaskedColumnsText),
+            MaskedValueKinds = ValueKinds(),
         };
 
         return new ConnectionProfile

@@ -312,6 +312,15 @@
           </StackPanel>
         </toolkit:SettingsCard>
 
+        <toolkit:SettingsCard x:Uid="/Connections/MaskContent">
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <CheckBox x:Uid="/Connections/MaskCpf" IsChecked="{x:Bind ViewModel.MaskCpf, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskCnpj" IsChecked="{x:Bind ViewModel.MaskCnpj, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskEmail" IsChecked="{x:Bind ViewModel.MaskEmail, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskPhone" IsChecked="{x:Bind ViewModel.MaskPhone, Mode=TwoWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+
         <Border Height="16" />
       </StackPanel>
       </Grid>
