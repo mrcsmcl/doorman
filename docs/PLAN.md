@@ -304,7 +304,10 @@ Fonte de SQL: Cascadia Mono.
    médio); gráfico de barras das últimas 24 h; últimas 10 consultas.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
-   "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); editar, duplicar, excluir.
+   "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); testar conexão (resultado no cartão), editar,
+   duplicar, excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
+   ambiente, tipo e estado. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
+   tempo, ativar por, desativar, exportar, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,

@@ -112,6 +112,15 @@ public sealed partial class ConnectionExportViewModel : ObservableObject
 
     public bool CanExport => AnySelected && (!IncludePasswords || PasswordsValid);
 
+    /// <summary>Ticks only these connections (bulk "Exportar" on the Conexões screen); the others stay listed, unticked.</summary>
+    public void Preselect(IReadOnlyCollection<Guid> connectionIds)
+    {
+        foreach (var item in Items)
+        {
+            item.IsSelected = connectionIds.Contains(item.Id);
+        }
+    }
+
     [RelayCommand]
     private void SelectAll()
     {

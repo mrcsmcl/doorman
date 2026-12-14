@@ -443,4 +443,97 @@
   <data name="TnsAliasNotFound" xml:space="preserve">
     <value>ORA-12154: apelido não encontrado em nenhum tnsnames.ora.</value>
   </data>
+  <data name="SelectButton.Content" xml:space="preserve">
+    <value>Selecionar</value>
+  </data>
+  <data name="CancelSelection.Content" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="SelectAll.Content" xml:space="preserve">
+    <value>Selecionar tudo</value>
+  </data>
+  <data name="SelectionNone" xml:space="preserve">
+    <value>Nenhuma selecionada</value>
+  </data>
+  <data name="SelectionOne" xml:space="preserve">
+    <value>1 selecionada</value>
+  </data>
+  <data name="SelectionMany" xml:space="preserve">
+    <value>{0} selecionadas</value>
+  </data>
+  <data name="BulkTest.Label" xml:space="preserve">
+    <value>Testar</value>
+  </data>
+  <data name="BulkActivate.Label" xml:space="preserve">
+    <value>Ativar por</value>
+  </data>
+  <data name="BulkDeactivate.Label" xml:space="preserve">
+    <value>Desativar</value>
+  </data>
+  <data name="BulkExport.Label" xml:space="preserve">
+    <value>Exportar</value>
+  </data>
+  <data name="BulkDelete.Label" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="MoreButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Mais opções</value>
+  </data>
+  <data name="MoreButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Mais opções</value>
+  </data>
+  <data name="MenuTest.Text" xml:space="preserve">
+    <value>Testar conexão</value>
+  </data>
+  <data name="TestRunning" xml:space="preserve">
+    <value>Testando…</value>
+  </data>
+  <data name="TestCardOk" xml:space="preserve">
+    <value>Conectou em {0} ms</value>
+  </data>
+  <data name="TestCardFailed" xml:space="preserve">
+    <value>Não conectou: {0}</value>
+  </data>
+  <data name="SearchBox.PlaceholderText" xml:space="preserve">
+    <value>Buscar por nome, descrição ou endereço</value>
+  </data>
+  <data name="EnvironmentFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Ambiente</value>
+  </data>
+  <data name="KindFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="StateFilter.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Estado</value>
+  </data>
+  <data name="FilterAllEnvironments" xml:space="preserve">
+    <value>Todos os ambientes</value>
+  </data>
+  <data name="FilterAllKinds" xml:space="preserve">
+    <value>Todos os tipos</value>
+  </data>
+  <data name="FilterAllStates" xml:space="preserve">
+    <value>Ativas e inativas</value>
+  </data>
+  <data name="FilterActive" xml:space="preserve">
+    <value>Ativas</value>
+  </data>
+  <data name="FilterInactive" xml:space="preserve">
+    <value>Inativas</value>
+  </data>
+  <data name="FilterCount" xml:space="preserve">
+    <value>{0} de {1} conexões</value>
+  </data>
+  <data name="NoMatches.Text" xml:space="preserve">
+    <value>Nenhuma conexão encontrada.</value>
+  </data>
+  <data name="DeleteManyTitle" xml:space="preserve">
+    <value>Excluir {0} conexões?</value>
+  </data>
+  <data name="DeleteOneText" xml:space="preserve">
+    <value>Esta conexão e a senha guardada serão removidas:</value>
+  </data>
+  <data name="DeleteManyText" xml:space="preserve">
+    <value>Estas conexões e as senhas guardadas serão removidas:</value>
+  </data>
 </root>

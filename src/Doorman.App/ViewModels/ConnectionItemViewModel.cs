@@ -20,16 +20,26 @@ public enum ActivationOption
 /// <summary>One connection card on the Conexões screen. Refreshed in place when the list reloads.</summary>
 public sealed partial class ConnectionItemViewModel : ObservableObject
 {
+    private const string SuccessGlyph = "\uEC61";
+    private const string FailureGlyph = "\uEB90";
+
     private readonly ConnectionsViewModel _owner;
+
+    /// <summary>Bumped whenever the test result is cleared, so a test still running cannot write a stale result.</summary>
+    private int _testVersion;
 
     internal ConnectionItemViewModel(ConnectionsViewModel owner, ConnectionProfile profile, DateTimeOffset now)
     {
         _owner = owner;
         Id = profile.Id;
+        Profile = profile;
         Update(profile, now);
     }
 
     public Guid Id { get; }
+
+    /// <summary>The profile as last read from the repository (used by the search; never shown).</summary>
+    internal ConnectionProfile Profile { get; private set; }
 
     [ObservableProperty]
     public partial string Name { get; set; } = "";
@@ -60,8 +70,48 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string LastUsedText { get; set; } = "";
 
+    /// <summary>Selection mode of the screen: the card shows a check box instead of its own controls.</summary>
+    [ObservableProperty]
+    public partial bool IsSelectionMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+
+    /// <summary>"Testar conexão" is running for this card.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestRow))]
+    public partial bool IsTesting { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTestRow))]
+    public partial bool HasTestResult { get; set; }
+
+    public bool HasTestRow => IsTesting || HasTestResult;
+
+    /// <summary>"Testando…", "Conectou em 85 ms" or "Não conectou: …" (first line of the error).</summary>
+    [ObservableProperty]
+    public partial string TestText { get; set; } = "";
+
+    /// <summary>Tooltip of the result: the full error, or the server version. Null when there is nothing to add.</summary>
+    [ObservableProperty]
+    public partial string? TestDetail { get; set; }
+
+    [ObservableProperty]
+    public partial string TestGlyph { get; set; } = "";
+
+    [ObservableProperty]
+    public partial Brush? TestBrush { get; set; }
+
     internal void Update(ConnectionProfile profile, DateTimeOffset now)
     {
+        // A result only stays while the connection is the one that was tested: switching it on or off, renaming
+        // it or editing its rules keeps it; a new address, user, password or authentication mode clears it.
+        if (!SameTarget(Profile, profile))
+        {
+            ClearTestResult();
+        }
+
+        Profile = profile;
         Name = profile.Name;
         Description = profile.Description;
         KindText = Loc.Enum(profile.Kind);
@@ -74,6 +124,66 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
             ? Loc.Format("Connections", "LastUsed", RelativeTime.Describe(used, now))
             : Loc.Get("Connections", "NeverUsed");
     }
+
+    /// <summary>Starts a test: shows the running state. Returns the token to pass to <see cref="CompleteTest"/>.</summary>
+    internal int BeginTest()
+    {
+        _testVersion++;
+        IsTesting = true;
+        HasTestResult = false;
+        TestText = Loc.Get("Connections", "TestRunning");
+        TestDetail = null;
+        TestBrush = Formatting.Brush("TextFillColorSecondaryBrush");
+        return _testVersion;
+    }
+
+    /// <summary>Shows the outcome, unless the result was cleared (or another test started) in the meantime.</summary>
+    internal void CompleteTest(int version, bool succeeded, string text, string? detail)
+    {
+        if (version != _testVersion)
+        {
+            return;
+        }
+
+        IsTesting = false;
+        HasTestResult = true;
+        TestText = text;
+        TestDetail = string.IsNullOrEmpty(detail) ? null : detail;
+        TestGlyph = succeeded ? SuccessGlyph : FailureGlyph;
+        TestBrush = Formatting.Brush(succeeded ? "DoormanSuccessBrush" : "DoormanCriticalBrush");
+    }
+
+    /// <summary>Hides the running state of a test that will not report (the screen was left).</summary>
+    internal void AbandonTest(int version)
+    {
+        if (version == _testVersion)
+        {
+            ClearTestResult();
+        }
+    }
+
+    internal void ClearTestResult()
+    {
+        _testVersion++;
+        IsTesting = false;
+        HasTestResult = false;
+        TestText = "";
+        TestDetail = null;
+    }
+
+    partial void OnIsSelectedChanged(bool value) => _owner.OnItemSelectionChanged();
+
+    /// <summary>Same database, same credentials: what a connection test depends on.</summary>
+    private static bool SameTarget(ConnectionProfile before, ConnectionProfile after) =>
+        before.Kind == after.Kind
+        && before.DataSource == after.DataSource
+        && before.Database == after.Database
+        && before.TnsAlias == after.TnsAlias
+        && before.ExtraOptions == after.ExtraOptions
+        && before.Username == after.Username
+        && before.UseWindowsAuthentication == after.UseWindowsAuthentication
+        && before.UseWallet == after.UseWallet
+        && (before.EncryptedPassword ?? []).AsSpan().SequenceEqual(after.EncryptedPassword ?? []);
 
     private static string ActiveStatus(DateTimeOffset? until, DateTimeOffset now)
     {
@@ -100,6 +210,9 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
 
     [RelayCommand]
     private void ActivateUntilOff() => _owner.Activate(this, ActivationOption.UntilOff);
+
+    [RelayCommand]
+    private void Test() => _owner.Test(this);
 
     [RelayCommand]
     private void Edit() => _owner.RequestEdit(this);
