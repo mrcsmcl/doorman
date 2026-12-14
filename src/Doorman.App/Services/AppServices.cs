@@ -1,4 +1,5 @@
 using Doorman.App.ViewModels;
+using Doorman.ClientConfig;
 using Doorman.Core;
 using Doorman.Gateway;
 using Doorman.Mcp;
@@ -34,7 +35,8 @@ internal sealed class AppServices : IAsyncDisposable
 
     /// <param name="dataDirectory">Folder of doorman.db and the logs.</param>
     /// <param name="portOverride">"--port": MCP port for this run only, never saved.</param>
-    public static AppServices Create(string dataDirectory, int? portOverride = null)
+    /// <param name="clientConfigRoot">"--client-config-root": fake user folder for the AI tools' config files; no CLI is called.</param>
+    public static AppServices Create(string dataDirectory, int? portOverride = null, string? clientConfigRoot = null)
     {
         var database = new DoormanDatabase(Path.Combine(dataDirectory, Services.DataDirectory.DatabaseFileName));
         database.Initialize();
@@ -63,6 +65,14 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<ISettingsStore>(provider => portOverride is { } port
             ? new PortOverrideSettingsStore(provider.GetRequiredService<SqliteSettingsStore>(), port)
             : provider.GetRequiredService<SqliteSettingsStore>());
+
+        // AI tool configuration files (a fake root keeps every path, and every CLI call, out of the real ones)
+        services.AddSingleton(new ClientConfigService(
+            clientConfigRoot is null
+                ? ClientConfigEnvironment.ForCurrentUser()
+                : ClientConfigEnvironment.ForRoot(clientConfigRoot),
+            Path.Combine(AppContext.BaseDirectory, "Doorman.Bridge.exe"),
+            TimeProvider.System));
 
         // Security and analysis
         services.AddSingleton<IVault, Vault>();

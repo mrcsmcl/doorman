@@ -155,12 +155,81 @@
     <value>Adicione em .vscode/mcp.json, na pasta do projeto.</value>
   </data>
   <data name="ConfigHint_CodexCli" xml:space="preserve">
-    <value>Adicione em ~/.codex/config.toml e defina DOORMAN_TOKEN com o token.</value>
+    <value>Adicione em ~/.codex/config.toml.</value>
   </data>
   <data name="ConfigHint_GeminiCli" xml:space="preserve">
     <value>Adicione em ~/.gemini/settings.json.</value>
   </data>
   <data name="ConfigHint_Other" xml:space="preserve">
     <value>URL e cabeçalho para a sua ferramenta.</value>
+  </data>
+  <data name="MenuConfigure.Text" xml:space="preserve">
+    <value>Configurar automaticamente</value>
+  </data>
+  <data name="ConfigAutoHeader.Text" xml:space="preserve">
+    <value>Configurar automaticamente</value>
+  </data>
+  <data name="ConfigAutoNone.Text" xml:space="preserve">
+    <value>Nenhuma ferramenta encontrada.</value>
+  </data>
+  <data name="ConfigApply.Content" xml:space="preserve">
+    <value>Configurar</value>
+  </data>
+  <data name="ConfigRefresh.Content" xml:space="preserve">
+    <value>Atualizar as configurações</value>
+  </data>
+  <data name="ConfigDiff.Header" xml:space="preserve">
+    <value>Ver alteração</value>
+  </data>
+  <data name="ConfigStored" xml:space="preserve">
+    <value>Arquivos já configurados: {0}.</value>
+  </data>
+  <data name="ConfigureTitle" xml:space="preserve">
+    <value>Configurar automaticamente?</value>
+  </data>
+  <data name="ConfigureText" xml:space="preserve">
+    <value>Gera um novo token e grava a configuração. O token atual para de funcionar.</value>
+  </data>
+  <data name="ConfigureConfirm" xml:space="preserve">
+    <value>Continuar</value>
+  </data>
+  <data name="ConfigResultLine" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="ConfigState_New" xml:space="preserve">
+    <value>Nova entrada</value>
+  </data>
+  <data name="ConfigState_Update" xml:space="preserve">
+    <value>Atualiza a entrada</value>
+  </data>
+  <data name="ConfigState_UpToDate" xml:space="preserve">
+    <value>Já está atualizado</value>
+  </data>
+  <data name="ConfigState_Invalid" xml:space="preserve">
+    <value>Arquivo inválido: não será alterado</value>
+  </data>
+  <data name="ConfigState_Unsupported" xml:space="preserve">
+    <value>Formato não suportado (comentários): não será alterado</value>
+  </data>
+  <data name="ConfigState_Failed" xml:space="preserve">
+    <value>Não foi possível ler o arquivo</value>
+  </data>
+  <data name="ConfigResult_Written" xml:space="preserve">
+    <value>gravado</value>
+  </data>
+  <data name="ConfigResult_AlreadyUpToDate" xml:space="preserve">
+    <value>já estava atualizado</value>
+  </data>
+  <data name="ConfigResult_NoEntry" xml:space="preserve">
+    <value>sem entrada doorman no arquivo</value>
+  </data>
+  <data name="ConfigResult_InvalidFile" xml:space="preserve">
+    <value>arquivo inválido, não alterado</value>
+  </data>
+  <data name="ConfigResult_UnsupportedFormat" xml:space="preserve">
+    <value>formato não suportado, não alterado</value>
+  </data>
+  <data name="ConfigResult_Failed" xml:space="preserve">
+    <value>não foi possível gravar</value>
   </data>
 </root>
