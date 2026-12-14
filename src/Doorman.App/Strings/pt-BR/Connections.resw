@@ -535,6 +535,7 @@
   </data>
   <data name="DeleteManyText" xml:space="preserve">
     <value>Estas conexões e as senhas guardadas serão removidas:</value>
+  </data>
   <data name="ImportSourceFile" xml:space="preserve">
     <value>Arquivo .doorman</value>
   </data>
