@@ -319,9 +319,10 @@ Fonte de SQL: Cascadia Mono.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); testar conexão (resultado no cartão), editar,
-   duplicar, excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
-   ambiente, tipo e estado. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
-   tempo, ativar por, desativar, exportar, excluir com uma confirmação).
+   duplicar, **copiar senha** (seção 19), excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
+   ambiente, tipo e estado. **Exportar** (`.doorman` ou JSON) e **Importar** (`.doorman`, tnsnames.ora ou JSON) são
+   menus. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
+   tempo, ativar por, desativar, exportar `.doorman` ou JSON, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
@@ -495,7 +496,47 @@ ambiente, permissões de escrita em destaque) para marcar o que importar → con
 (padrão, "<nome> (2)"), **substituir** ou **pular**. As conexões importadas entram **desativadas**; as
 senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada uma.
 
-**Importar do tnsnames.ora:** o botão Importar pergunta a origem (arquivo `.doorman` ou tnsnames.ora). A lista traz
+**Exportar JSON** (Conexões → Exportar → JSON): arquivo `.json` legível por outras ferramentas, indentado, nada
+cifrado. Conexões escolhidas (ou as selecionadas, pela ação em massa) com regras, permissões, instruções e consultas
+salvas; **opcionalmente** clientes de IA (sem hash nem prefixo do token, sem arquivos de configuração) e configurações.
+Nunca vão: senha cifrada pelo cofre, estado local (ativa, último uso), aprovação das consultas, histórico e eventos.
+
+```json
+{ "format": "doorman-json", "version": 1, "exportedAt": "2026-12-14T12:00:00Z",
+  "connections": [ { "id": "<guid>", "name": "VENDAS_DEV", "description": "...", "aiInstructions": "...",
+      "kind": "Oracle", "environment": "Development", "dataSource": "...", "database": null, "tnsAlias": null,
+      "extraOptions": "", "username": "IA_LEITURA", "writeUsername": null, "useWindowsAuthentication": false,
+      "useWallet": false, "rules": { ... }, "permissions": { ... },
+      "savedQueries": [ { "name": "pedidos", "description": "", "sql": "SELECT ...",
+          "parameters": [ { "name": "dia", "type": "Date", "required": true, "defaultValue": null } ] } ],
+      "password": "<só com senhas>", "writePassword": "<só com senhas>" } ],
+  "clients": [ { "name": "...", "kind": "ClaudeCode", "isEnabled": true, "readOnly": false,
+      "allowedConnectionIds": [ "<id de connections[]>" ], "createdAt": "...", "lastSeenAt": null } ],
+  "settings": { "port": 7410, ... } }
+```
+
+`clients` e `settings` só existem quando marcados. **Sem senhas (padrão), a chave `password` não existe no arquivo.**
+O `id` da conexão só liga `allowedConnectionIds` dos clientes.
+
+**Incluir senhas em texto aberto** (caixa desligada por padrão; só pela interface, nunca por MCP, linha de comando
+ou argumento): aviso vermelho "qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o
+arquivo"; pede a **senha mestra de novo** (`VerifyMasterPassword`, errada mantém o diálogo aberto); sem senha mestra,
+pede para digitar SENHAS e diz que essa trava é fraca. Só depois disso as senhas são decifradas (o
+`PlaintextAccessGuard` emite uma autorização de uso único que o `JsonExporter` exige). Evento `PlaintextExported`
+com quantas conexões e o nome do arquivo (sem senhas: `BackupExported`, "JSON sem senhas").
+
+**Importar JSON** (Conexões → Importar → JSON): mesma lista e mesmas regras do `.doorman` (só tipos com provider,
+conflito de nome renomear/substituir/pular, conexões **desativadas**); senhas presentes são cifradas na hora pelo
+cofre; as consultas salvas da conexão entram **sem aprovação** (o arquivo é editável) e, se o nome já existir, com
+`_2`, `_3`... (substituir uma conexão substitui as consultas dela de mesmo nome). Clientes e configurações do arquivo
+são ignorados (clientes precisam de token novo).
+
+**Copiar senha** (menu "…" do cartão; não aparece com wallet, autenticação do Windows ou sem senha salva): pede a
+senha mestra de novo (sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`,
+sem `Flush` (não sobrevive ao app); depois de 30 s limpa a área de transferência **só se ainda tiver o mesmo
+conteúdo** (guarda só o SHA-256 dela); nova cópia reinicia os 30 s. Evento `PasswordCopied` com o nome da conexão.
+
+**Importar do tnsnames.ora:** o menu Importar traz a origem (arquivo `.doorman`, tnsnames.ora ou JSON). A lista traz
 os apelidos de todos os `tnsnames.ora` achados (vários apelidos por entrada, `IFILE` relativo com proteção contra
 ciclo e profundidade 5, comentários, vários endereços como "+N"), com host/porta/serviço e pasta, e marca os já
 cadastrados (`DataSource` ou `TnsAlias` iguais, ou o mesmo descriptor). Escolha múltipla, ambiente (padrão

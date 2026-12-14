@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Security;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 
@@ -12,8 +13,8 @@ namespace Doorman.App.ViewModels;
 
 /// <summary>
 /// State of the Conexões screen: the connection cards, search and filters, "Testar conexão", the "Ativa" switch
-/// and "Ativar por", duplicate and delete, and selection mode with its bulk actions. Navigation to the editor,
-/// the export dialog and the delete confirmations belong to the page (events below).
+/// and "Ativar por", duplicate, "Copiar senha" and delete, and selection mode with its bulk actions. Navigation to the
+/// editor, the export dialogs, the re-authentication and the delete confirmations belong to the page (events below).
 /// </summary>
 public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
 {
@@ -29,6 +30,7 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
     private readonly IEventLog _events;
     private readonly TimeProvider _time;
     private readonly ConnectionChecker _checker;
+    private readonly PasswordClipboard _passwordClipboard;
     private readonly DispatcherQueue _dispatcher;
     private readonly DispatcherQueueTimer _expiryTimer;
     private readonly SemaphoreSlim _testSlots = new(MaxParallelTests);
@@ -47,12 +49,14 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
         IEventLog events,
         TimeProvider time,
         IDatabaseProviderFactory providers,
-        IVault vault)
+        IVault vault,
+        PasswordClipboard passwordClipboard)
     {
         _connections = connections;
         _events = events;
         _time = time;
         _checker = new ConnectionChecker(providers, vault);
+        _passwordClipboard = passwordClipboard;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
 
         EnvironmentOptions.Add(new FilterOption<EnvironmentKind?>(null, Loc.Get("Connections", "FilterAllEnvironments")));
@@ -158,6 +162,7 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
         nameof(ActivateSelectedUntilOffCommand),
         nameof(DeactivateSelectedCommand),
         nameof(ExportSelectedCommand),
+        nameof(ExportSelectedJsonCommand),
         nameof(DeleteSelectedCommand))]
     public partial int SelectedCount { get; set; }
 
@@ -202,6 +207,12 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
 
     /// <summary>Bulk "Exportar": the page opens the export dialog with only these connections ticked.</summary>
     public event EventHandler<IReadOnlyList<Guid>>? ExportSelectedRequested;
+
+    /// <summary>Bulk "Exportar" → JSON: the page opens the JSON export dialog with only these connections ticked.</summary>
+    public event EventHandler<IReadOnlyList<Guid>>? ExportSelectedJsonRequested;
+
+    /// <summary>"Copiar senha": the page asks for the master password (or a confirmation), then calls <see cref="CopyPasswordAsync"/>.</summary>
+    public event EventHandler<ConnectionItemViewModel>? CopyPasswordRequested;
 
     /// <summary>Bulk "Excluir": the page confirms once and then calls <see cref="Delete"/> for each card.</summary>
     public event EventHandler<IReadOnlyList<ConnectionItemViewModel>>? DeleteSelectedRequested;
@@ -291,6 +302,43 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
 
     internal void RequestDelete(ConnectionItemViewModel item) => DeleteRequested?.Invoke(this, item);
 
+    internal void RequestCopyPassword(ConnectionItemViewModel item) => CopyPasswordRequested?.Invoke(this, item);
+
+    /// <summary>
+    /// Copies the saved password (read again from the repository) with the grant the page obtained. The clipboard is
+    /// cleared after 30 seconds if it still holds it; the result shows in the InfoBar, never the password.
+    /// </summary>
+    public async Task CopyPasswordAsync(ConnectionItemViewModel item, PlaintextGrant grant)
+    {
+        var profile = _connections.GetById(item.Id);
+        if (profile is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _passwordClipboard.CopyAsync(profile, grant))
+            {
+                ShowResult(
+                    InfoBarSeverity.Success,
+                    Loc.Format("Connections", "CopyPasswordDone", profile.Name, (int)PasswordClipboard.ClearAfter.TotalSeconds));
+            }
+            else
+            {
+                ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "CopyPasswordFailed"));
+            }
+        }
+        catch (CryptographicException)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "CopyPasswordUnreadable"));
+        }
+        catch (VaultLockedException)
+        {
+            // The vault locked meanwhile, which also leaves this screen.
+        }
+    }
+
     internal void OnItemSelectionChanged()
     {
         if (!_changingSelection)
@@ -358,6 +406,10 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void ExportSelected() =>
         ExportSelectedRequested?.Invoke(this, SelectedItems().Select(item => item.Id).ToList());
+
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void ExportSelectedJson() =>
+        ExportSelectedJsonRequested?.Invoke(this, SelectedItems().Select(item => item.Id).ToList());
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private void DeleteSelected() => DeleteSelectedRequested?.Invoke(this, SelectedItems());

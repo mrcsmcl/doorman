@@ -95,9 +95,15 @@ colunas pelo nome), `get_source` (código de views, procedures, functions, packa
   senha mestra; sem senha mestra, só no mesmo usuário do Windows. Para voltar uma cópia: feche o Doorman
   (ícone da bandeja → Sair) e troque o `doorman.db` da pasta de dados (Configurações → Sobre) pela cópia,
   renomeada para `doorman.db`.
-- **Compartilhar conexões**: **Conexões → Exportar** gera um arquivo `.doorman` com as conexões escolhidas
+- **Compartilhar conexões**: **Conexões → Exportar → Arquivo .doorman** gera um arquivo com as conexões escolhidas
   (regras e permissões incluídas). As senhas só vão se você marcar **Incluir senhas**, protegidas por uma
   senha do arquivo que você passa ao colega por outro canal. **Importar** traz as conexões desativadas.
+- **JSON**: **Conexões → Exportar → JSON** gera um JSON legível por outras ferramentas, com regras, permissões,
+  instruções e consultas salvas; clientes de IA (sem token) e configurações são opcionais. Sem senhas por padrão.
+  **Incluir senhas em texto aberto** pede a senha mestra de novo: qualquer programa no seu usuário do Windows,
+  inclusive uma IA, consegue ler o arquivo. **Importar → JSON** traz as conexões desativadas, com as consultas salvas.
+- **Copiar senha** (menu "…" da conexão): pede a senha mestra de novo, copia fora do histórico da área de
+  transferência e limpa depois de 30 s se ela ainda tiver a senha.
 
 ## Limites que você deve conhecer
 

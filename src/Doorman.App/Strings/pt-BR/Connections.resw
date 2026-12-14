@@ -554,12 +554,6 @@
   <data name="DeleteManyText" xml:space="preserve">
     <value>Estas conexões e as senhas guardadas serão removidas:</value>
   </data>
-  <data name="ImportSourceFile" xml:space="preserve">
-    <value>Arquivo .doorman</value>
-  </data>
-  <data name="ImportSourceTns" xml:space="preserve">
-    <value>tnsnames.ora</value>
-  </data>
   <data name="TnsImportTitle" xml:space="preserve">
     <value>Importar do tnsnames.ora</value>
   </data>
@@ -631,5 +625,107 @@
   </data>
   <data name="PasteIgnored" xml:space="preserve">
     <value>{0} opção(ões) sem suporte foram ignoradas.</value>
+  </data>
+  <data name="ExportMenuDoorman.Text" xml:space="preserve">
+    <value>Arquivo .doorman</value>
+  </data>
+  <data name="ExportMenuJson.Text" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="ImportMenuDoorman.Text" xml:space="preserve">
+    <value>Arquivo .doorman</value>
+  </data>
+  <data name="ImportMenuTns.Text" xml:space="preserve">
+    <value>tnsnames.ora</value>
+  </data>
+  <data name="ImportMenuJson.Text" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="MenuCopyPassword.Text" xml:space="preserve">
+    <value>Copiar senha</value>
+  </data>
+  <data name="JsonExportTitle" xml:space="preserve">
+    <value>Exportar JSON</value>
+  </data>
+  <data name="JsonFileTypeName" xml:space="preserve">
+    <value>Arquivo JSON</value>
+  </data>
+  <data name="JsonContentsNote.Text" xml:space="preserve">
+    <value>Vão as regras, as permissões, as instruções e as consultas salvas de cada conexão.</value>
+  </data>
+  <data name="JsonIncludeClients.Content" xml:space="preserve">
+    <value>Incluir clientes de IA (sem token)</value>
+  </data>
+  <data name="JsonIncludeSettings.Content" xml:space="preserve">
+    <value>Incluir configurações</value>
+  </data>
+  <data name="JsonIncludePasswords.Content" xml:space="preserve">
+    <value>Incluir senhas em texto aberto</value>
+  </data>
+  <data name="JsonPasswordsWarning.Title" xml:space="preserve">
+    <value>Senhas em texto aberto</value>
+  </data>
+  <data name="JsonPasswordsWarning.Message" xml:space="preserve">
+    <value>Qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o arquivo.</value>
+  </data>
+  <data name="JsonMasterPassword.Header" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="JsonMasterPassword.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha mestra de novo</value>
+  </data>
+  <data name="JsonWeakLock.Text" xml:space="preserve">
+    <value>Sem senha mestra, só esta confirmação protege as senhas: é uma trava fraca.</value>
+  </data>
+  <data name="JsonConfirmWord" xml:space="preserve">
+    <value>SENHAS</value>
+  </data>
+  <data name="JsonConfirmHeader" xml:space="preserve">
+    <value>Digite {0} para confirmar</value>
+  </data>
+  <data name="JsonExportPlainDetail" xml:space="preserve">
+    <value>O arquivo tem senhas em texto aberto.</value>
+  </data>
+  <data name="JsonEventWithPasswords" xml:space="preserve">
+    <value>JSON com senhas, {0} conexão(ões): {1}</value>
+  </data>
+  <data name="JsonEventWithoutPasswords" xml:space="preserve">
+    <value>JSON sem senhas, {0} conexão(ões): {1}</value>
+  </data>
+  <data name="MasterPasswordWrong" xml:space="preserve">
+    <value>Senha mestra incorreta.</value>
+  </data>
+  <data name="ImportQueriesOne" xml:space="preserve">
+    <value>1 consulta salva</value>
+  </data>
+  <data name="ImportQueriesMany" xml:space="preserve">
+    <value>{0} consultas salvas</value>
+  </data>
+  <data name="ImportQueriesDoneOne" xml:space="preserve">
+    <value>1 consulta salva importada, sem aprovação.</value>
+  </data>
+  <data name="ImportQueriesDone" xml:space="preserve">
+    <value>{0} consultas salvas importadas, sem aprovação.</value>
+  </data>
+  <data name="CopyPasswordTitle" xml:space="preserve">
+    <value>Copiar senha</value>
+  </data>
+  <data name="CopyPasswordAction" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="CopyPasswordText" xml:space="preserve">
+    <value>A senha de {0} fica na área de transferência por {1} s, fora do histórico.</value>
+  </data>
+  <data name="CopyPasswordMasterHeader" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="CopyPasswordDone" xml:space="preserve">
+    <value>Senha de {0} copiada. A área de transferência é limpa em {1} s.</value>
+  </data>
+  <data name="CopyPasswordFailed" xml:space="preserve">
+    <value>Não foi possível copiar a senha.</value>
+  </data>
+  <data name="CopyPasswordUnreadable" xml:space="preserve">
+    <value>A senha salva não pode ser lida.</value>
   </data>
 </root>

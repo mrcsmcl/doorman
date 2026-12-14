@@ -1,7 +1,9 @@
-﻿using Doorman.App.Services;
+﻿using System.Security.Cryptography;
+using Doorman.App.Services;
 using Doorman.App.ViewModels;
 using Doorman.App.Views.Shared;
 using Doorman.Core;
+using Doorman.Security;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -14,7 +16,8 @@ namespace Doorman.App.Views;
 
 /// <summary>
 /// Conexões screen: one card per connection, search and filters, plus the entry points to the editor, the export and
-/// import dialogs and the delete confirmations (one card or the selected ones).
+/// import dialogs (".doorman", JSON, tnsnames.ora), the re-authentication of "Copiar senha" and the delete
+/// confirmations (one card or the selected ones).
 /// </summary>
 public sealed partial class ConnectionsPage : Page
 {
@@ -24,6 +27,8 @@ public sealed partial class ConnectionsPage : Page
         ViewModel.EditRequested += (_, item) => Frame.Navigate(typeof(ConnectionEditorPage), item.Id);
         ViewModel.DeleteRequested += OnDeleteRequested;
         ViewModel.ExportSelectedRequested += OnExportSelectedRequested;
+        ViewModel.ExportSelectedJsonRequested += OnExportSelectedJsonRequested;
+        ViewModel.CopyPasswordRequested += OnCopyPasswordRequested;
         ViewModel.DeleteSelectedRequested += OnDeleteSelectedRequested;
         InitializeComponent();
     }
@@ -81,40 +86,58 @@ public sealed partial class ConnectionsPage : Page
         }
     }
 
-    private async void Import_Click(object sender, RoutedEventArgs e)
+    private async void ExportJson_Click(object sender, RoutedEventArgs e) => await ExportJsonAsync(preselected: null);
+
+    /// <summary>Bulk "Exportar" → JSON: the same dialog, with only the selected connections ticked.</summary>
+    private async void OnExportSelectedJsonRequested(object? sender, IReadOnlyList<Guid> connectionIds) =>
+        await ExportJsonAsync(connectionIds);
+
+    /// <summary>
+    /// "Exportar JSON": the dialog (which re-authenticates when passwords are included), then where to save. The file
+    /// is plain text: with passwords, the result says so.
+    /// </summary>
+    private async Task ExportJsonAsync(IReadOnlyCollection<Guid>? preselected)
     {
-        var source = new RadioButtons
+        var export = App.Current.Services.Get<JsonExportViewModel>();
+        if (preselected is not null)
         {
-            SelectedIndex = 0,
-            Items =
-            {
-                Loc.Get("Connections", "ImportSourceFile"),
-                Loc.Get("Connections", "ImportSourceTns"),
-            },
-        };
-        var choose = new ContentDialog
-        {
-            Title = Loc.Get("Connections", "ImportTitle"),
-            Content = source,
-            PrimaryButtonText = Loc.Get("Connections", "ImportPasswordAction"),
-            CloseButtonText = Loc.Get("Connections", "CancelButton"),
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = XamlRoot,
-        };
-        if (await choose.ShowThemedAsync() != ContentDialogResult.Primary)
+            export.Preselect(preselected);
+        }
+
+        var dialog = new ExportJsonDialog(export) { XamlRoot = XamlRoot };
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary || dialog.Result is not { } request)
         {
             return;
         }
 
-        if (source.SelectedIndex == 1)
+        var picker = new FileSavePicker { SuggestedFileName = $"conexoes-doorman-{DateTime.Now:yyyyMMdd}" };
+        picker.FileTypeChoices.Add(Loc.Get("Connections", "JsonFileTypeName"), new List<string> { ".json" });
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.Current.Window!));
+        var file = await picker.PickSaveFileAsync();
+        if (file is null)
         {
-            await ImportFromTnsAsync();
+            return;
         }
-        else
+
+        try
         {
-            await ImportDoormanFileAsync();
+            var count = await export.SaveAsync(request, file.Path);
+            ViewModel.ShowResult(
+                InfoBarSeverity.Success,
+                count == 1 ? Loc.Get("Connections", "ExportDoneOne") : Loc.Format("Connections", "ExportDone", count),
+                request.IncludePasswords ? Loc.Get("Connections", "JsonExportPlainDetail") : "");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or CryptographicException)
+        {
+            ViewModel.ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "ExportFailed"), ex.Message);
         }
     }
+
+    private async void ImportDoorman_Click(object sender, RoutedEventArgs e) => await ImportDoormanFileAsync();
+
+    private async void ImportTns_Click(object sender, RoutedEventArgs e) => await ImportFromTnsAsync();
+
+    private async void ImportJson_Click(object sender, RoutedEventArgs e) => await ImportJsonFileAsync();
 
     private async Task ImportFromTnsAsync()
     {
@@ -189,6 +212,49 @@ public sealed partial class ConnectionsPage : Page
         ShowImportResult(import.Commit());
     }
 
+    /// <summary>
+    /// "Importar" → JSON: the same preview as a ".doorman" file. Passwords in the file are encrypted on import; the
+    /// connections' saved queries come along without approval; clients and settings in the file are ignored.
+    /// </summary>
+    private async Task ImportJsonFileAsync()
+    {
+        var picker = new FileOpenPicker();
+        picker.FileTypeFilter.Add(".json");
+        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.Current.Window!));
+        var file = await picker.PickSingleFileAsync();
+        if (file is null)
+        {
+            return;
+        }
+
+        var import = App.Current.Services.Get<ConnectionImportViewModel>();
+        FullBackup data;
+        try
+        {
+            var content = await File.ReadAllTextAsync(file.Path);
+            data = await Task.Run(() => import.ReadJson(content));
+        }
+        catch (InvalidDataException ex)
+        {
+            await ShowInvalidFileAsync(ex.Message);
+            return;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ViewModel.ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "ImportFailed"), ex.Message);
+            return;
+        }
+
+        import.Prepare(data);
+        var dialog = new ImportConnectionsDialog(import) { XamlRoot = XamlRoot };
+        if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        ShowImportResult(import.Commit());
+    }
+
     /// <summary>Parses the file, asking for its password again after each wrong one. Null when the person cancels.</summary>
     private async Task<ConnectionPackage?> ReadPackageAsync(ConnectionImportViewModel import, string content)
     {
@@ -223,17 +289,23 @@ public sealed partial class ConnectionsPage : Page
     private void ShowImportResult(ConnectionImportResult result)
     {
         var total = result.Created + result.Replaced;
+        var queries = result.Queries switch
+        {
+            0 => "",
+            1 => Loc.Get("Connections", "ImportQueriesDoneOne"),
+            _ => Loc.Format("Connections", "ImportQueriesDone", result.Queries),
+        };
         if (result.Failed > 0)
         {
-            ViewModel.ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "ImportPartial", total, result.Failed));
+            ViewModel.ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "ImportPartial", total, result.Failed), queries);
         }
         else if (total == 1)
         {
-            ViewModel.ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "ImportOne"));
+            ViewModel.ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "ImportOne"), queries);
         }
         else if (total > 1)
         {
-            ViewModel.ShowResult(InfoBarSeverity.Success, Loc.Format("Connections", "ImportMany", total));
+            ViewModel.ShowResult(InfoBarSeverity.Success, Loc.Format("Connections", "ImportMany", total), queries);
         }
         else
         {
@@ -280,6 +352,40 @@ public sealed partial class ConnectionsPage : Page
         if (sender is ToggleSwitch { DataContext: ConnectionItemViewModel item } toggle)
         {
             ViewModel.SetActive(item, toggle.IsOn);
+        }
+    }
+
+    /// <summary>
+    /// "Copiar senha": the master password again (checked in the dialog) or, without one, a simple confirmation. Only
+    /// then is the password decrypted and copied.
+    /// </summary>
+    private async void OnCopyPasswordRequested(object? sender, ConnectionItemViewModel item)
+    {
+        var guard = App.Current.Services.Get<PlaintextAccessGuard>();
+        PlaintextGrant? grant;
+        if (guard.RequiresMasterPassword)
+        {
+            var dialog = new CopyPasswordDialog(guard, item.Name) { XamlRoot = XamlRoot };
+            if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+
+            grant = dialog.Grant;
+        }
+        else
+        {
+            var confirmed = await ConfirmDialogs.ConfirmAsync(
+                XamlRoot,
+                Loc.Get("Connections", "CopyPasswordTitle"),
+                Loc.Format("Connections", "CopyPasswordText", item.Name, (int)PasswordClipboard.ClearAfter.TotalSeconds),
+                Loc.Get("Connections", "CopyPasswordAction"));
+            grant = guard.WithConfirmation(confirmed);
+        }
+
+        if (grant is not null)
+        {
+            await ViewModel.CopyPasswordAsync(item, grant);
         }
     }
 

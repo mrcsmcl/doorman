@@ -403,25 +403,35 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         TnsAlias = profile.TnsAlias,
         ExtraOptions = profile.ExtraOptions,
         WriteUsername = profile.WriteUsername,
-        Rules = new RulesDto
-        {
-            MaxRows = profile.Rules.MaxRows,
-            TimeoutSeconds = profile.Rules.TimeoutSeconds,
-            MaxRequestsPerMinute = profile.Rules.MaxRequestsPerMinute,
-            MaxAffectedRows = profile.Rules.MaxAffectedRows,
-            RequireApprovalForReads = profile.Rules.RequireApprovalForReads,
-            PreviewWritesBeforeApproval = profile.Rules.PreviewWritesBeforeApproval,
-            AllowedSchemas = profile.Rules.AllowedSchemas.ToList(),
-            BlockedTables = profile.Rules.BlockedTables.ToList(),
-            MaskedColumnPatterns = profile.Rules.MaskedColumnPatterns.ToList(),
-            MaskedValueKinds = Enum.GetValues<SensitiveValueKind>()
-                .Where(kind => kind != SensitiveValueKind.None && profile.Rules.MaskedValueKinds.HasFlag(kind))
-                .Select(kind => kind.ToString())
-                .ToList(),
-            MaxEstimatedRows = profile.Rules.MaxEstimatedRows,
-            EstimateFailureAction = profile.Rules.EstimateFailureAction.ToString(),
-        },
-        Permissions = profile.Permissions.Rules
+        Rules = ToRulesDto(profile.Rules),
+        Permissions = ToPermissionsDto(profile.Permissions),
+        Password = password,
+        WritePassword = writePassword,
+    };
+
+    /// <summary>The rules as written in a file. Shared with the JSON export, so both formats spell them the same way.</summary>
+    internal static RulesDto ToRulesDto(ConnectionRules rules) => new()
+    {
+        MaxRows = rules.MaxRows,
+        TimeoutSeconds = rules.TimeoutSeconds,
+        MaxRequestsPerMinute = rules.MaxRequestsPerMinute,
+        MaxAffectedRows = rules.MaxAffectedRows,
+        RequireApprovalForReads = rules.RequireApprovalForReads,
+        PreviewWritesBeforeApproval = rules.PreviewWritesBeforeApproval,
+        AllowedSchemas = rules.AllowedSchemas.ToList(),
+        BlockedTables = rules.BlockedTables.ToList(),
+        MaskedColumnPatterns = rules.MaskedColumnPatterns.ToList(),
+        MaskedValueKinds = Enum.GetValues<SensitiveValueKind>()
+            .Where(kind => kind != SensitiveValueKind.None && rules.MaskedValueKinds.HasFlag(kind))
+            .Select(kind => kind.ToString())
+            .ToList(),
+        MaxEstimatedRows = rules.MaxEstimatedRows,
+        EstimateFailureAction = rules.EstimateFailureAction.ToString(),
+    };
+
+    /// <summary>The permissions as written in a file, in enum order. Shared with the JSON export.</summary>
+    internal static Dictionary<string, PermissionDto?> ToPermissionsDto(PermissionSet permissions) =>
+        permissions.Rules
             .OrderBy(entry => entry.Key)
             .ToDictionary(
                 entry => entry.Key.ToString(),
@@ -429,13 +439,13 @@ public sealed class ConnectionPackageService : IConnectionPackageService
                 {
                     IsAllowed = entry.Value.IsAllowed,
                     RequiresApproval = entry.Value.RequiresApproval,
-                }),
-        Password = password,
-        WritePassword = writePassword,
-    };
+                });
 
-    /// <summary>Builds a new, disabled profile from a file entry. Missing optional values take the defaults.</summary>
-    private static ConnectionProfile MapProfile(ConnectionDto dto, int index, DateTimeOffset now)
+    /// <summary>
+    /// Builds a new, disabled profile from a file entry. Missing optional values take the defaults. Shared with the
+    /// JSON import, so both formats accept the same kinds and values.
+    /// </summary>
+    internal static ConnectionProfile MapProfile(ConnectionDto dto, int index, DateTimeOffset now)
     {
         string name = RequireText(dto.Name, "name", index);
         string kind = RequireText(dto.Kind, "kind", index);

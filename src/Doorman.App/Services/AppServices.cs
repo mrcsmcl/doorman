@@ -10,6 +10,7 @@ using Doorman.Storage;
 using Doorman.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Serilog;
 
 namespace Doorman.App.Services;
@@ -36,6 +37,7 @@ internal sealed class AppServices : IAsyncDisposable
     /// <param name="dataDirectory">Folder of doorman.db and the logs.</param>
     /// <param name="portOverride">"--port": MCP port for this run only, never saved.</param>
     /// <param name="clientConfigRoot">"--client-config-root": fake user folder for the AI tools' config files; no CLI is called.</param>
+    /// <remarks>Called on the UI thread (the clipboard is bound to its dispatcher).</remarks>
     public static AppServices Create(string dataDirectory, int? portOverride = null, string? clientConfigRoot = null)
     {
         var database = new DoormanDatabase(Path.Combine(dataDirectory, Services.DataDirectory.DatabaseFileName));
@@ -82,7 +84,16 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IClientTokenService, ClientTokenService>();
         services.AddSingleton<IConnectionPackageService, ConnectionPackageService>();
         services.AddSingleton<IBackupService, BackupService>();
+        services.AddSingleton<JsonExportService>();
+        services.AddSingleton<IJsonExportService>(provider => provider.GetRequiredService<JsonExportService>());
+        services.AddSingleton<JsonExporter>();
         services.AddSingleton<ISqlAnalyzer, SqlAnalyzer>();
+
+        // Plain-text passwords (JSON export, "Copiar senha"): only through the interface, after re-authentication.
+        // The clipboard clear outlives the Conexões screen, so it is a singleton.
+        services.AddSingleton<PlaintextAccessGuard>();
+        services.AddSingleton<ISecretClipboard>(new WindowsSecretClipboard(DispatcherQueue.GetForCurrentThread()));
+        services.AddSingleton<PasswordClipboard>();
 
         // Databases
         services.AddSingleton<OracleProvider>();
@@ -127,6 +138,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<HistoryViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<ConnectionExportViewModel>();
+        services.AddTransient<JsonExportViewModel>();
         services.AddTransient<ConnectionImportViewModel>();
         services.AddTransient<TnsImportViewModel>();
 
