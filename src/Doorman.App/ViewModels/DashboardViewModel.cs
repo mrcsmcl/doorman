@@ -186,6 +186,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool HasRecent { get; set; }
 
+    /// <summary>"Mais lentas hoje": the five slowest executed requests since midnight.</summary>
+    public ObservableCollection<SlowRequestItemViewModel> Slowest { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasSlowest { get; set; }
+
+    /// <summary>"Bloqueios por cliente": requests blocked since midnight, per client, most first.</summary>
+    public ObservableCollection<BlockedClientItemViewModel> BlockedByClient { get; } = [];
+
+    [ObservableProperty]
+    public partial bool HasBlockedByClient { get; set; }
+
     /// <summary>Copies the MCP address to the clipboard.</summary>
     [RelayCommand]
     private void CopyAddress()
@@ -233,6 +245,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
 
         ApplyNumbers(snapshot.Today);
         ApplyChart(snapshot.Hours);
+        ApplyInsights(snapshot.Today);
         if (!Recent.Select(item => item.Id).SequenceEqual(snapshot.Recent.Select(entry => entry.Id)))
         {
             Recent.Clear();
@@ -368,6 +381,33 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         DeniedText = stats.Denied.ToString("N0", Formatting.Culture);
         FailedText = stats.Failed.ToString("N0", Formatting.Culture);
         AverageText = stats.Executed == 0 ? Formatting.Dash : Formatting.Duration((long)Math.Round(stats.AverageDurationMs));
+    }
+
+    private void ApplyInsights(HistoryStats stats)
+    {
+        if (!Slowest.Select(item => item.Id).SequenceEqual(stats.SlowestToday.Select(entry => entry.Id)))
+        {
+            Slowest.Clear();
+            foreach (var entry in stats.SlowestToday)
+            {
+                Slowest.Add(new SlowRequestItemViewModel(entry));
+            }
+        }
+
+        HasSlowest = Slowest.Count > 0;
+
+        var blocked = stats.BlockedByClient.Select(pair => (pair.Key, pair.Value)).ToList();
+        if (!BlockedByClient.Select(item => (item.ClientText, item.Count))
+                .SequenceEqual(blocked))
+        {
+            BlockedByClient.Clear();
+            foreach (var (client, count) in blocked)
+            {
+                BlockedByClient.Add(new BlockedClientItemViewModel(client, count));
+            }
+        }
+
+        HasBlockedByClient = BlockedByClient.Count > 0;
     }
 
     private void ApplyChart(HistoryStats stats)

@@ -476,13 +476,7 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
         }
 
         var now = _time.GetUtcNow();
-        var until = option switch
-        {
-            ActivationOption.OneHour => now.AddHours(1),
-            ActivationOption.FourHours => now.AddHours(4),
-            ActivationOption.EndOfDay => NextLocalMidnight(now),
-            _ => (DateTimeOffset?)null,
-        };
+        var until = ConnectionActivator.UntilFor(option, now);
 
         _connections.Save(profile with { IsEnabled = true, EnabledUntil = until, UpdatedAt = now });
         _events.Add(AppEventType.ConnectionEnabled, profile.Name);
@@ -658,12 +652,6 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
         }
 
         return name;
-    }
-
-    private static DateTimeOffset NextLocalMidnight(DateTimeOffset now)
-    {
-        var midnight = now.ToLocalTime().Date.AddDays(1);
-        return new DateTimeOffset(midnight, TimeZoneInfo.Local.GetUtcOffset(midnight));
     }
 
     /// <summary>What a test shows on the card: the line itself and the tooltip.</summary>

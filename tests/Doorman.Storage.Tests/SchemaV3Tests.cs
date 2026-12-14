@@ -129,18 +129,6 @@ public sealed class SchemaV3Tests : IDisposable
     }
 
     [Fact]
-    public void Stats_NewLists_AreEmpty()
-    {
-        var repository = new SqliteHistoryRepository(_test.Database);
-        repository.Add(TestData.Entry(TestData.Now, RequestOutcome.Blocked));
-
-        var stats = repository.GetStats(TestData.Now.AddHours(-1), TestData.Now.AddHours(1));
-
-        Assert.Empty(stats.SlowestToday);
-        Assert.Empty(stats.BlockedByClient);
-    }
-
-    [Fact]
     public void SavedQuery_RoundTrips_AndTheSqlIsStoredEncrypted()
     {
         var connection = TestData.Connection();

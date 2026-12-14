@@ -24,7 +24,19 @@
       <tb:TaskbarIcon.ContextFlyout>
         <MenuFlyout>
           <MenuFlyoutItem x:Uid="/Shell/TrayOpen" Command="{x:Bind Tray.ShowCommand}" />
-          <MenuFlyoutItem Text="{x:Bind Status.PauseText, Mode=OneWay}" Command="{x:Bind Status.TogglePauseCommand}" />
+          <MenuFlyoutItem
+              x:Uid="/Shell/TrayUnlock"
+              Command="{x:Bind Tray.ShowCommand}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(Tray.CanUnlock), Mode=OneWay}" />
+          <!-- Filled in code (MainWindow.RebuildTrayConnections): one submenu per connection. -->
+          <MenuFlyoutSubItem
+              x:Uid="/Shell/TrayConnections"
+              Tag="TrayConnections"
+              IsEnabled="{x:Bind Tray.IsUnlocked, Mode=OneWay}" />
+          <MenuFlyoutItem
+              Text="{x:Bind Status.PauseText, Mode=OneWay}"
+              Command="{x:Bind Status.TogglePauseCommand}"
+              IsEnabled="{x:Bind Tray.IsUnlocked, Mode=OneWay}" />
           <MenuFlyoutItem x:Uid="/Shell/TrayLock" Command="{x:Bind Status.LockCommand}" />
           <MenuFlyoutSeparator />
           <MenuFlyoutItem x:Uid="/Shell/TrayQuit" Command="{x:Bind Tray.QuitCommand}" />

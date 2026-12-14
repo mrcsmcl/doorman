@@ -326,7 +326,8 @@ Fonte de SQL: Cascadia Mono.
    ao apagar cofre.
 3. **Painel** — cartões de situação (cofre, servidor MCP com porta e botão copiar URL, clientes
    conectados, aprovações pendentes); números do dia (consultas, bloqueadas, negadas, erros, tempo
-   médio); gráfico de barras das últimas 24 h; últimas 10 consultas.
+   médio); gráfico de barras das últimas 24 h; **Mais lentas hoje** (5 pedidos executados mais lentos);
+   **Bloqueios por cliente** (hoje); últimas 10 consultas.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); testar conexão (resultado no cartão), editar,
@@ -358,7 +359,8 @@ Fonte de SQL: Cascadia Mono.
    parâmetro usado no SQL e não declarado, nome repetido e valor padrão do tipo errado; mudar o SQL ou a conexão com a dispensa ligada
    desliga a chave. Ações: editar, excluir. Cada gravação registra o evento `SavedQueryChanged`.
 7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar); consultas em
-   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos).
+   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos). Um pedido
+   que espera a resposta da prévia de gravação aparece só como aprovação pendente, nunca também em execução.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
    selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
@@ -383,8 +385,9 @@ português.
 ## 12. Bandeja, notificações e inicialização
 
 - **Bandeja** (`H.NotifyIcon.WinUI`): ícone verde (ativo), amarelo (pausado ou aprovação
-  pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
-  manda para a bandeja (configurável).
+  pendente), cinza (bloqueado). Menu: Abrir, **Conexões** (cada conexão: Ativar 1 h / 4 h / até o fim
+  do dia / Desativar), Pausar/Retomar, Bloquear, Sair. Com o cofre bloqueado, Conexões e Pausar ficam
+  desligados e aparece **Desbloquear**. Fechar a janela manda para a bandeja (configurável).
 - **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
 - **Instância única por pasta de dados** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a
   janela; outra pasta (`--data-dir`) é outra instância. `--port <n>` troca a porta do MCP só naquela

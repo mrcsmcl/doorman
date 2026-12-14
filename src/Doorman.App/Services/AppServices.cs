@@ -122,6 +122,7 @@ internal sealed class AppServices : IAsyncDisposable
         // UI: shared state (created once), then screens (new instance per page)
         services.AddSingleton<ThemeService>();
         services.AddSingleton<AppStatusViewModel>();
+        services.AddSingleton<ConnectionActivator>();
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<ApprovalDecisions>();
         services.AddSingleton<ApprovalNotifier>();
