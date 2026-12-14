@@ -219,6 +219,37 @@ public sealed class PreviewTests
     }
 
     [Fact]
+    public async Task The_query_is_marked_as_awaiting_approval_during_the_wait_and_running_again_after()
+    {
+        var fx = Arrange();
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+        var states = new List<RunningQueryState>();
+        fx.Activity.Changed += (_, _) =>
+        {
+            foreach (var query in fx.Activity.Running)
+            {
+                if (states.Count == 0 || states[^1] != query.State)
+                {
+                    states.Add(query.State);
+                }
+            }
+        };
+
+        var pending = Execute(fx, UpdateSql);
+        var request = await requested;
+
+        // One entry in the monitor, and it is the one waiting: "Em uso" shows the approval only.
+        Assert.Equal(RunningQueryState.AwaitingApproval, Assert.Single(fx.Activity.Running).State);
+        Assert.Single(fx.Approvals.Pending);
+
+        fx.Approvals.Resolve(request.Id, approved: true);
+        await pending;
+
+        Assert.Equal([RunningQueryState.Running, RunningQueryState.AwaitingApproval, RunningQueryState.Running], states);
+        Assert.Empty(fx.Activity.Running);
+    }
+
+    [Fact]
     public async Task Cancel_from_the_activity_screen_while_waiting_cancels_and_rolls_back()
     {
         var fx = Arrange();

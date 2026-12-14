@@ -44,11 +44,12 @@ public static class TestData
         RequestOutcome outcome = RequestOutcome.Executed,
         Guid? connectionId = null,
         Guid? clientId = null,
-        long? durationMs = null) => new()
+        long? durationMs = null,
+        string clientName = "Claude Code") => new()
     {
         Timestamp = timestamp,
         ClientId = clientId,
-        ClientName = "Claude Code",
+        ClientName = clientName,
         ConnectionId = connectionId,
         ConnectionName = "VENDAS Dev",
         Tool = "run_query",

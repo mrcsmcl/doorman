@@ -62,4 +62,8 @@
   <data name="ColTool.Text" xml:space="preserve"><value>Ferramenta</value></data>
   <data name="ColOutcome.Text" xml:space="preserve"><value>Situação</value></data>
   <data name="ColReason.Text" xml:space="preserve"><value>Motivo</value></data>
+  <data name="SlowestTitle.Text" xml:space="preserve"><value>Mais lentas hoje</value></data>
+  <data name="SlowestEmpty.Text" xml:space="preserve"><value>Nenhum pedido executado hoje.</value></data>
+  <data name="BlockedByClientTitle.Text" xml:space="preserve"><value>Bloqueios por cliente</value></data>
+  <data name="BlockedByClientEmpty.Text" xml:space="preserve"><value>Nenhum bloqueio hoje.</value></data>
 </root>

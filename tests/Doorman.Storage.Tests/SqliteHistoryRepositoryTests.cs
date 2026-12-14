@@ -206,6 +206,61 @@ public sealed class SqliteHistoryRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void GetStats_SlowestAreTheFiveSlowestExecutedOfTheWindow_SlowestFirst()
+    {
+        _repository.Add(TestData.Entry(At(9, 0), RequestOutcome.Executed, durationMs: 9000)); // before since
+        _repository.Add(TestData.Entry(At(10, 0), RequestOutcome.Executed, durationMs: 100));
+        _repository.Add(TestData.Entry(At(10, 5), RequestOutcome.Executed, durationMs: 700));
+        _repository.Add(TestData.Entry(At(10, 10), RequestOutcome.Executed, durationMs: 300));
+        _repository.Add(TestData.Entry(At(10, 15), RequestOutcome.Failed, durationMs: 5000)); // not executed
+        _repository.Add(TestData.Entry(At(10, 20), RequestOutcome.Executed, durationMs: 500));
+        _repository.Add(TestData.Entry(At(10, 25), RequestOutcome.Executed, durationMs: 200));
+        _repository.Add(TestData.Entry(At(10, 30), RequestOutcome.Executed, durationMs: 900));
+        _repository.Add(TestData.Entry(At(10, 35), RequestOutcome.Executed)); // no duration
+        _repository.Add(TestData.Entry(At(12, 0), RequestOutcome.Executed, durationMs: 8000)); // after until
+
+        var stats = _repository.GetStats(At(10, 0), At(11, 0));
+
+        Assert.Equal(new long?[] { 900, 700, 500, 300, 200 }, stats.SlowestToday.Select(entry => entry.DurationMs));
+        Assert.All(stats.SlowestToday, entry =>
+        {
+            Assert.Equal(RequestOutcome.Executed, entry.Outcome);
+            Assert.Null(entry.EncryptedSql);
+            Assert.Null(entry.EncryptedError);
+        });
+    }
+
+    [Fact]
+    public void GetStats_BlockedByClientCountsOnlyBlockedOfTheWindow_MostFirst()
+    {
+        _repository.Add(TestData.Entry(At(10, 0), RequestOutcome.Blocked, clientName: "Alpha"));
+        _repository.Add(TestData.Entry(At(10, 5), RequestOutcome.Blocked, clientName: "Beta"));
+        _repository.Add(TestData.Entry(At(10, 6), RequestOutcome.Blocked, clientName: "Beta"));
+        _repository.Add(TestData.Entry(At(10, 7), RequestOutcome.Blocked, clientName: "Beta"));
+        _repository.Add(TestData.Entry(At(10, 8), RequestOutcome.Denied, clientName: "Alpha"));
+        _repository.Add(TestData.Entry(At(10, 9), RequestOutcome.Executed, clientName: "Gamma"));
+        _repository.Add(TestData.Entry(At(9, 0), RequestOutcome.Blocked, clientName: "Gamma")); // before since
+        _repository.Add(TestData.Entry(At(12, 0), RequestOutcome.Blocked, clientName: "Gamma")); // after until
+
+        var stats = _repository.GetStats(At(10, 0), At(11, 0));
+
+        Assert.Equal(
+            new[] { ("Beta", 3), ("Alpha", 1) },
+            stats.BlockedByClient.Select(pair => (pair.Key, pair.Value)));
+    }
+
+    [Fact]
+    public void GetStats_ListsAreEmptyWhenNothingMatches()
+    {
+        _repository.Add(TestData.Entry(At(10, 0), RequestOutcome.Failed));
+
+        var stats = _repository.GetStats(At(10, 0), At(11, 0));
+
+        Assert.Empty(stats.SlowestToday);
+        Assert.Empty(stats.BlockedByClient);
+    }
+
+    [Fact]
     public void GetStats_NoExecutedRequests_AverageIsZero()
     {
         _repository.Add(TestData.Entry(At(10, 0), RequestOutcome.Blocked));

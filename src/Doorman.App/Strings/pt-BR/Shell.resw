@@ -94,6 +94,27 @@
   <data name="TrayOpen.Text" xml:space="preserve">
     <value>Abrir</value>
   </data>
+  <data name="TrayUnlock.Text" xml:space="preserve">
+    <value>Desbloquear</value>
+  </data>
+  <data name="TrayConnections.Text" xml:space="preserve">
+    <value>Conexões</value>
+  </data>
+  <data name="TrayNoConnections" xml:space="preserve">
+    <value>Nenhuma conexão</value>
+  </data>
+  <data name="TrayActivateOneHour" xml:space="preserve">
+    <value>Ativar 1 h</value>
+  </data>
+  <data name="TrayActivateFourHours" xml:space="preserve">
+    <value>Ativar 4 h</value>
+  </data>
+  <data name="TrayActivateEndOfDay" xml:space="preserve">
+    <value>Ativar até o fim do dia</value>
+  </data>
+  <data name="TrayDeactivate" xml:space="preserve">
+    <value>Desativar</value>
+  </data>
   <data name="TrayLock.Text" xml:space="preserve">
     <value>Bloquear</value>
   </data>

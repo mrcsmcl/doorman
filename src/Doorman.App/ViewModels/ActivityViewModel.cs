@@ -73,7 +73,8 @@ public sealed partial class ActivityViewModel : ObservableObject, IDisposable
 
         CollectionSync.Sync<RunningQuery, RunningQueryItemViewModel>(
             Running,
-            _monitor.Running,
+            // A query waiting in write preview is already the pending approval card: never listed twice.
+            _monitor.Running.Where(query => query.State == RunningQueryState.Running).ToList(),
             query => query.Id,
             item => item.Id,
             query => new RunningQueryItemViewModel(query, CancelRunning),

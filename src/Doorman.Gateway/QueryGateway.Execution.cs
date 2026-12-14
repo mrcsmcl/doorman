@@ -63,10 +63,14 @@ public sealed partial class QueryGateway
         ApprovalDecision? decision = null;
         var waited = false;
 
+        // Known up front so the confirmation callback can mark this query as waiting for the user.
+        var runningId = Guid.NewGuid();
+
         var (result, failure) = await RunProviderAsync(
             trace,
             profile,
             callerToken,
+            runningId,
             (provider, password, token, deadline) => provider.ExecuteWithConfirmationAsync(
                 profile,
                 password,
@@ -82,8 +86,19 @@ public sealed partial class QueryGateway
 
                     waited = true;
                     var affected = executed.Statements.Sum(statement => statement.AffectedRows ?? 0);
-                    decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
-                        .ConfigureAwait(false);
+
+                    // While the user decides, "Em uso" shows only the approval, not this query as well.
+                    _activity.SetState(runningId, RunningQueryState.AwaitingApproval);
+                    try
+                    {
+                        decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
+                            .ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _activity.SetState(runningId, RunningQueryState.Running);
+                    }
+
                     if (decision == ApprovalDecision.Cancelled)
                     {
                         throw new OperationCanceledException(ct);
@@ -126,10 +141,18 @@ public sealed partial class QueryGateway
             (provider, password, token, _) =>
                 provider.ExplainAsync(profile, password, statement, profile.Rules.TimeoutSeconds, token));
 
+    private Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
+        RequestTrace trace,
+        ConnectionProfile profile,
+        CancellationToken callerToken,
+        Func<IDatabaseProvider, string?, CancellationToken, StatementDeadline, Task<T>> call)
+        => RunProviderAsync(trace, profile, callerToken, Guid.NewGuid(), call);
+
     private async Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
         RequestTrace trace,
         ConnectionProfile profile,
         CancellationToken callerToken,
+        Guid runningId,
         Func<IDatabaseProvider, string?, CancellationToken, StatementDeadline, Task<T>> call)
     {
         var rules = profile.Rules;
@@ -144,6 +167,7 @@ public sealed partial class QueryGateway
 
         var running = new RunningQuery
         {
+            Id = runningId,
             StartedAt = _clock.GetUtcNow(),
             Client = trace.Client,
             ConnectionName = profile.Name,

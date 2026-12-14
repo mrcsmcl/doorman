@@ -7,6 +7,7 @@ using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 using WinRT.Interop;
@@ -29,6 +30,7 @@ public sealed partial class MainWindow : Window
     private readonly ThemeService _theme;
     private readonly DispatcherQueue _dispatcher;
     private readonly double _scale;
+    private MenuFlyoutSubItem? _trayConnections;
 
     public MainWindow()
     {
@@ -72,6 +74,7 @@ public sealed partial class MainWindow : Window
         UpdateCaptionButtons();
         UpdateTrayIcon();
         TrayIcon.ForceCreate(false);
+        InitializeTrayConnections();
         ShowPageForVaultState();
     }
 
@@ -133,6 +136,59 @@ public sealed partial class MainWindow : Window
         titleBar.ButtonHoverForegroundColor = ink;
         titleBar.ButtonPressedBackgroundColor = pressed;
         titleBar.ButtonPressedForegroundColor = ink;
+    }
+
+    /// <summary>Finds the "Conexões" submenu and keeps it current: rebuilt whenever the menu opens and when connections change.</summary>
+    private void InitializeTrayConnections()
+    {
+        if (TrayIcon.ContextFlyout is not MenuFlyout flyout)
+        {
+            return;
+        }
+
+        _trayConnections = flyout.Items.OfType<MenuFlyoutSubItem>().FirstOrDefault(item => item.Tag as string == "TrayConnections");
+        flyout.Opening += (_, _) => RebuildTrayConnections();
+        App.Current.Services.Get<IConnectionRepository>().Changed += (_, _) => _dispatcher.TryEnqueue(RebuildTrayConnections);
+        RebuildTrayConnections();
+    }
+
+    /// <summary>One submenu per connection: Ativar 1 h / 4 h / até o fim do dia / Desativar. A check marks the active ones.</summary>
+    private void RebuildTrayConnections()
+    {
+        if (_trayConnections is null)
+        {
+            return;
+        }
+
+        _trayConnections.Items.Clear();
+        var connections = Tray.GetConnections();
+        if (connections.Count == 0)
+        {
+            _trayConnections.Items.Add(new MenuFlyoutItem { Text = Loc.Get("Shell", "TrayNoConnections"), IsEnabled = false });
+            return;
+        }
+
+        foreach (var connection in connections)
+        {
+            var submenu = new MenuFlyoutSubItem { Text = connection.Name };
+            if (connection.IsActive)
+            {
+                submenu.Icon = new FontIcon { Glyph = "\uE73E" };
+            }
+
+            submenu.Items.Add(TrayAction("TrayActivateOneHour", true, () => Tray.Activate(connection.Id, ActivationOption.OneHour)));
+            submenu.Items.Add(TrayAction("TrayActivateFourHours", true, () => Tray.Activate(connection.Id, ActivationOption.FourHours)));
+            submenu.Items.Add(TrayAction("TrayActivateEndOfDay", true, () => Tray.Activate(connection.Id, ActivationOption.EndOfDay)));
+            submenu.Items.Add(TrayAction("TrayDeactivate", connection.IsActive, () => Tray.Deactivate(connection.Id)));
+            _trayConnections.Items.Add(submenu);
+        }
+    }
+
+    private static MenuFlyoutItem TrayAction(string key, bool enabled, Action action)
+    {
+        var item = new MenuFlyoutItem { Text = Loc.Get("Shell", key), IsEnabled = enabled };
+        item.Click += (_, _) => action();
+        return item;
     }
 
     private void UpdateTrayIcon() =>
