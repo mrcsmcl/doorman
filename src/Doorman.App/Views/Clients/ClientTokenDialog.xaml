@@ -8,6 +8,11 @@
     xmlns:vm="using:Doorman.App.ViewModels"
     DefaultButton="Close">
 
+  <ContentDialog.Resources>
+    <!-- The content is wider than the default dialog limit (548) -->
+    <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+  </ContentDialog.Resources>
+
   <ScrollViewer MaxHeight="560" Padding="0,0,12,0">
     <StackPanel Width="560" Spacing="16">
 

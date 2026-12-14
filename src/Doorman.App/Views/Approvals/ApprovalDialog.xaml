@@ -7,6 +7,11 @@
     xmlns:vm="using:Doorman.App.ViewModels"
     xmlns:shared="using:Doorman.App.Views.Shared">
 
+  <ContentDialog.Resources>
+    <!-- The content is wider than the default dialog limit (548) -->
+    <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
+  </ContentDialog.Resources>
+
   <StackPanel Width="560" Spacing="14">
 
     <!-- Write preview: the statements already ran and wait for this answer -->

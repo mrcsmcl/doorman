@@ -11,6 +11,8 @@
     IsPrimaryButtonEnabled="{x:Bind ViewModel.CanImport, Mode=OneWay}">
 
   <ContentDialog.Resources>
+    <!-- The content is wider than the default dialog limit (548) -->
+    <x:Double x:Key="ContentDialogMaxWidth">640</x:Double>
     <DataTemplate x:Key="TnsItemTemplate" x:DataType="vm:TnsAliasItemViewModel">
       <Grid ColumnSpacing="8" Padding="0,4">
         <Grid.ColumnDefinitions>
