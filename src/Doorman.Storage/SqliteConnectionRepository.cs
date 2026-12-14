@@ -97,8 +97,22 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         ArgumentNullException.ThrowIfNull(profile);
 
         using (var connection = _database.OpenConnection())
+        {
+            Upsert(connection, null, profile);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raises <see cref="Changed"/> after a bulk change made outside the repository (backup restore).</summary>
+    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Insert or update on the given connection, inside <paramref name="transaction"/> when one is given.</summary>
+    internal static void Upsert(SqliteConnection connection, SqliteTransaction? transaction, ConnectionProfile profile)
+    {
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = transaction;
             command.CommandText = UpsertSql;
             command
                 .WithParameter("@id", SqliteValues.FormatGuid(profile.Id))
@@ -135,8 +149,6 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
                 throw new InvalidOperationException("A connection with this name already exists.", ex);
             }
         }
-
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc />

@@ -2,18 +2,28 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Storage;
 
 namespace Doorman.App.ViewModels;
 
 public enum SetupStep
 {
     Welcome,
+
+    /// <summary>New vault or restore from a backup.</summary>
+    Origin,
     Protection,
     Password,
     Server,
+
+    /// <summary>Restoring only: backup file and its password. Takes the place of <see cref="Server"/>.</summary>
+    Backup,
 }
 
-/// <summary>First-run wizard: welcome, protection choice, master password (optional), MCP port and start-up.</summary>
+/// <summary>
+/// First-run wizard: welcome, new vault or restore, protection choice, master password (optional), then either the MCP
+/// port and start-up (new vault) or the backup file (restore).
+/// </summary>
 public sealed partial class SetupViewModel : ObservableObject
 {
     public const int MinimumPasswordLength = 8;
@@ -24,12 +34,24 @@ public sealed partial class SetupViewModel : ObservableObject
     private readonly IVault _vault;
     private readonly ISettingsStore _settings;
     private readonly IMcpServer _server;
+    private readonly BackupManager _backups;
+    private readonly IBackupService _backupFiles;
+    private readonly ThemeService _theme;
 
-    public SetupViewModel(IVault vault, ISettingsStore settings, IMcpServer server)
+    public SetupViewModel(
+        IVault vault,
+        ISettingsStore settings,
+        IMcpServer server,
+        BackupManager backups,
+        IBackupService backupFiles,
+        ThemeService theme)
     {
         _vault = vault;
         _settings = settings;
         _server = server;
+        _backups = backups;
+        _backupFiles = backupFiles;
+        _theme = theme;
         Port = DefaultPort;
         RefreshState();
     }
@@ -40,6 +62,22 @@ public sealed partial class SetupViewModel : ObservableObject
     /// <summary>True = "Senha mestra (recomendado)"; false = "Sem senha mestra".</summary>
     [ObservableProperty]
     public partial bool UseMasterPassword { get; set; } = true;
+
+    /// <summary>True = "Restaurar de um backup"; false = "Criar cofre novo".</summary>
+    [ObservableProperty]
+    public partial bool RestoreFromBackup { get; set; }
+
+    [ObservableProperty]
+    public partial string BackupPath { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string BackupFilePassword { get; set; } = "";
+
+    /// <summary>
+    /// Set by the page: asks for the typed confirmation (connections, clients, saved queries in the backup) when the
+    /// database still holds data. Without it, restoring over existing data is refused.
+    /// </summary>
+    public Func<int, int, int, Task<bool>>? ConfirmReplaceAsync { get; set; }
 
     [ObservableProperty]
     public partial string Password { get; set; } = "";
@@ -62,6 +100,12 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public bool IsWelcomeStep => CurrentStep == SetupStep.Welcome;
 
+    public bool IsOriginStep => CurrentStep == SetupStep.Origin;
+
+    public bool IsBackupStep => CurrentStep == SetupStep.Backup;
+
+    public bool HasBackupPath => BackupPath.Length > 0;
+
     public bool IsProtectionStep => CurrentStep == SetupStep.Protection;
 
     public bool IsPasswordStep => CurrentStep == SetupStep.Password;
@@ -70,18 +114,21 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public bool ShowNoPasswordWarning => !UseMasterPassword;
 
-    public bool ShowNextButton => !IsServerStep;
+    public bool ShowNextButton => !IsServerStep && !IsBackupStep;
 
     public bool ShowFinishButton => IsServerStep;
 
-    public int TotalSteps => UseMasterPassword ? 4 : 3;
+    public bool ShowRestoreButton => IsBackupStep;
+
+    public int TotalSteps => UseMasterPassword ? 5 : 4;
 
     public int StepNumber => CurrentStep switch
     {
         SetupStep.Welcome => 1,
-        SetupStep.Protection => 2,
-        SetupStep.Password => 3,
-        _ => UseMasterPassword ? 4 : 3,
+        SetupStep.Origin => 2,
+        SetupStep.Protection => 3,
+        SetupStep.Password => 4,
+        _ => UseMasterPassword ? 5 : 4,
     };
 
     public string StepCounterText => Loc.Format("Setup", "StepCounter", StepNumber, TotalSteps);
@@ -123,6 +170,7 @@ public sealed partial class SetupViewModel : ObservableObject
     {
         SetupStep.Password => IsPasswordValid,
         SetupStep.Server => false,
+        SetupStep.Backup => false,
         _ => true,
     };
 
@@ -130,14 +178,19 @@ public sealed partial class SetupViewModel : ObservableObject
 
     public bool IsFinishEnabled => !IsBusy && IsServerStep && IsPortValid;
 
+    public bool IsRestoreEnabled => !IsBusy && IsBackupStep && BackupPath.Length > 0 && BackupFilePassword.Length > 0;
+
+    private SetupStep LastStep => RestoreFromBackup ? SetupStep.Backup : SetupStep.Server;
+
     [RelayCommand]
     private void Next()
     {
         CurrentStep = CurrentStep switch
         {
-            SetupStep.Welcome => SetupStep.Protection,
-            SetupStep.Protection => UseMasterPassword ? SetupStep.Password : SetupStep.Server,
-            SetupStep.Password => SetupStep.Server,
+            SetupStep.Welcome => SetupStep.Origin,
+            SetupStep.Origin => SetupStep.Protection,
+            SetupStep.Protection => UseMasterPassword ? SetupStep.Password : LastStep,
+            SetupStep.Password => LastStep,
             _ => CurrentStep,
         };
     }
@@ -147,11 +200,80 @@ public sealed partial class SetupViewModel : ObservableObject
     {
         CurrentStep = CurrentStep switch
         {
-            SetupStep.Protection => SetupStep.Welcome,
+            SetupStep.Origin => SetupStep.Welcome,
+            SetupStep.Protection => SetupStep.Origin,
             SetupStep.Password => SetupStep.Protection,
-            SetupStep.Server => UseMasterPassword ? SetupStep.Password : SetupStep.Protection,
+            SetupStep.Server or SetupStep.Backup => UseMasterPassword ? SetupStep.Password : SetupStep.Protection,
             _ => CurrentStep,
         };
+    }
+
+    /// <summary>
+    /// Restores into the new vault: reads the file first (so a wrong password or a bad file changes nothing), asks to
+    /// confirm when the database still holds data, creates the vault, restores and starts the server as the backup's
+    /// settings say. Connections come back disabled.
+    /// </summary>
+    [RelayCommand]
+    private async Task RestoreAsync()
+    {
+        if (!IsRestoreEnabled)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = "";
+        try
+        {
+            var path = BackupPath;
+            var filePassword = BackupFilePassword;
+            var content = await File.ReadAllTextAsync(path);
+
+            // PBKDF2 takes about half a second: keep it off the UI thread.
+            var backup = await Task.Run(() => _backupFiles.Read(content, filePassword));
+
+            if (await Task.Run(_backups.HasData))
+            {
+                var confirmed = ConfirmReplaceAsync is not null && await ConfirmReplaceAsync(
+                    backup.Connections.Count, backup.Clients.Count, backup.SavedQueries.Count);
+                if (!confirmed)
+                {
+                    return;
+                }
+            }
+
+            var masterPassword = UseMasterPassword ? Password : null;
+            App.Current.StartPage = "Connections";
+            await Task.Run(() =>
+            {
+                _vault.Initialize(masterPassword);
+                _backups.Restore(backup);
+            });
+
+            var settings = _settings.Load();
+            _theme.Apply(settings.Theme);
+            await _server.StopAsync();
+            if (settings.StartServerWithApp)
+            {
+                await _server.StartAsync();
+            }
+        }
+        catch (PackagePasswordException)
+        {
+            ErrorMessage = Loc.Get("Setup", "BackupPasswordWrong");
+        }
+        catch (InvalidDataException ex)
+        {
+            ErrorMessage = Loc.Format("Setup", "BackupInvalid", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = Loc.Format("Setup", "RestoreFailed", ex.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Saves the settings, creates the vault on a background thread and starts (or restarts) the MCP server.</summary>
@@ -212,6 +334,12 @@ public sealed partial class SetupViewModel : ObservableObject
 
     partial void OnPasswordConfirmationChanged(string value) => RefreshState();
 
+    partial void OnRestoreFromBackupChanged(bool value) => RefreshState();
+
+    partial void OnBackupPathChanged(string value) => RefreshState();
+
+    partial void OnBackupFilePasswordChanged(string value) => RefreshState();
+
     partial void OnPortChanged(double value) => RefreshState();
 
     partial void OnStartServerWithAppChanged(bool value) => RefreshState();
@@ -224,6 +352,11 @@ public sealed partial class SetupViewModel : ObservableObject
     private void RefreshState()
     {
         OnPropertyChanged(nameof(IsWelcomeStep));
+        OnPropertyChanged(nameof(IsOriginStep));
+        OnPropertyChanged(nameof(IsBackupStep));
+        OnPropertyChanged(nameof(HasBackupPath));
+        OnPropertyChanged(nameof(ShowRestoreButton));
+        OnPropertyChanged(nameof(IsRestoreEnabled));
         OnPropertyChanged(nameof(IsProtectionStep));
         OnPropertyChanged(nameof(IsPasswordStep));
         OnPropertyChanged(nameof(IsServerStep));

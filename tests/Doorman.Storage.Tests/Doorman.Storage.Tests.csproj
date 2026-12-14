@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doorman.Storage\Doorman.Storage.csproj" />
+    <ProjectReference Include="..\..\src\Doorman.Security\Doorman.Security.csproj" />
   </ItemGroup>
 
 </Project>

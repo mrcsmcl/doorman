@@ -54,10 +54,13 @@ internal sealed class AppServices : IAsyncDisposable
 
         // Storage
         services.AddSingleton<IVaultKeyStore, SqliteVaultKeyStore>();
-        services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
-        services.AddSingleton<IClientRepository, SqliteClientRepository>();
+        services.AddSingleton<SqliteConnectionRepository>();
+        services.AddSingleton<IConnectionRepository>(provider => provider.GetRequiredService<SqliteConnectionRepository>());
+        services.AddSingleton<SqliteClientRepository>();
+        services.AddSingleton<IClientRepository>(provider => provider.GetRequiredService<SqliteClientRepository>());
         services.AddSingleton<IHistoryRepository, SqliteHistoryRepository>();
-        services.AddSingleton<ISavedQueryRepository, SqliteSavedQueryRepository>();
+        services.AddSingleton<SqliteSavedQueryRepository>();
+        services.AddSingleton<ISavedQueryRepository>(provider => provider.GetRequiredService<SqliteSavedQueryRepository>());
         services.AddSingleton<IEventLog, SqliteEventLog>();
         services.AddSingleton<SqliteSettingsStore>();
         services.AddSingleton<ISettingsStore>(provider => portOverride is { } port
@@ -68,6 +71,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IVault, Vault>();
         services.AddSingleton<IClientTokenService, ClientTokenService>();
         services.AddSingleton<IConnectionPackageService, ConnectionPackageService>();
+        services.AddSingleton<IBackupService, BackupService>();
         services.AddSingleton<ISqlAnalyzer, SqlAnalyzer>();
 
         // Databases
@@ -81,6 +85,11 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IActivityMonitor, ActivityMonitor>();
         services.AddSingleton<IQueryGateway, QueryGateway>();
         services.AddSingleton<IMcpServer, DoormanMcpServer>();
+
+        // Backup: full file (collect and restore) and the daily copy of the database
+        services.AddSingleton<BackupManager>();
+        services.AddSingleton<AutoBackupService>();
+        services.AddSingleton<AutoBackupScheduler>();
 
         // App background services
         services.AddSingleton<IdleLockMonitor>();

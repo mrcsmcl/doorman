@@ -79,8 +79,22 @@ public sealed class SqliteClientRepository : IClientRepository
         ArgumentNullException.ThrowIfNull(client);
 
         using (var connection = _database.OpenConnection())
+        {
+            Upsert(connection, null, client);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raises <see cref="Changed"/> after a bulk change made outside the repository (backup restore).</summary>
+    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Insert or update on the given connection, inside <paramref name="transaction"/> when one is given.</summary>
+    internal static void Upsert(SqliteConnection connection, SqliteTransaction? transaction, AiClient client)
+    {
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = transaction;
             command.CommandText = UpsertSql;
             command
                 .WithParameter("@id", SqliteValues.FormatGuid(client.Id))
@@ -96,8 +110,6 @@ public sealed class SqliteClientRepository : IClientRepository
                 .WithParameter("@configTargets", StorageJson.SerializeConfigTargets(client.ConfigTargets));
             command.ExecuteNonQuery();
         }
-
-        Changed?.Invoke(this, EventArgs.Empty);
     }
 
     /// <inheritdoc />
