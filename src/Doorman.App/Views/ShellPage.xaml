@@ -45,6 +45,11 @@
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Status.HasPendingApprovals), Mode=OneWay}" />
         </NavigationViewItem.InfoBadge>
       </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavSavedQueries" Tag="SavedQueries">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE8F1;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
       <NavigationViewItem x:Uid="/Shell/NavHistory" Tag="History">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE81C;" />

@@ -138,6 +138,8 @@ precisa liberar no Doorman.
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
 | `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
 | `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
+| `list_saved_queries` | `connection?` | Consultas salvas que o cliente pode rodar (conexão ativa e permitida): `name`, `description`, `connection`, `parameters` (`name`, `type` = `text`/`number`/`date`, `required`, `defaultValue`). **Nunca o SQL.** | read-only |
+| `run_saved_query` | `name`, `parameters?` (objeto nome → valor) | Roda a consulta salva pelo nome, com os parâmetros **vinculados** (nunca concatenados no SQL). Mesmo caminho do `execute_sql`: o SQL é analisado de novo a cada execução e valem as permissões da conexão, tabelas bloqueadas, cliente somente leitura, máscara e aprovação. Resposta no formato do `execute_sql`. Nenhuma ferramenta cria ou altera consultas salvas. | destructive |
 
 Formato de `run_query`:
 
@@ -153,6 +155,11 @@ Formato de `execute_sql`:
   { "index": 0, "kind": "Update", "affectedRows": 3, "elapsedMs": 12 },
   { "index": 1, "kind": "Select", "result": { "columns": [], "rows": [], "rowCount": 0, "truncated": false, "maskedColumns": [] } } ] }
 ```
+
+Parâmetros de `run_saved_query`: `text` aceita só texto; `number` aceita número JSON (ou texto numérico) e vai como inteiro ou
+decimal; `date` aceita texto `aaaa-MM-dd` ou `aaaa-MM-ddTHH:mm:ss`. Parâmetro obrigatório sem valor e sem padrão, valor de tipo errado
+ou nome não declarado: recusa `SavedQueryInvalid`, antes de qualquer acesso ao banco. Parâmetro opcional omitido e sem padrão vai como NULL.
+No Oracle o nome é vinculado como `:nome` (`BindByName`); no SQL Server como `@nome`. Só os parâmetros que a instrução cita são vinculados.
 
 Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto); datas →
 ISO 8601; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
@@ -228,6 +235,10 @@ houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para 
 só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
 
 `list_tables`, `describe_table`, `find_columns` e `get_source` passam pelos passos 1–6 e 9 e também vão para o histórico (com o nome da ferramenta). Nos resultados do `find_columns` as regras de esquema e tabela filtram; no `get_source` barram o objeto (antes de consultar e, para nome sem esquema, de novo com o esquema que o banco devolveu).
+
+`list_saved_queries` passa pelos passos 1–2 e filtra pelas conexões ativas e permitidas ao cliente (com `connection`: 3–5); vai para o histórico com o nome da ferramenta.
+
+`run_saved_query` acha a consulta pelo nome (inexistente, ou em conexão que o cliente não pode usar: `SavedQueryInvalid`, com a mesma mensagem), passa pelos passos 3–6, confere os parâmetros (`SavedQueryInvalid`) e segue os passos 7–15 como o `execute_sql` com o SQL guardado, inclusive a prévia de escrita. O histórico guarda o SQL (cifrado) e **nunca os valores dos parâmetros**. **Dispensar aprovação** pula só o passo 12 e só enquanto o SHA-256 do SQL atual for igual ao gravado quando a chave foi ligada; mudou o SQL (ou a conexão), a dispensa deixa de valer. Todas as outras regras continuam valendo.
 
 `explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`.
 
@@ -340,6 +351,11 @@ Fonte de SQL: Cascadia Mono.
    VS Code, Codex CLI, Gemini CLI, Outro), conexões (todas ou escolhidas). Depois de criar:
    token (uma vez só) e a configuração pronta do tipo escolhido, com botão Copiar. Ações: gerar
    novo token, desativar, excluir. Aviso no topo se "Exigir token" estiver desligado.
+6a. **Consultas salvas** — cartões com nome (identificador), selo da conexão e do ambiente, descrição, início do SQL, parâmetros e o selo
+   "Sem aprovação" quando a dispensa está valendo. "Nova consulta" (desligado até existir uma conexão): nome, descrição, conexão, SQL (`:nome` no
+   Oracle, `@nome` no SQL Server), parâmetros (nome, tipo Texto/Número/Data, obrigatório, valor padrão) e **Dispensar aprovação**. O editor recusa
+   parâmetro usado no SQL e não declarado, nome repetido e valor padrão do tipo errado; mudar o SQL ou a conexão com a dispensa ligada
+   desliga a chave. Ações: editar, excluir. Cada gravação registra o evento `SavedQueryChanged`.
 7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar); consultas em
    execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos).
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com

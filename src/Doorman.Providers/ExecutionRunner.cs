@@ -12,10 +12,18 @@ internal static class ExecutionRunner
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Bound parameters and the before/after sample are contract members that no provider honors yet.
-        if (request.Parameters.Count > 0 || request.SampleRows > 0)
+        // The before/after sample is a contract member that no provider honors yet.
+        if (request.SampleRows > 0)
         {
-            throw new NotSupportedException("Bound parameters and row samples are not supported yet.");
+            throw new NotSupportedException("Row samples are not supported yet.");
+        }
+
+        foreach (var name in request.Parameters.Keys)
+        {
+            if (!IsParameterName(name))
+            {
+                throw new ArgumentException("A parameter name must be a plain identifier.", nameof(request));
+            }
         }
 
         if (request.Statements.Count == 0)
@@ -43,6 +51,11 @@ internal static class ExecutionRunner
             }
         }
     }
+
+    private static bool IsParameterName(string name) =>
+        name.Length is > 0 and <= 128
+        && (char.IsAsciiLetter(name[0]) || name[0] == '_')
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>True for the statements whose affected rows count toward the limit.</summary>
     public static bool CountsAsAffected(StatementKind kind) =>
@@ -223,6 +236,7 @@ internal static class ExecutionRunner
         var stopwatch = Stopwatch.StartNew();
         using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
         using var registration = DbCommands.CancelOnCancellation(command, ct);
+        DbCommands.BindParameters(command, statement.Text, request.Parameters);
 
         if (statement.Kind == StatementKind.Select)
         {

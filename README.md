@@ -81,7 +81,8 @@ workflow como o artefato `winget-manifests-<versão>`. O workflow não usa token
 
 A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `find_columns` (busca
 colunas pelo nome), `get_source` (código de views, procedures, functions, packages e triggers), `run_query`,
-`explain_query` (plano de execução, sem rodar a consulta) e `execute_sql`.
+`explain_query` (plano de execução, sem rodar a consulta), `execute_sql`, `list_saved_queries` e
+`run_saved_query` (consultas que você prepara na tela **Consultas salvas**; a IA só informa os parâmetros).
 
 ## Backup e compartilhamento
 

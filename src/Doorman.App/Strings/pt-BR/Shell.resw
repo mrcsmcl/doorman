@@ -25,6 +25,9 @@
   <data name="NavActivity.Content" xml:space="preserve">
     <value>Em uso</value>
   </data>
+  <data name="NavSavedQueries.Content" xml:space="preserve">
+    <value>Consultas salvas</value>
+  </data>
   <data name="NavHistory.Content" xml:space="preserve">
     <value>Histórico</value>
   </data>
@@ -45,6 +48,9 @@
   </data>
   <data name="PageTitleActivity" xml:space="preserve">
     <value>Em uso</value>
+  </data>
+  <data name="PageTitleSavedQueries" xml:space="preserve">
+    <value>Consultas salvas</value>
   </data>
   <data name="PageTitleHistory" xml:space="preserve">
     <value>Histórico</value>
