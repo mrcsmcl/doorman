@@ -111,10 +111,71 @@
       </Border>
     </StackPanel>
 
-    <!-- Countdown: the request is denied when it reaches zero -->
+    <!-- Write preview sample: the first rows before and after, masked; one line per row, scrolls sideways -->
+    <StackPanel
+        Spacing="4"
+        Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.SampleBeforeText), Mode=OneWay}">
+      <TextBlock
+          x:Uid="/Approvals/SampleBeforeLabel"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <Border Style="{StaticResource MonospaceBlockStyle}" Padding="12,8">
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Auto"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled">
+          <TextBlock
+              Text="{x:Bind Item.SampleBeforeText, Mode=OneWay}"
+              Style="{StaticResource MonospaceTextStyle}"
+              TextWrapping="NoWrap" />
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+
+    <StackPanel
+        Spacing="4"
+        Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.SampleAfterText), Mode=OneWay}">
+      <TextBlock
+          x:Uid="/Approvals/SampleAfterLabel"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <Border Style="{StaticResource MonospaceBlockStyle}" Padding="12,8">
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Auto"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled">
+          <TextBlock
+              Text="{x:Bind Item.SampleAfterText, Mode=OneWay}"
+              Style="{StaticResource MonospaceTextStyle}"
+              TextWrapping="NoWrap" />
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+
     <TextBlock
-        Text="{x:Bind Item.CountdownText, Mode=OneWay}"
+        Text="{x:Bind Item.SampleNoteText, Mode=OneWay}"
+        Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.SampleNoteText), Mode=OneWay}"
         Style="{StaticResource CaptionTextBlockStyle}"
         Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+    <!-- Countdown (the request is denied when it reaches zero) and, when possible, Aprovar e liberar parecidas -->
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock
+          Text="{x:Bind Item.CountdownText, Mode=OneWay}"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          VerticalAlignment="Center" />
+      <Button
+          Grid.Column="1"
+          Content="{x:Bind Item.ApproveSimilarText}"
+          Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.ApproveSimilarText)}"
+          Click="OnApproveSimilarClick" />
+    </Grid>
   </StackPanel>
 </ContentDialog>

@@ -14,8 +14,13 @@ namespace Doorman.Providers;
 /// False: the remaining rows are read and discarded when the reader closes (PostgreSQL, where a cancel aborts the
 /// whole transaction and can reach the next command if it arrives late).
 /// </param>
+/// <param name="Sampler">
+/// Takes the before/after sample of UPDATE and DELETE when the request asks for one; null when the engine has none
+/// (the statements then report the count only).
+/// </param>
 internal sealed record ExecutionDialect(
     string? ReadOnlyStatement,
     Func<DbDataReader, int, object?> ReadCell,
     bool ProcedureResultSets,
-    bool CancelTruncatedReads = true);
+    bool CancelTruncatedReads = true,
+    IWriteSampler? Sampler = null);

@@ -15,7 +15,8 @@ public sealed partial class OracleProvider : IDatabaseProvider
     private static readonly ExecutionDialect Dialect = new(
         ReadOnlyStatement: "SET TRANSACTION READ ONLY",
         ReadCell: OracleValues.ReadCell,
-        ProcedureResultSets: false);
+        ProcedureResultSets: false,
+        Sampler: OracleWriteSampler.Instance);
 
     /// <inheritdoc />
     public DatabaseKind Kind => DatabaseKind.Oracle;

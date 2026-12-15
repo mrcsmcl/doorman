@@ -115,6 +115,9 @@ public sealed record ApprovalRequest
     public IReadOnlyList<SqlPermission> Permissions { get; init; } = [];
     public required string Sql { get; init; }
 
+    /// <summary>The analysed statements, so a grant can be matched statement by statement. Empty: no grant matches.</summary>
+    public IReadOnlyList<SqlStatement> Statements { get; init; } = [];
+
     /// <summary>
     /// Null: approval before anything runs. A number: the statements already ran in an open transaction that
     /// affected this many rows; approving commits, denying or expiring rolls back.

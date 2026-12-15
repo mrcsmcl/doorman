@@ -544,8 +544,7 @@ public sealed partial class QueryGateway : IQueryGateway
             return null;
         }
 
-        var decision = await AskApprovalAsync(trace, client, profile, analysis, previewAffectedRows: null, cancellationToken)
-            .ConfigureAwait(false);
+        var decision = await AskApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
         return decision switch
         {
             ApprovalDecision.Approved => null,
@@ -555,18 +554,35 @@ public sealed partial class QueryGateway : IQueryGateway
         };
     }
 
-    /// <summary>Opens an approval request in the broker and waits for the answer (or its expiry, or the token).</summary>
+    /// <summary>
+    /// Opens an approval request in the broker and waits for the answer (or its expiry, or the token). A request
+    /// covered by an active grant is approved at once, without asking (<see cref="ApprovedByGrant"/>). The write
+    /// preview builds its own request, with the affected rows, in <see cref="ExecuteWithPreviewAsync"/>.
+    /// </summary>
     private Task<ApprovalDecision> AskApprovalAsync(
         RequestTrace trace,
         ClientContext client,
         ConnectionProfile profile,
         SqlAnalysis analysis,
-        int? previewAffectedRows,
         CancellationToken cancellationToken)
+    {
+        var request = NewApprovalRequest(trace, client, profile, analysis, previewAffectedRows: null);
+        return ApprovedByGrant(trace, request)
+            ? Task.FromResult(ApprovalDecision.Approved)
+            : _approvals.RequestAsync(request, cancellationToken);
+    }
+
+    /// <summary>The approval request for the analysed statements, expiring after the configured approval timeout.</summary>
+    private ApprovalRequest NewApprovalRequest(
+        RequestTrace trace,
+        ClientContext client,
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? previewAffectedRows)
     {
         var now = _clock.GetUtcNow();
         var timeout = TimeSpan.FromSeconds(_settings.Load().ApprovalTimeoutSeconds);
-        var request = new ApprovalRequest
+        return new ApprovalRequest
         {
             RequestedAt = now,
             ExpiresAt = now + timeout,
@@ -576,10 +592,25 @@ public sealed partial class QueryGateway : IQueryGateway
             Operations = analysis.Statements.Select(statement => statement.Kind).Distinct().ToArray(),
             Permissions = analysis.RequiredPermissions.OrderBy(permission => permission).ToArray(),
             Sql = trace.Sql ?? string.Empty,
+            Statements = analysis.Statements,
             PreviewAffectedRows = previewAffectedRows,
         };
+    }
 
-        return _approvals.RequestAsync(request, cancellationToken);
+    /// <summary>
+    /// Step 12 through a grant: true when an active grant covers <paramref name="request"/> (same client,
+    /// connection, permissions and statement shapes, see <see cref="GrantScope"/>); the history then marks the
+    /// request. Only the person's answer is skipped: every earlier step already ran and the limits still apply.
+    /// </summary>
+    private bool ApprovedByGrant(RequestTrace trace, ApprovalRequest request)
+    {
+        if (_approvals.FindGrant(request) is null)
+        {
+            return false;
+        }
+
+        trace.ViaGrant = true;
+        return true;
     }
 
     private static Denial BlockedObjectDenial(string connection, string objectName, BlockReason reason, string detail) =>

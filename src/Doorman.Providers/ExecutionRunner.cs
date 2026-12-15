@@ -7,15 +7,18 @@ namespace Doorman.Providers;
 /// <summary>Runs the statements of one request inside one transaction. Shared by every provider.</summary>
 internal static class ExecutionRunner
 {
+    /// <summary>Largest <see cref="ExecutionRequest.SampleRows"/> a provider accepts.</summary>
+    public const int MaxSampleRows = 100;
+
     /// <summary>Rejects requests a provider must never run. Called before any connection is opened.</summary>
     public static void Validate(ExecutionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // The before/after sample is a contract member that no provider honors yet.
-        if (request.SampleRows > 0)
+        if (request.SampleRows is < 0 or > MaxSampleRows)
         {
-            throw new NotSupportedException("Row samples are not supported yet.");
+            throw new ArgumentOutOfRangeException(
+                nameof(request), $"SampleRows must be between 0 and {MaxSampleRows}.");
         }
 
         foreach (var name in request.Parameters.Keys)
@@ -233,6 +236,15 @@ internal static class ExecutionRunner
         CancellationToken ct)
     {
         var statement = request.Statements[index];
+        if (!request.ReadOnly
+            && request.SampleRows > 0
+            && dialect.Sampler is { } sampler
+            && statement.Kind is StatementKind.Update or StatementKind.Delete)
+        {
+            var context = new WriteSampleContext(connection, transaction, request, index, dialect.ReadCell, ct);
+            return await sampler.RunAsync(context, () => RunNonQueryAsync(connection, transaction, request, index, ct));
+        }
+
         var stopwatch = Stopwatch.StartNew();
         using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
         using var registration = DbCommands.CancelOnCancellation(command, ct);
@@ -289,6 +301,30 @@ internal static class ExecutionRunner
             Index = index,
             Kind = statement.Kind,
             AffectedRows = rows2,
+            ElapsedMs = stopwatch.ElapsedMilliseconds,
+        };
+    }
+
+    /// <summary>Runs one write statement with ExecuteNonQuery, as above: the count only. A sampler's plain path.</summary>
+    private static async Task<StatementResult> RunNonQueryAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ExecutionRequest request,
+        int index,
+        CancellationToken ct)
+    {
+        var statement = request.Statements[index];
+        var stopwatch = Stopwatch.StartNew();
+        using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
+        using var registration = DbCommands.CancelOnCancellation(command, ct);
+        DbCommands.BindParameters(command, statement.Text, request.Parameters);
+
+        var rowCount = await command.ExecuteNonQueryAsync(ct);
+        return new StatementResult
+        {
+            Index = index,
+            Kind = statement.Kind,
+            AffectedRows = rowCount >= 0 ? rowCount : null,
             ElapsedMs = stopwatch.ElapsedMilliseconds,
         };
     }
