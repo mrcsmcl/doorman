@@ -6,6 +6,9 @@ using Doorman.Core;
 /// <summary>Step 13: running the statements through the provider, with timeout and cancellation.</summary>
 public sealed partial class QueryGateway
 {
+    /// <summary>Rows the write preview shows before and after a single UPDATE or DELETE.</summary>
+    internal const int PreviewSampleRows = 5;
+
     /// <summary>Builds the provider request for the analysed statements, with the connection's limits.</summary>
     private static ExecutionRequest BuildRequest(
         ConnectionProfile profile,
@@ -52,7 +55,9 @@ public sealed partial class QueryGateway
     /// provider before the user is asked. The statement timeout covers the statements and the commit, never the
     /// wait for the answer: <see cref="StatementDeadline"/> is suspended for the wait, which is bounded by the
     /// approval's expiry and by the caller's / "Em uso" cancellation only. Previews only hold writes, so they run
-    /// as the write user when the connection has one.
+    /// as the write user when the connection has one. A request of one statement also asks the provider for a
+    /// sample of the rows (<see cref="PreviewSampleRows"/> before and after, when the engine can take it), which the
+    /// approval shows masked like any result; the sample never reaches the AI nor the history.
     /// </summary>
     private async Task<(ExecutionResult? Value, Denial? Failure)> ExecuteWithPreviewAsync(
         RequestTrace trace,
@@ -63,7 +68,11 @@ public sealed partial class QueryGateway
         CancellationToken callerToken,
         IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        var request = BuildRequest(profile, analysis, maxRows, parameters);
+        var request = BuildRequest(profile, analysis, maxRows, parameters) with
+        {
+            // One statement, one table: in a batch, rows of one statement would pass for the whole change.
+            SampleRows = analysis.Statements.Count == 1 ? PreviewSampleRows : 0,
+        };
         ApprovalDecision? decision = null;
         var waited = false;
 
@@ -90,7 +99,10 @@ public sealed partial class QueryGateway
                     }
 
                     var affected = executed.Statements.Sum(statement => statement.AffectedRows ?? 0);
-                    var approval = NewApprovalRequest(trace, client, profile, analysis, affected);
+                    var approval = NewApprovalRequest(trace, client, profile, analysis, affected) with
+                    {
+                        Sample = MaskedSample(profile, executed),
+                    };
 
                     // A grant commits at once: the affected-rows limit was already enforced by the provider.
                     if (ApprovedByGrant(trace, approval))
@@ -138,9 +150,41 @@ public sealed partial class QueryGateway
                 RequestOutcome.Denied, BlockReason.ApprovalDenied, GatewayMessages.ApprovalDeniedAfterPreview(profile.Name))),
             ApprovalDecision.Expired => (default, new Denial(
                 RequestOutcome.Denied, BlockReason.ApprovalExpired, GatewayMessages.ApprovalExpiredAfterPreview(profile.Name))),
-            _ => (result, null),
+            _ => (WithoutSamples(result), null),
         };
     }
+
+    /// <summary>
+    /// The sample of a one-statement preview, with the connection's column and content masking applied to the rows
+    /// before and after; null when there is none or it holds no row.
+    /// </summary>
+    private static PreviewSample? MaskedSample(ConnectionProfile profile, ExecutionResult executed)
+    {
+        if (executed.Statements is not [{ Sample: { } sample }] || (sample.Before.Count == 0 && sample.After.Count == 0))
+        {
+            return null;
+        }
+
+        var rules = profile.Rules;
+        return sample with { Before = Mask(sample.Before), After = Mask(sample.After) };
+
+        IReadOnlyList<object?[]> Mask(IReadOnlyList<object?[]> rows) =>
+            ColumnMasker.Apply(
+                new QueryResult { Columns = sample.Columns, Rows = rows },
+                rules.MaskedColumnPatterns,
+                rules.MaskedValueKinds).Rows;
+    }
+
+    /// <summary>The result as the AI gets it: the sample was for the person approving only.</summary>
+    private static ExecutionResult? WithoutSamples(ExecutionResult? result) =>
+        result is null || result.Statements.All(statement => statement.Sample is null)
+            ? result
+            : result with
+            {
+                Statements = result.Statements
+                    .Select(statement => statement with { Sample = null })
+                    .ToArray(),
+            };
 
     /// <summary>
     /// Asks the provider for the plan of one statement, with the same timeout and cancellation as a query. Plans

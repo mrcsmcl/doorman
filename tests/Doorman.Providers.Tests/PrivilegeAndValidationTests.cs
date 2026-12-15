@@ -95,25 +95,39 @@ public sealed class PrivilegeAndValidationTests
         Assert.Throws<ArgumentException>(() => ExecutionRunner.Validate(request));
     }
 
-    [Fact]
-    public void Validate_RejectsSampleRowsUntilTheyAreSupported()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(ExecutionRunner.MaxSampleRows)]
+    public void Validate_AcceptsSampleRowsUpToTheLimit(int sampleRows)
     {
-        var request = Request(StatementKind.Update) with { SampleRows = 5 };
+        var request = Request(StatementKind.Update) with { SampleRows = sampleRows };
 
-        Assert.Throws<NotSupportedException>(() => ExecutionRunner.ValidateWriteOnly(request));
+        ExecutionRunner.ValidateWriteOnly(request);
+        ExecutionRunner.Validate(request);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(ExecutionRunner.MaxSampleRows + 1)]
+    public void Validate_RejectsSampleRowsOutOfRange(int sampleRows)
+    {
+        var request = Request(StatementKind.Update) with { SampleRows = sampleRows };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExecutionRunner.ValidateWriteOnly(request));
     }
 
     public static TheoryData<IDatabaseProvider> Providers => new() { new OracleProvider(), new SqlServerProvider() };
 
     [Theory]
     [MemberData(nameof(Providers))]
-    public async Task Providers_refuse_samples_before_connecting(IDatabaseProvider provider)
+    public async Task Providers_refuse_an_out_of_range_sample_before_connecting(IDatabaseProvider provider)
     {
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
-        var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = 3 };
+        var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = -1 };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withSample, default));
-        await Assert.ThrowsAsync<NotSupportedException>(() =>
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => provider.ExecuteAsync(profile, null, withSample, default));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             provider.ExecuteWithConfirmationAsync(profile, null, withSample, (_, _) => Task.FromResult(true), default));
     }
 
