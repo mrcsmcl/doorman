@@ -227,6 +227,49 @@
           </StackPanel>
         </toolkit:SettingsCard>
 
+        <!-- Usuário para gravar (optional) -->
+        <toolkit:SettingsCard x:Uid="/Connections/WriteUsername">
+          <TextBox
+              x:Uid="/Connections/WriteUsernameBox"
+              Width="240"
+              Text="{x:Bind ViewModel.WriteUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/WritePassword"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWritePassword), Mode=OneWay}">
+          <StackPanel Spacing="10">
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowSavedWritePassword), Mode=OneWay}">
+              <FontIcon
+                  Glyph="&#xE72E;"
+                  FontSize="14"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBlock
+                  x:Uid="/Connections/SavedWritePassword"
+                  VerticalAlignment="Center"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <Button
+                  x:Uid="/Connections/ChangeWritePassword"
+                  Command="{x:Bind ViewModel.StartChangingWritePasswordCommand}" />
+            </StackPanel>
+            <PasswordBox
+                x:Uid="/Connections/WritePasswordBox"
+                Width="360"
+                HorizontalAlignment="Left"
+                PasswordChanged="WritePasswordInput_PasswordChanged"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWritePasswordEditor), Mode=OneWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+        <TextBlock
+            Text="{x:Bind ViewModel.WritePasswordError, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.WritePasswordError), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCriticalBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Margin="16,0,0,0" />
+
         <!-- Regras -->
         <TextBlock
             x:Uid="/Connections/SectionRules"

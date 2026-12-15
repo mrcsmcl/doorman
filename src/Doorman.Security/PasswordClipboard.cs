@@ -18,8 +18,9 @@ public interface ISecretClipboard
 }
 
 /// <summary>
-/// "Copiar senha": decrypts a connection's password, puts it on the clipboard (out of history and cloud sync), records
-/// <see cref="AppEventType.PasswordCopied"/> with the connection name, and after <see cref="ClearAfter"/> empties the
+/// "Copiar senha": decrypts a connection's password (of the main user, or of the user for writes), puts it on the
+/// clipboard (out of history and cloud sync), records <see cref="AppEventType.PasswordCopied"/> with the connection name
+/// (and the user, for the write password), and after <see cref="ClearAfter"/> empties the
 /// clipboard only if it still holds the same text. Until then it keeps a SHA-256 of the text, never the text. A new copy
 /// replaces the pending clear of the previous one. When the clipboard cannot be read (another program holds it), the
 /// check is tried again a few times. The password goes nowhere but the clipboard.
@@ -64,33 +65,58 @@ public sealed class PasswordClipboard : IDisposable
     }
 
     /// <summary>
+    /// True when the profile has a user for writes with a saved password. It always logs in with user and password,
+    /// so the wallet and the Windows login of the main user do not matter.
+    /// </summary>
+    public static bool CanCopyWrite(ConnectionProfile profile)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        return profile.EncryptedWritePassword is not null && !string.IsNullOrWhiteSpace(profile.WriteUsername);
+    }
+
+    /// <summary>
     /// Copies the saved password of <paramref name="profile"/>. Returns false when there is nothing to copy or the
     /// clipboard refused. Throws <see cref="PlaintextAccessDeniedException"/> when <paramref name="grant"/> was already
     /// used, <see cref="VaultLockedException"/> when the vault is locked and
     /// <see cref="CryptographicException"/> when the saved password cannot be decrypted.
     /// </summary>
-    public async Task<bool> CopyAsync(ConnectionProfile profile, PlaintextGrant grant)
+    public Task<bool> CopyAsync(ConnectionProfile profile, PlaintextGrant grant)
     {
         ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(grant);
-        if (!CanCopy(profile))
-        {
-            return false;
-        }
+        return CanCopy(profile)
+            ? CopyAsync(profile.EncryptedPassword!, profile.Name, grant)
+            : Task.FromResult(false);
+    }
 
+    /// <summary>
+    /// Copies the saved password of the user for writes, like <see cref="CopyAsync(ConnectionProfile, PlaintextGrant)"/>.
+    /// The event names the connection and that user.
+    /// </summary>
+    public Task<bool> CopyWriteAsync(ConnectionProfile profile, PlaintextGrant grant)
+    {
+        ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(grant);
+        return CanCopyWrite(profile)
+            ? CopyAsync(profile.EncryptedWritePassword!, $"{profile.Name} ({profile.WriteUsername!.Trim()})", grant)
+            : Task.FromResult(false);
+    }
+
+    private async Task<bool> CopyAsync(byte[] encrypted, string subject, PlaintextGrant grant)
+    {
         if (!grant.TryUse())
         {
             throw new PlaintextAccessDeniedException();
         }
 
-        string password = _vault.Decrypt(profile.EncryptedPassword!);
+        string password = _vault.Decrypt(encrypted);
         byte[] hash = Hash(password);
         if (!await _clipboard.SetSecretTextAsync(password).ConfigureAwait(false))
         {
             return false;
         }
 
-        _events.Add(AppEventType.PasswordCopied, profile.Name);
+        _events.Add(AppEventType.PasswordCopied, subject);
         ScheduleClear(hash);
         return true;
     }

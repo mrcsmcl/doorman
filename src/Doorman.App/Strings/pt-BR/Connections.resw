@@ -133,6 +133,27 @@
   <data name="PasswordBox.PlaceholderText" xml:space="preserve">
     <value>Digite a senha</value>
   </data>
+  <data name="WriteUsername.Header" xml:space="preserve">
+    <value>Usuário para gravar</value>
+  </data>
+  <data name="WriteUsername.Description" xml:space="preserve">
+    <value>Opcional. Só nas gravações; as leituras usam o usuário acima.</value>
+  </data>
+  <data name="WriteUsernameBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: IA_ESCRITA</value>
+  </data>
+  <data name="WritePassword.Header" xml:space="preserve">
+    <value>Senha do usuário para gravar</value>
+  </data>
+  <data name="SavedWritePassword.Text" xml:space="preserve">
+    <value>Senha salva</value>
+  </data>
+  <data name="ChangeWritePassword.Content" xml:space="preserve">
+    <value>Trocar senha</value>
+  </data>
+  <data name="WritePasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha</value>
+  </data>
   <data name="MaxRows.Header" xml:space="preserve">
     <value>Máximo de linhas</value>
   </data>
@@ -265,6 +286,9 @@
   <data name="UsernameRequired" xml:space="preserve">
     <value>Informe o usuário.</value>
   </data>
+  <data name="WritePasswordRequired" xml:space="preserve">
+    <value>Informe a senha do usuário para gravar.</value>
+  </data>
   <data name="DataSourcePlaceholderOracle" xml:space="preserve">
     <value>servidor:1521/SERVICO ou descritor TNS</value>
   </data>
@@ -292,6 +316,26 @@
   </data>
   <data name="PrivilegesFailed" xml:space="preserve">
     <value>Não foi possível verificar: {0}</value>
+  </data>
+  <data name="PrivilegesMainReadOnly" xml:space="preserve">
+    <value>Usuário principal: somente leitura.</value>
+  </data>
+  <data name="PrivilegesMainWritable" xml:space="preserve">
+    <value>O usuário principal, usado nas leituras, pode gravar:
+{0}</value>
+  </data>
+  <data name="PrivilegesMainFailed" xml:space="preserve">
+    <value>Não foi possível verificar o usuário principal: {0}</value>
+  </data>
+  <data name="PrivilegesWriteWritable" xml:space="preserve">
+    <value>O usuário para gravar pode gravar:
+{0}</value>
+  </data>
+  <data name="PrivilegesWriteReadOnly" xml:space="preserve">
+    <value>O usuário para gravar não consegue gravar.</value>
+  </data>
+  <data name="PrivilegesWriteFailed" xml:space="preserve">
+    <value>Não foi possível verificar o usuário para gravar: {0}</value>
   </data>
   <data name="SavedPasswordUnreadable" xml:space="preserve">
     <value>a senha salva não pode ser lida</value>
@@ -644,6 +688,9 @@
   <data name="MenuCopyPassword.Text" xml:space="preserve">
     <value>Copiar senha</value>
   </data>
+  <data name="MenuCopyWritePassword.Text" xml:space="preserve">
+    <value>Copiar senha de gravação</value>
+  </data>
   <data name="JsonExportTitle" xml:space="preserve">
     <value>Exportar JSON</value>
   </data>
@@ -727,5 +774,14 @@
   </data>
   <data name="CopyPasswordUnreadable" xml:space="preserve">
     <value>A senha salva não pode ser lida.</value>
+  </data>
+  <data name="CopyWritePasswordTitle" xml:space="preserve">
+    <value>Copiar senha de gravação</value>
+  </data>
+  <data name="CopyWritePasswordText" xml:space="preserve">
+    <value>A senha de gravação de {0} fica na área de transferência por {1} s, fora do histórico.</value>
+  </data>
+  <data name="CopyWritePasswordDone" xml:space="preserve">
+    <value>Senha de gravação de {0} copiada. A área de transferência é limpa em {1} s.</value>
   </data>
 </root>

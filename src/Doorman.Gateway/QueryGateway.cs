@@ -126,11 +126,12 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<IReadOnlyList<TableInfo>>(trace, denial ?? InternalFailure());
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (tables, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.ListTablesAsync(profile, password, schema, nameFilter, MaxListedTables, ct),
+                ct => provider.ListTablesAsync(reader, password, schema, nameFilter, MaxListedTables, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {
@@ -162,11 +163,12 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<TableDescription>(trace, BlockedObjectDenial(profile.Name, table, preCheck.Value, table));
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (description, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.DescribeTableAsync(profile, password, table, ct),
+                ct => provider.DescribeTableAsync(reader, password, table, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {

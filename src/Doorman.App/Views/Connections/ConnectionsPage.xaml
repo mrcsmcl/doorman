@@ -168,6 +168,14 @@
                       <FontIcon Glyph="&#xE8D7;" />
                     </MenuFlyoutItem.Icon>
                   </MenuFlyoutItem>
+                  <MenuFlyoutItem
+                      x:Uid="/Connections/MenuCopyWritePassword"
+                      Command="{x:Bind CopyWritePasswordCommand}"
+                      Visibility="{x:Bind local:ViewHelpers.ToVisibility(CanCopyWritePassword), Mode=OneWay}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE8D7;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
                   <MenuFlyoutSeparator />
                   <MenuFlyoutItem x:Uid="/Connections/MenuDelete" Command="{x:Bind DeleteCommand}">
                     <MenuFlyoutItem.Icon>

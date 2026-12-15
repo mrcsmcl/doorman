@@ -15,10 +15,13 @@ internal sealed class CopyPasswordDialog : ContentDialog
     private readonly PasswordBox _input;
     private readonly InfoBar _error;
 
-    public CopyPasswordDialog(PlaintextAccessGuard guard, string connectionName)
+    /// <param name="guard">Checks the master password.</param>
+    /// <param name="title">"Copiar senha" or "Copiar senha de gravação".</param>
+    /// <param name="text">What is copied and for how long.</param>
+    public CopyPasswordDialog(PlaintextAccessGuard guard, string title, string text)
     {
         _guard = guard;
-        Title = Loc.Get("Connections", "CopyPasswordTitle");
+        Title = title;
         PrimaryButtonText = Loc.Get("Connections", "CopyPasswordAction");
         CloseButtonText = Loc.Get("Connections", "CancelButton");
         DefaultButton = ContentDialogButton.Primary;
@@ -37,7 +40,7 @@ internal sealed class CopyPasswordDialog : ContentDialog
         var panel = new StackPanel { Width = 420, Spacing = 12 };
         panel.Children.Add(new TextBlock
         {
-            Text = Loc.Format("Connections", "CopyPasswordText", connectionName, (int)PasswordClipboard.ClearAfter.TotalSeconds),
+            Text = text,
             TextWrapping = TextWrapping.Wrap,
         });
         panel.Children.Add(_input);

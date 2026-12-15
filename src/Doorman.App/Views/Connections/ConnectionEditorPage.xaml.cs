@@ -32,6 +32,9 @@ public sealed partial class ConnectionEditorPage : Page
     private void PasswordInput_PasswordChanged(object sender, RoutedEventArgs e) =>
         ViewModel.Password = ((PasswordBox)sender).Password;
 
+    private void WritePasswordInput_PasswordChanged(object sender, RoutedEventArgs e) =>
+        ViewModel.WritePassword = ((PasswordBox)sender).Password;
+
     /// <summary>Reads the clipboard directly, so the pasted text (and a password in it) is never shown in a box.</summary>
     private async void PasteConnectionString_Click(object sender, RoutedEventArgs e)
     {

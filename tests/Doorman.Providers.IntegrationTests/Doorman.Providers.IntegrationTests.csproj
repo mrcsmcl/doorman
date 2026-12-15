@@ -20,6 +20,17 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doorman.Providers\Doorman.Providers.csproj" />
+    <ProjectReference Include="..\..\src\Doorman.Gateway\Doorman.Gateway.csproj" />
+    <ProjectReference Include="..\..\src\Doorman.SqlAnalysis\Doorman.SqlAnalysis.csproj" />
+  </ItemGroup>
+
+  <!-- The in-memory storage of the gateway tests, for the end-to-end write user tests. -->
+  <ItemGroup>
+    <Compile Include="..\Doorman.Gateway.Tests\Fakes\FakeVault.cs" Link="Fakes\FakeVault.cs" />
+    <Compile Include="..\Doorman.Gateway.Tests\Fakes\FakeConnectionRepository.cs" Link="Fakes\FakeConnectionRepository.cs" />
+    <Compile Include="..\Doorman.Gateway.Tests\Fakes\FakeHistory.cs" Link="Fakes\FakeHistory.cs" />
+    <Compile Include="..\Doorman.Gateway.Tests\Fakes\FakeSavedQueries.cs" Link="Fakes\FakeSavedQueries.cs" />
+    <Compile Include="..\Doorman.Gateway.Tests\Fakes\FakeSettings.cs" Link="Fakes\FakeSettings.cs" />
   </ItemGroup>
 
 </Project>

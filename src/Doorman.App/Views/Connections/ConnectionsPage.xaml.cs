@@ -356,16 +356,23 @@ public sealed partial class ConnectionsPage : Page
     }
 
     /// <summary>
-    /// "Copiar senha": the master password again (checked in the dialog) or, without one, a simple confirmation. Only
-    /// then is the password decrypted and copied.
+    /// "Copiar senha" and "Copiar senha de gravação": the master password again (checked in the dialog) or, without one,
+    /// a simple confirmation. Only then is the password decrypted and copied.
     /// </summary>
-    private async void OnCopyPasswordRequested(object? sender, ConnectionItemViewModel item)
+    private async void OnCopyPasswordRequested(object? sender, CopyPasswordRequest request)
     {
+        var item = request.Item;
+        var title = Loc.Get("Connections", request.WriteUser ? "CopyWritePasswordTitle" : "CopyPasswordTitle");
+        var text = Loc.Format(
+            "Connections",
+            request.WriteUser ? "CopyWritePasswordText" : "CopyPasswordText",
+            item.Name,
+            (int)PasswordClipboard.ClearAfter.TotalSeconds);
         var guard = App.Current.Services.Get<PlaintextAccessGuard>();
         PlaintextGrant? grant;
         if (guard.RequiresMasterPassword)
         {
-            var dialog = new CopyPasswordDialog(guard, item.Name) { XamlRoot = XamlRoot };
+            var dialog = new CopyPasswordDialog(guard, title, text) { XamlRoot = XamlRoot };
             if (await dialog.ShowThemedAsync() != ContentDialogResult.Primary)
             {
                 return;
@@ -376,16 +383,13 @@ public sealed partial class ConnectionsPage : Page
         else
         {
             var confirmed = await ConfirmDialogs.ConfirmAsync(
-                XamlRoot,
-                Loc.Get("Connections", "CopyPasswordTitle"),
-                Loc.Format("Connections", "CopyPasswordText", item.Name, (int)PasswordClipboard.ClearAfter.TotalSeconds),
-                Loc.Get("Connections", "CopyPasswordAction"));
+                XamlRoot, title, text, Loc.Get("Connections", "CopyPasswordAction"));
             grant = guard.WithConfirmation(confirmed);
         }
 
         if (grant is not null)
         {
-            await ViewModel.CopyPasswordAsync(item, grant);
+            await ViewModel.CopyPasswordAsync(item, request.WriteUser, grant);
         }
     }
 

@@ -129,6 +129,63 @@ public sealed class PasswordClipboardTests : IDisposable
         Assert.True(_copier.PendingClear.IsCompleted);
     }
 
+    [Fact]
+    public async Task The_write_password_is_copied_on_its_own_and_the_event_names_its_user()
+    {
+        var profile = Profile("VENDAS_DEV", "senha-leitura") with
+        {
+            WriteUsername = "IA_ESCRITA",
+            EncryptedWritePassword = _vault.Encrypt("senha-escrita"),
+        };
+
+        Assert.True(PasswordClipboard.CanCopy(profile));
+        Assert.True(PasswordClipboard.CanCopyWrite(profile));
+        Assert.True(await _copier.CopyWriteAsync(profile, Grant()));
+        Assert.Equal("senha-escrita", _clipboard.Text);
+        Assert.True(await _copier.CopyAsync(profile, Grant()));
+        Assert.Equal("senha-leitura", _clipboard.Text);
+
+        Assert.Equal(["VENDAS_DEV (IA_ESCRITA)", "VENDAS_DEV"], _events.Events.Select(e => e.Subject));
+        Assert.All(_events.Events, e => Assert.Equal(AppEventType.PasswordCopied, e.Type));
+        Assert.All(_events.Events, e => Assert.DoesNotContain("senha", e.Subject, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task The_write_password_can_be_copied_even_when_the_main_user_has_none()
+    {
+        var wallet = new ConnectionProfile
+        {
+            Name = "ESTOQUE_HML",
+            DataSource = "ESTOQUE_HML",
+            UseWallet = true,
+            WriteUsername = "IA_ESCRITA",
+            EncryptedWritePassword = _vault.Encrypt("senha-escrita"),
+        };
+        var windows = wallet with { Kind = DatabaseKind.SqlServer, UseWallet = false, UseWindowsAuthentication = true };
+
+        Assert.False(PasswordClipboard.CanCopy(wallet));
+        Assert.True(PasswordClipboard.CanCopyWrite(wallet));
+        Assert.True(PasswordClipboard.CanCopyWrite(windows));
+        Assert.True(await _copier.CopyWriteAsync(windows, Grant()));
+        Assert.Equal("senha-escrita", _clipboard.Text);
+    }
+
+    [Fact]
+    public async Task Without_a_write_user_or_its_password_there_is_no_write_password_to_copy()
+    {
+        var noUser = Profile("VENDAS_DEV", "senha-leitura") with { EncryptedWritePassword = _vault.Encrypt("x") };
+        var noPassword = Profile("VENDAS_DEV", "senha-leitura") with { WriteUsername = "IA_ESCRITA" };
+        var grant = Grant();
+
+        Assert.False(PasswordClipboard.CanCopyWrite(noUser));
+        Assert.False(PasswordClipboard.CanCopyWrite(noPassword));
+        Assert.False(await _copier.CopyWriteAsync(noUser, grant));
+        Assert.False(await _copier.CopyWriteAsync(noPassword, grant));
+        Assert.Null(_clipboard.Text);
+        Assert.Empty(_events.Events);
+        Assert.True(grant.TryUse());
+    }
+
     /// <summary>Moves the clock a second at a time until the pending clear finished (or a minute passed).</summary>
     private async Task AdvanceUntilDoneAsync()
     {

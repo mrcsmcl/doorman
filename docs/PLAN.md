@@ -201,8 +201,17 @@ Regras de execução:
   executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
   Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
   avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
+- **Usuário para gravar** (opcional, no editor: usuário e senha, `WriteUsername`/`EncryptedWritePassword`): pedidos
+  só de leitura (toda instrução um SELECT simples, o mesmo teste que abre a transação somente leitura) usam **sempre**
+  o usuário principal; qualquer outro pedido (INSERT/UPDATE/DELETE/MERGE, DDL, código, EXEC, `SELECT ... INTO`,
+  `FOR UPDATE`, lotes mistos), inclusive a prévia e as consultas salvas que gravam, roda com o usuário para gravar,
+  e só depois das permissões e da aprovação. Ele sempre entra com usuário e senha, mesmo quando o principal usa a
+  wallet ou a autenticação do Windows. Sem usuário para gravar, tudo como antes. `explain_query`, `list_tables`,
+  `describe_table`, `find_columns`, `get_source` e "Testar conexão" usam só o principal. O Doorman não diz à IA qual
+  usuário rodou; a mensagem de erro do banco, que vai para a IA como hoje, pode citar o login.
 - Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
-  privilégios" diz se ele consegue gravar.
+  privilégios" diz se ele consegue gravar; com usuário para gravar, confere os dois e avisa se o principal (o das
+  leituras) consegue gravar ou se o de gravação não consegue.
 
 ## 8. Pipeline de cada pedido (`QueryGateway`)
 
@@ -222,7 +231,8 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
 12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`
 13. Execução com timeout e cancelamento → `Timeout` / `CancelledByUser` / `AffectedRowsLimitExceeded` /
-    `DatabaseError`
+    `DatabaseError`. Leitura pelo usuário principal; o resto pelo usuário para gravar, se houver (seção 7), cuja
+    senha só é decifrada aqui
 14. Máscara de colunas e corte de linhas
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
 
@@ -336,10 +346,10 @@ Fonte de SQL: Cascadia Mono.
    tempo, ativar por, desativar, exportar `.doorman` ou JSON, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
-   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
+   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta; **Usuário para gravar** opcional, sempre com usuário e senha, a senha pedida só depois de digitar o usuário e obrigatória sem senha salva; apagar o usuário apaga a senha ao salvar) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
    mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
-   privilégios** (lista o que o usuário pode gravar).
+   privilégios** (lista o que o usuário pode gravar; com usuário para gravar, um trecho para cada usuário).
 
    **Máscara pelo conteúdo** (`ContentMasker`, no `ColumnMasker.Apply`, depois da máscara por nome): vale em todo resultado com linhas que vai para a IA. CPF e CNPJ só com dígitos verificadores válidos (formatados ou só dígitos; dígitos todos iguais não valem); textos são varridos e o trecho achado é trocado, número inteiro (`long`, `decimal` sem fração...) é conferido inteiro, completado com zeros à esquerda a partir de 9 dígitos (CPF) ou 12 (CNPJ). Telefone só com sinal de formatação: `+55`, DDD entre parênteses, `DD 9XXXX-XXXX` ou `9XXXX-XXXX`; dígitos soltos nunca. Os dígitos viram `*` e a pontuação fica (`***.***.***-**`); e-mail vira `***@***`. Colunas com valor mascarado pelo conteúdo entram em `maskedColumns`.
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
@@ -551,6 +561,8 @@ são ignorados (clientes precisam de token novo).
 senha mestra de novo (sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`,
 sem `Flush` (não sobrevive ao app); depois de 30 s limpa a área de transferência **só se ainda tiver o mesmo
 conteúdo** (guarda só o SHA-256 dela); nova cópia reinicia os 30 s. Evento `PasswordCopied` com o nome da conexão.
+Com usuário para gravar e senha salva, o menu traz também **Copiar senha de gravação** (aparece mesmo com wallet ou
+autenticação do Windows no usuário principal), com as mesmas travas; o evento leva "conexão (usuário)".
 
 **Importar do tnsnames.ora:** o menu Importar traz a origem (arquivo `.doorman`, tnsnames.ora ou JSON). A lista traz
 os apelidos de todos os `tnsnames.ora` achados (vários apelidos por entrada, `IFILE` relativo com proteção contra

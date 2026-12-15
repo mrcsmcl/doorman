@@ -117,7 +117,7 @@ internal sealed class TempDatabase : IAsyncDisposable
     private static string ConnectionString(string database) =>
         new SqlConnectionStringBuilder(LocalDb.MasterConnectionString) { InitialCatalog = database }.ConnectionString;
 
-    private static async Task RunOnAsync(string database, string sql)
+    internal static async Task RunOnAsync(string database, string sql)
     {
         await using var connection = new SqlConnection(ConnectionString(database));
         await connection.OpenAsync();
