@@ -89,19 +89,28 @@ public sealed partial class QueryGateway
                         throw new OperationCanceledException(ct);
                     }
 
-                    waited = true;
                     var affected = executed.Statements.Sum(statement => statement.AffectedRows ?? 0);
+                    var approval = NewApprovalRequest(trace, client, profile, analysis, affected);
 
-                    // While the user decides, "Em uso" shows only the approval, not this query as well.
-                    _activity.SetState(runningId, RunningQueryState.AwaitingApproval);
-                    try
+                    // A grant commits at once: the affected-rows limit was already enforced by the provider.
+                    if (ApprovedByGrant(trace, approval))
                     {
-                        decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
-                            .ConfigureAwait(false);
+                        decision = ApprovalDecision.Approved;
                     }
-                    finally
+                    else
                     {
-                        _activity.SetState(runningId, RunningQueryState.Running);
+                        waited = true;
+
+                        // While the user decides, "Em uso" shows only the approval, not this query as well.
+                        _activity.SetState(runningId, RunningQueryState.AwaitingApproval);
+                        try
+                        {
+                            decision = await _approvals.RequestAsync(approval, ct).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            _activity.SetState(runningId, RunningQueryState.Running);
+                        }
                     }
 
                     if (decision == ApprovalDecision.Cancelled)

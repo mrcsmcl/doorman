@@ -8,17 +8,29 @@ internal sealed class FakeVault : IVault
 {
     private static readonly byte[] Marker = Encoding.UTF8.GetBytes("enc:");
 
-    public VaultState State { get; set; } = VaultState.Unlocked;
+    private VaultState _state = VaultState.Unlocked;
+
+    /// <summary>Raises <see cref="StateChanged"/> when the value changes, like the real vault.</summary>
+    public VaultState State
+    {
+        get => _state;
+        set
+        {
+            if (_state == value)
+            {
+                return;
+            }
+
+            _state = value;
+            StateChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
 
     public bool HasMasterPassword => true;
 
     public bool UnlocksWithWindows => false;
 
-    public event EventHandler? StateChanged
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler? StateChanged;
 
     public void Initialize(string? masterPassword) => throw new NotSupportedException();
 

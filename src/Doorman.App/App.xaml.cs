@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Gateway;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -63,6 +64,9 @@ public partial class App : Application
         StartPage = DataDirectory.GetValue(commandLine, "--open");
         Services.Get<AppEventWiring>().Start();
 
+        // Grants end when the vault locks or Doorman pauses.
+        Services.Get<GrantKeeper>().Start();
+
         var vault = Services.Get<IVault>();
         if (vault.State == VaultState.Locked && vault.UnlocksWithWindows)
         {
@@ -121,6 +125,8 @@ public partial class App : Application
         _shuttingDown = true;
         try
         {
+            // Grants live in memory only and end with the app.
+            Services.Get<GrantKeeper>().RevokeAll();
             await Services.Get<IMcpServer>().StopAsync();
             await Services.DisposeAsync();
         }
