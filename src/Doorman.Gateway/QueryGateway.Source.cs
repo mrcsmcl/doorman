@@ -45,11 +45,12 @@ public sealed partial class QueryGateway
                     GatewayMessages.ColumnPatternTooShort(MinColumnPatternLength)));
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (matches, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.FindColumnsAsync(profile, password, pattern.Trim(), schema, ColumnSearchFetchLimit, ct),
+                ct => provider.FindColumnsAsync(reader, password, pattern.Trim(), schema, ColumnSearchFetchLimit, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {
@@ -88,11 +89,12 @@ public sealed partial class QueryGateway
                 return Fail<ObjectSource>(trace, BlockedObjectDenial(profile.Name, objectName, preCheck.Value, objectName));
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (source, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.GetSourceAsync(profile, password, objectName, ct),
+                ct => provider.GetSourceAsync(reader, password, objectName, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {

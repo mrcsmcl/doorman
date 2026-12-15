@@ -39,6 +39,8 @@ internal static class DevSeeder
             DataSource = "db-dev:1521/VENDAS",
             Username = "IA_LEITURA",
             EncryptedPassword = vault.Encrypt("sample-password"),
+            WriteUsername = "IA_ESCRITA",
+            EncryptedWritePassword = vault.Encrypt("sample-write-password"),
             IsEnabled = true,
             LastUsedAt = now.AddMinutes(-3),
             Permissions = PermissionSet.ReadOnly

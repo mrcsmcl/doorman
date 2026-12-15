@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doorman.Providers\Doorman.Providers.csproj" />
+    <ProjectReference Include="..\..\src\Doorman.Gateway\Doorman.Gateway.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Security.Cryptography;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
@@ -122,27 +121,11 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
         IsBusy = true;
         try
         {
-            var password = _checker.ResolvePassword(profile, null);
-            var outcome = await _checker.PrivilegesAsync(profile, password);
-            if (outcome.Error is not null)
-            {
-                ShowResult(InfoBarSeverity.Error, outcome.TimedOut ? outcome.Error : Loc.Format("Connections", "PrivilegesFailed", outcome.Error));
-            }
-            else if (outcome.Value is { CanWrite: true } report)
-            {
-                var findings = string.Join("\r\n", report.Findings.Select(finding => "• " + finding));
-                ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "PrivilegesWritable", findings));
-            }
-            else
-            {
-                ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "PrivilegesReadOnly"));
-            }
-
+            // The main user and, when the connection has one, the user for writes.
+            var (main, write) = await _checker.PrivilegesOfUsersAsync(profile, null, null);
+            var (severity, text) = PrivilegeSummary.Describe(main, write);
+            ShowResult(severity, text);
             CheckedAtText = Loc.Format("Permissions", "PrivilegeCheckedAt", _time.GetLocalNow().ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture));
-        }
-        catch (CryptographicException)
-        {
-            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "PrivilegesFailed", "a senha salva não pode ser lida"));
         }
         finally
         {

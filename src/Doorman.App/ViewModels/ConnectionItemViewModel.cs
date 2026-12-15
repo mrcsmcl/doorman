@@ -75,6 +75,10 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool CanCopyPassword { get; set; }
 
+    /// <summary>"Copiar senha de gravação" in the menu: only when the connection has a user for writes with a saved password.</summary>
+    [ObservableProperty]
+    public partial bool CanCopyWritePassword { get; set; }
+
     /// <summary>Selection mode of the screen: the card shows a check box instead of its own controls.</summary>
     [ObservableProperty]
     public partial bool IsSelectionMode { get; set; }
@@ -129,6 +133,7 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
             ? Loc.Format("Connections", "LastUsed", RelativeTime.Describe(used, now))
             : Loc.Get("Connections", "NeverUsed");
         CanCopyPassword = PasswordClipboard.CanCopy(profile);
+        CanCopyWritePassword = PasswordClipboard.CanCopyWrite(profile);
     }
 
     /// <summary>Starts a test: shows the running state. Returns the token to pass to <see cref="CompleteTest"/>.</summary>
@@ -227,7 +232,10 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
     private void Duplicate() => _owner.Duplicate(this);
 
     [RelayCommand]
-    private void CopyPassword() => _owner.RequestCopyPassword(this);
+    private void CopyPassword() => _owner.RequestCopyPassword(this, writeUser: false);
+
+    [RelayCommand]
+    private void CopyWritePassword() => _owner.RequestCopyPassword(this, writeUser: true);
 
     [RelayCommand]
     private void Delete() => _owner.RequestDelete(this);

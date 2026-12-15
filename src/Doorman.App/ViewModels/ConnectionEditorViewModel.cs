@@ -134,6 +134,25 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     /// <summary>Typed password, held only until save or check. Never displayed back.</summary>
     public string Password { get; set; } = "";
 
+    /// <summary>User for statements that change data. Empty: the main user runs everything.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWritePassword))]
+    public partial string WriteUsername { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string WritePasswordError { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedWritePassword), nameof(ShowWritePasswordEditor))]
+    public partial bool HasSavedWritePassword { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedWritePassword), nameof(ShowWritePasswordEditor))]
+    public partial bool IsChangingWritePassword { get; set; }
+
+    /// <summary>Typed password of the user for writes, held only until save or check. Never displayed back.</summary>
+    public string WritePassword { get; set; } = "";
+
     // Rules
     [ObservableProperty]
     public partial double RowLimit { get; set; } = 500;
@@ -212,6 +231,13 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     public bool ShowPasswordEditor => !HasSavedPassword || IsChangingPassword;
 
+    /// <summary>The password of the user for writes is asked only once that user is typed.</summary>
+    public bool ShowWritePassword => WriteUsername.Trim().Length > 0;
+
+    public bool ShowSavedWritePassword => HasSavedWritePassword && !IsChangingWritePassword;
+
+    public bool ShowWritePasswordEditor => !HasSavedWritePassword || IsChangingWritePassword;
+
     public string DataSourcePlaceholder => Loc.Get(
         "Connections",
         IsSqlServer ? "DataSourcePlaceholderSqlServer" : "DataSourcePlaceholderOracle");
@@ -245,6 +271,10 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             HasSavedPassword = profile?.EncryptedPassword is not null;
             IsChangingPassword = !HasSavedPassword;
             Password = "";
+            WriteUsername = profile?.WriteUsername ?? "";
+            HasSavedWritePassword = profile?.EncryptedWritePassword is not null;
+            IsChangingWritePassword = !HasSavedWritePassword;
+            WritePassword = "";
 
             var rules = profile?.Rules ?? ConnectionRules.DefaultsFor(EnvironmentOrder[EnvironmentIndex]);
             RowLimit = rules.MaxRows;
@@ -263,6 +293,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             NameError = "";
             DataSourceError = "";
             UsernameError = "";
+            WritePasswordError = "";
             HasResult = false;
         }
         finally
@@ -446,6 +477,13 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void StartChangingWritePassword()
+    {
+        WritePassword = "";
+        IsChangingWritePassword = true;
+    }
+
+    [RelayCommand]
     private void RestoreDefaultMaskedColumns() =>
         MaskedColumnsText = string.Join(LineBreak, ConnectionRules.DefaultMaskedColumnPatterns);
 
@@ -459,8 +497,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             return;
         }
 
-        var existingPassword = _existing?.EncryptedPassword;
-        var profile = BuildProfile(existingPassword);
+        // "Testar conexão" checks the main user only.
+        var profile = BuildProfile(_existing?.EncryptedPassword, null);
         IsBusy = true;
         try
         {
@@ -485,37 +523,23 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>The main user and, when one is typed, the user for writes (warns when the main user can write).</summary>
     [RelayCommand(CanExecute = nameof(CanCheck))]
     private async Task CheckPrivilegesAsync()
     {
-        if (!ValidateForCheck())
+        var valid = ValidateForCheck();
+        if (!ValidateWriteUser() || !valid)
         {
             return;
         }
 
-        var profile = BuildProfile(_existing?.EncryptedPassword);
+        var profile = BuildProfile(_existing?.EncryptedPassword, _existing?.EncryptedWritePassword);
         IsBusy = true;
         try
         {
-            var password = _checker.ResolvePassword(profile, Password);
-            var outcome = await _checker.PrivilegesAsync(profile, password);
-            if (outcome.Error is not null)
-            {
-                ShowResult(InfoBarSeverity.Error, outcome.TimedOut ? outcome.Error : Loc.Format("Connections", "PrivilegesFailed", outcome.Error));
-            }
-            else if (outcome.Value is { CanWrite: true } report)
-            {
-                var findings = string.Join(LineBreak, report.Findings.Select(finding => "• " + finding));
-                ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "PrivilegesWritable", findings));
-            }
-            else
-            {
-                ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "PrivilegesReadOnly"));
-            }
-        }
-        catch (CryptographicException)
-        {
-            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "PrivilegesFailed", Loc.Get("Connections", "SavedPasswordUnreadable")));
+            var (main, write) = await _checker.PrivilegesOfUsersAsync(profile, Password, WritePassword);
+            var (severity, text) = PrivilegeSummary.Describe(main, write);
+            ShowResult(severity, text);
         }
         finally
         {
@@ -541,7 +565,18 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             encrypted = _vault.Encrypt(Password);
         }
 
-        var profile = BuildProfile(encrypted);
+        // The user for writes always logs in with user and password, whatever the main user does.
+        byte[]? encryptedWrite = _existing?.EncryptedWritePassword;
+        if (!ShowWritePassword)
+        {
+            encryptedWrite = null;
+        }
+        else if (!string.IsNullOrEmpty(WritePassword))
+        {
+            encryptedWrite = _vault.Encrypt(WritePassword);
+        }
+
+        var profile = BuildProfile(encrypted, encryptedWrite);
         try
         {
             _connections.Save(profile);
@@ -559,6 +594,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
         _events.Add(IsNew ? AppEventType.ConnectionCreated : AppEventType.ConnectionUpdated, profile.Name);
         Password = "";
+        WritePassword = "";
         Saved?.Invoke(this, EventArgs.Empty);
     }
 
@@ -568,8 +604,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         | (MaskEmail ? SensitiveValueKind.Email : SensitiveValueKind.None)
         | (MaskPhone ? SensitiveValueKind.Phone : SensitiveValueKind.None);
 
-    private ConnectionProfile BuildProfile(byte[]? encryptedPassword)
+    private ConnectionProfile BuildProfile(byte[]? encryptedPassword, byte[]? encryptedWritePassword)
     {
+        var writeUsername = NullIfBlank(WriteUsername);
         var now = _time.GetUtcNow();
         var environment = EnvironmentOrder[EnvironmentIndex];
         var windowsAuthentication = IsSqlServer && UseWindowsAuthentication;
@@ -604,9 +641,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             TnsAlias = IsSqlServer || TnsAlias.Length == 0 ? null : TnsAlias,
             ExtraOptions = _extraOptions,
 
-            // Not editable here yet: keep what the stored profile has.
-            WriteUsername = _existing?.WriteUsername,
-            EncryptedWritePassword = _existing?.EncryptedWritePassword,
+            WriteUsername = writeUsername,
+            EncryptedWritePassword = writeUsername is null ? null : encryptedWritePassword,
             IsEnabled = _existing?.IsEnabled ?? false,
             EnabledUntil = _existing?.EnabledUntil,
             LastUsedAt = _existing?.LastUsedAt,
@@ -620,6 +656,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     private bool ValidateForSave()
     {
         var valid = ValidateForCheck();
+        valid = ValidateWriteUser() && valid;
         var name = Name.Trim();
         if (name.Length == 0)
         {
@@ -674,6 +711,19 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         }
 
         return valid;
+    }
+
+    /// <summary>A user for writes needs its password: typed now or saved before.</summary>
+    private bool ValidateWriteUser()
+    {
+        if (ShowWritePassword && !HasSavedWritePassword && WritePassword.Length == 0)
+        {
+            WritePasswordError = Loc.Get("Connections", "WritePasswordRequired");
+            return false;
+        }
+
+        WritePasswordError = "";
+        return true;
     }
 
     private void ShowResult(InfoBarSeverity severity, string text)

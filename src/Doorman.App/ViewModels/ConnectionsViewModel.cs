@@ -211,8 +211,11 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
     /// <summary>Bulk "Exportar" → JSON: the page opens the JSON export dialog with only these connections ticked.</summary>
     public event EventHandler<IReadOnlyList<Guid>>? ExportSelectedJsonRequested;
 
-    /// <summary>"Copiar senha": the page asks for the master password (or a confirmation), then calls <see cref="CopyPasswordAsync"/>.</summary>
-    public event EventHandler<ConnectionItemViewModel>? CopyPasswordRequested;
+    /// <summary>
+    /// "Copiar senha" and "Copiar senha de gravação": the page asks for the master password (or a confirmation), then
+    /// calls <see cref="CopyPasswordAsync"/>.
+    /// </summary>
+    public event EventHandler<CopyPasswordRequest>? CopyPasswordRequested;
 
     /// <summary>Bulk "Excluir": the page confirms once and then calls <see cref="Delete"/> for each card.</summary>
     public event EventHandler<IReadOnlyList<ConnectionItemViewModel>>? DeleteSelectedRequested;
@@ -302,13 +305,15 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
 
     internal void RequestDelete(ConnectionItemViewModel item) => DeleteRequested?.Invoke(this, item);
 
-    internal void RequestCopyPassword(ConnectionItemViewModel item) => CopyPasswordRequested?.Invoke(this, item);
+    internal void RequestCopyPassword(ConnectionItemViewModel item, bool writeUser) =>
+        CopyPasswordRequested?.Invoke(this, new CopyPasswordRequest(item, writeUser));
 
     /// <summary>
-    /// Copies the saved password (read again from the repository) with the grant the page obtained. The clipboard is
-    /// cleared after 30 seconds if it still holds it; the result shows in the InfoBar, never the password.
+    /// Copies the saved password (read again from the repository) of the main user, or of the user for writes, with the
+    /// grant the page obtained. The clipboard is cleared after 30 seconds if it still holds it; the result shows in the
+    /// InfoBar, never the password.
     /// </summary>
-    public async Task CopyPasswordAsync(ConnectionItemViewModel item, PlaintextGrant grant)
+    public async Task CopyPasswordAsync(ConnectionItemViewModel item, bool writeUser, PlaintextGrant grant)
     {
         var profile = _connections.GetById(item.Id);
         if (profile is null)
@@ -318,11 +323,18 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
 
         try
         {
-            if (await _passwordClipboard.CopyAsync(profile, grant))
+            var copied = writeUser
+                ? await _passwordClipboard.CopyWriteAsync(profile, grant)
+                : await _passwordClipboard.CopyAsync(profile, grant);
+            if (copied)
             {
                 ShowResult(
                     InfoBarSeverity.Success,
-                    Loc.Format("Connections", "CopyPasswordDone", profile.Name, (int)PasswordClipboard.ClearAfter.TotalSeconds));
+                    Loc.Format(
+                        "Connections",
+                        writeUser ? "CopyWritePasswordDone" : "CopyPasswordDone",
+                        profile.Name,
+                        (int)PasswordClipboard.ClearAfter.TotalSeconds));
             }
             else
             {
@@ -661,3 +673,6 @@ public sealed partial class ConnectionsViewModel : ObservableObject, IDisposable
             new(false, Loc.Format("Connections", "TestCardFailed", reason), detail);
     }
 }
+
+/// <summary>"Copiar senha" (main user) or "Copiar senha de gravação" (user for writes) on a card.</summary>
+public sealed record CopyPasswordRequest(ConnectionItemViewModel Item, bool WriteUser);
