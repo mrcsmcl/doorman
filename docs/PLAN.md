@@ -213,6 +213,17 @@ Regras de execução:
   executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
   Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
   avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
+  Com **uma** instrução UPDATE ou DELETE, a aprovação mostra também uma **amostra**: até 5 linhas como estavam
+  (antes) e, no UPDATE, como ficarão (depois), com a mesma máscara de colunas e de conteúdo dos resultados. SQL
+  Server: `OUTPUT deleted.*, inserted.*` (DELETE: `deleted.*`) acrescentado à instrução; Oracle: só UPDATE/DELETE de
+  uma tabela, lê os `ROWID` das linhas-alvo (com a condição do WHERE) antes e relê essas linhas depois, na mesma
+  transação. Volta para **só a contagem** em INSERT, MERGE, lotes, tabela com trigger ativa no SQL Server
+  (`OUTPUT` sem `INTO` falha) ou `XACT_ABORT` ligado, instrução que já tem `OUTPUT`/`RETURNING`, dblink, partição,
+  subconsulta como alvo, ou qualquer forma que o Doorman não saiba tratar com segurança, e também se a leitura
+  da amostra falhar ou se o SQL Server recusar o `OUTPUT` antes de alterar qualquer linha (coluna calculada com
+  função, usuário sem SELECT: volta a um savepoint e roda a instrução como sempre). A amostra nunca muda o efeito,
+  a contagem, o limite de linhas afetadas nem o desfazer; não vai para a IA, para o histórico, para o log nem para
+  a notificação do Windows.
 - **Usuário para gravar** (opcional, no editor: usuário e senha, `WriteUsername`/`EncryptedWritePassword`): pedidos
   só de leitura (toda instrução um SELECT simples, o mesmo teste que abre a transação somente leitura) usam **sempre**
   o usuário principal; qualquer outro pedido (INSERT/UPDATE/DELETE/MERGE, DDL, código, EXEC, `SELECT ... INTO`,
@@ -252,8 +263,10 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 Com a prévia ligada (seção 7), os passos 12 e 13 se fundem em `ExecuteWithConfirmationAsync`: o provedor roda as
 instruções numa transação, confere o limite de linhas afetadas (acima dele: desfaz, erro, **sem pedir aprovação**),
 e só então o gateway abre a aprovação com `PreviewAffectedRows` = total de linhas; aprovar → commit; negar, expirar,
-cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. O histórico guarda o desfecho real (e as linhas, se
-houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
+cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. Com uma só instrução, o pedido leva
+`SampleRows` = 5 e a aprovação recebe a `Sample` do provedor (passo 14, máscara, aplicado antes de mostrar); o
+resultado devolvido à IA sai sem ela. Uma liberação ativa continua aprovando na hora, com ou sem amostra. O histórico
+guarda o desfecho real (e as linhas, se houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
 `StatementDeadline` é suspenso durante a espera e recomeça, com janela nova, para o commit. A espera é limitada
 só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
 
@@ -391,7 +404,10 @@ Fonte de SQL: Cascadia Mono.
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
    (padrão 2 min): negado. Com a prévia ligada, mostra em destaque "Vai alterar N linhas" (as
    instruções já rodaram e esperam a resposta); a mesma linha aparece no cartão de **Em uso** e na
-   notificação.
+   notificação. Com amostra (seção 7), abaixo do SQL: tabelas **Antes** e **Depois** (só Antes no DELETE), em
+   fonte monoespaçada, uma linha por registro (rola na horizontal, valores longos cortados com "…", NULL
+   escrito), e "Primeiras 5 de N linhas" quando a instrução alterou mais; o cartão de **Em uso** mostra o mesmo;
+   a notificação, não.
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).

@@ -17,6 +17,10 @@
   <data name="OperationsLabel.Text" xml:space="preserve"><value>Operações</value></data>
   <data name="PermissionsLabel.Text" xml:space="preserve"><value>Permissões</value></data>
   <data name="SqlLabel.Text" xml:space="preserve"><value>SQL</value></data>
+  <data name="SampleBeforeLabel.Text" xml:space="preserve"><value>Antes</value></data>
+  <data name="SampleAfterLabel.Text" xml:space="preserve"><value>Depois</value></data>
+  <data name="SampleTruncated" xml:space="preserve"><value>Primeiras {0} de {1} linhas</value></data>
+  <data name="SampleNull" xml:space="preserve"><value>NULL</value></data>
 
   <data name="NotificationTitle" xml:space="preserve"><value>Aprovação pendente</value></data>
   <data name="NotificationText" xml:space="preserve"><value>{0} quer executar {1} em {2}</value></data>

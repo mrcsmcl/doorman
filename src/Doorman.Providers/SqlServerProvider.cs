@@ -15,7 +15,8 @@ public sealed partial class SqlServerProvider : IDatabaseProvider
     private static readonly ExecutionDialect Dialect = new(
         ReadOnlyStatement: null,
         ReadCell: ResultReader.ReadDefaultCell,
-        ProcedureResultSets: true);
+        ProcedureResultSets: true,
+        Sampler: SqlServerWriteSampler.Instance);
 
     /// <inheritdoc />
     public DatabaseKind Kind => DatabaseKind.SqlServer;

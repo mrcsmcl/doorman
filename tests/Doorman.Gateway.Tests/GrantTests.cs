@@ -206,6 +206,44 @@ public sealed class GrantTests
     }
 
     [Fact]
+    public async Task Write_preview_with_a_sample_still_commits_at_once_under_a_grant()
+    {
+        var fx = Arrange(new ConnectionRules { PreviewWritesBeforeApproval = true });
+        var client = GatewayFixture.NewClient();
+        await ApproveWithGrant(fx, () => Execute(fx, client, UpdateSql));
+        var asked = DenyEveryQuestion(fx);
+        fx.Provider.Result = new ExecutionResult
+        {
+            Statements =
+            [
+                new StatementResult
+                {
+                    Index = 0,
+                    Kind = StatementKind.Update,
+                    AffectedRows = 1,
+                    Sample = new PreviewSample
+                    {
+                        Columns = [new ColumnInfo("ID", "NUMBER"), new ColumnInfo("ATIVO", "NUMBER")],
+                        Before = [new object?[] { 2L, 0L }],
+                        After = [new object?[] { 2L, 1L }],
+                    },
+                },
+            ],
+        };
+
+        var result = await Execute(fx, client, OtherUpdateSql);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value!.Committed);
+        Assert.Null(Assert.Single(result.Value.Statements).Sample);
+        Assert.Equal(QueryGateway.PreviewSampleRows, fx.Provider.Requests[^1].SampleRows);
+        Assert.True(fx.Provider.LastConfirmation);
+        Assert.Empty(asked);
+        Assert.True(fx.History.Entries[^1].ViaGrant);
+        Assert.Equal(1, fx.History.Entries[^1].AffectedRows);
+    }
+
+    [Fact]
     public async Task The_affected_rows_limit_still_applies_under_a_grant()
     {
         var fx = Arrange(new ConnectionRules { PreviewWritesBeforeApproval = true, MaxAffectedRows = 2 });

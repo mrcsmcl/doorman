@@ -35,6 +35,15 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
         PermissionsText = request.Permissions.Count == 0 ? Formatting.Dash : Formatting.PermissionList(request.Permissions);
         Sql = request.Sql;
         PreviewText = PreviewRowsText(request.PreviewAffectedRows);
+        if (request.Sample is { } sample)
+        {
+            SampleBeforeText = SampleTable.Format(sample.Columns, sample.Before);
+            SampleAfterText = SampleTable.Format(sample.Columns, sample.After);
+            SampleNoteText = sample.Truncated && request.PreviewAffectedRows is { } total && SampleBeforeText.Length > 0
+                ? Loc.Format("Approvals", "SampleTruncated", sample.Before.Count, total)
+                : "";
+        }
+
         Refresh(DateTimeOffset.UtcNow);
     }
 
@@ -65,6 +74,15 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
 
     /// <summary>"Vai alterar 3 linhas" when the statements already ran and wait for this answer; empty otherwise.</summary>
     public string PreviewText { get; }
+
+    /// <summary>Write preview: the first rows the statement changes, as they were (text table, masked); empty without a sample.</summary>
+    public string SampleBeforeText { get; } = "";
+
+    /// <summary>The same rows as they will be after an UPDATE; empty for a DELETE and without a sample.</summary>
+    public string SampleAfterText { get; } = "";
+
+    /// <summary>"Primeiras 5 de 12 linhas" when the statement changed more rows than the sample shows; empty otherwise.</summary>
+    public string SampleNoteText { get; } = "";
 
     /// <summary>The request may be approved together with similar ones for a while.</summary>
     public bool CanApproveSimilar { get; }

@@ -9,7 +9,12 @@ namespace Doorman.Providers;
 /// True: EXEC and code blocks run as readers and the first result set with columns is returned (SQL Server).
 /// False: they run with ExecuteNonQuery (Oracle).
 /// </param>
+/// <param name="Sampler">
+/// Takes the before/after sample of UPDATE and DELETE when the request asks for one; null when the engine has none
+/// (the statements then report the count only).
+/// </param>
 internal sealed record ExecutionDialect(
     string? ReadOnlyStatement,
     Func<DbDataReader, int, object?> ReadCell,
-    bool ProcedureResultSets);
+    bool ProcedureResultSets,
+    IWriteSampler? Sampler = null);
