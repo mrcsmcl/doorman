@@ -9,9 +9,12 @@ using Oracle.ManagedDataAccess.Client;
 namespace Doorman.Providers;
 
 /// <summary>What a pasted connection string says, ready to fill the connection form.</summary>
-/// <param name="Kind">Oracle or SQL Server, detected from the format.</param>
-/// <param name="DataSource">Oracle: EZConnect, descriptor or alias. SQL Server: "server", "server\instance" or "server,port".</param>
-/// <param name="Database">SQL Server initial catalog.</param>
+/// <param name="Kind">Oracle, SQL Server or PostgreSQL, detected from the format.</param>
+/// <param name="DataSource">
+/// Oracle: EZConnect, descriptor or alias. SQL Server: "server", "server\instance" or "server,port".
+/// PostgreSQL: "host", "host:port" or a comma-separated list of them.
+/// </param>
+/// <param name="Database">SQL Server initial catalog or PostgreSQL database.</param>
 /// <param name="Username">User, when the string has one.</param>
 /// <param name="Password">Password, when the string has one. Goes straight to the password box; never shown or logged.</param>
 /// <param name="UseWindowsAuthentication">SQL Server integrated security.</param>
@@ -38,10 +41,11 @@ public sealed record ParsedConnection(
 }
 
 /// <summary>
-/// Reads the connection strings people copy from other tools: Oracle EZConnect and descriptor, ADO.NET (Oracle and
-/// SQL Server), JDBC Oracle and JDBC SQL Server. Pure text work: nothing is connected, logged or stored.
+/// Reads the connection strings people copy from other tools: Oracle EZConnect and descriptor, ADO.NET (Oracle,
+/// SQL Server and Npgsql), JDBC (Oracle, SQL Server, PostgreSQL) and PostgreSQL's own URI (postgresql://) and
+/// keyword (host=... dbname=...) forms. Pure text work: nothing is connected, logged or stored.
 /// </summary>
-public static class ConnectionStringParser
+public static partial class ConnectionStringParser
 {
     private static readonly Regex EzConnect = new(
         @"^(?://)?(?<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9_.\-]+)(?::(?<port>\d{1,5}))?/(?<service>[A-Za-z0-9_.$#\-]+)(?:[:/?].*)?$",
@@ -101,6 +105,11 @@ public static class ConnectionStringParser
         }
 
         var trimmed = text.Trim();
+        if (PostgreSqlUri.Match(trimmed) is { Success: true } uri)
+        {
+            return ParsePostgreSqlUri(uri.Groups["rest"].Value, jdbc: uri.Groups["jdbc"].Success);
+        }
+
         if (trimmed.StartsWith("jdbc:", StringComparison.OrdinalIgnoreCase))
         {
             return ParseJdbc(trimmed);
@@ -109,6 +118,11 @@ public static class ConnectionStringParser
         if (trimmed[0] == '(')
         {
             return Descriptor(trimmed);
+        }
+
+        if (!trimmed.Contains(';') && ParsePostgreSqlKeywords(trimmed) is { } keywords)
+        {
+            return keywords;
         }
 
         if (AdoKey.IsMatch(trimmed))
@@ -289,7 +303,7 @@ public static class ConnectionStringParser
         var dataSource = First(values, DataSourceKeys);
         if (string.IsNullOrWhiteSpace(dataSource))
         {
-            return null;
+            return values.Keys.Any(PostgreSqlOnlyKeys.Contains) ? ParsePostgreSqlAdo(values) : null;
         }
 
         var user = First(values, UserKeys);
@@ -302,6 +316,11 @@ public static class ConnectionStringParser
             .Where(pair => !consumed.Contains(pair.Key))
             .Select(pair => new KeyValuePair<string, string>(pair.Key, pair.Value))
             .ToList();
+
+        if (values.Keys.Any(PostgreSqlOnlyKeys.Contains))
+        {
+            return ParsePostgreSqlAdo(values);
+        }
 
         var kind = DetectKind(values, dataSource, integrated);
         var ignored = new List<string>();

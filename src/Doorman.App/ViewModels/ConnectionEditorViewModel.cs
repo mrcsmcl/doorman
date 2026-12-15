@@ -86,7 +86,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     // Server
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning), nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(ShowWalletBlockedHint))]
+    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(ShowDatabase), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning), nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(ShowWalletBlockedHint))]
     public partial int KindIndex { get; set; }
 
     [ObservableProperty]
@@ -203,27 +203,35 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
-    public bool IsSqlServer => KindIndex >= 0 && KindIndex < _kindOrder.Length && _kindOrder[KindIndex] == DatabaseKind.SqlServer;
+    public bool IsSqlServer => SelectedKind == DatabaseKind.SqlServer;
+
+    /// <summary>Wallet, tnsnames aliases and descriptors exist only for Oracle.</summary>
+    private bool IsOracle => SelectedKind == DatabaseKind.Oracle;
+
+    /// <summary>SQL Server and PostgreSQL name the database in a field of its own.</summary>
+    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql;
+
+    private DatabaseKind? SelectedKind => KindIndex >= 0 && KindIndex < _kindOrder.Length ? _kindOrder[KindIndex] : null;
 
     public bool IsProduction => EnvironmentOrder[EnvironmentIndex] == EnvironmentKind.Production;
 
     /// <summary>Username and password are hidden for SQL Server with Windows authentication and for an Oracle wallet.</summary>
     public bool ShowCredentials => !(IsSqlServer && UseWindowsAuthentication) && !WalletInUse;
 
-    public bool ShowWalletSwitch => !IsSqlServer;
+    public bool ShowWalletSwitch => IsOracle;
 
     public bool ShowWalletWarning => WalletInUse;
 
-    private bool WalletInUse => !IsSqlServer && UseWallet;
+    private bool WalletInUse => IsOracle && UseWallet;
 
-    public bool ShowSaveFullAddress => !IsSqlServer && TnsAlias.Length == 0 && AliasFound;
+    public bool ShowSaveFullAddress => IsOracle && TnsAlias.Length == 0 && AliasFound;
 
     /// <summary>The wallet is found through the alias, so the full address cannot replace it.</summary>
     public bool CanSaveFullAddress => !UseWallet;
 
     public bool ShowWalletBlockedHint => ShowSaveFullAddress && UseWallet;
 
-    public bool ShowCopiedFrom => !IsSqlServer && TnsAlias.Length > 0;
+    public bool ShowCopiedFrom => IsOracle && TnsAlias.Length > 0;
 
     public string CopiedFromText => Loc.Format("Connections", "TnsCopiedFrom", TnsAlias);
 
@@ -240,7 +248,12 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     public string DataSourcePlaceholder => Loc.Get(
         "Connections",
-        IsSqlServer ? "DataSourcePlaceholderSqlServer" : "DataSourcePlaceholderOracle");
+        SelectedKind switch
+        {
+            DatabaseKind.SqlServer => "DataSourcePlaceholderSqlServer",
+            DatabaseKind.PostgreSql => "DataSourcePlaceholderPostgreSql",
+            _ => "DataSourcePlaceholderOracle",
+        });
 
     /// <summary>Loads the editor for an existing connection, or an empty form for a new one.</summary>
     public void Load(Guid? id)
@@ -325,7 +338,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     {
         _aliasLookup?.Cancel();
         var source = DataSource.Trim();
-        if (IsSqlServer || TnsAlias.Length > 0 || !TnsCatalog.IsAlias(source))
+        if (!IsOracle || TnsAlias.Length > 0 || !TnsCatalog.IsAlias(source))
         {
             AliasFound = false;
             return;
@@ -632,13 +645,13 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Kind = _kindOrder[KindIndex],
             Environment = environment,
             DataSource = DataSource.Trim(),
-            Database = IsSqlServer ? NullIfBlank(Database) : null,
+            Database = ShowDatabase ? NullIfBlank(Database) : null,
             Username = windowsAuthentication || WalletInUse ? null : NullIfBlank(Username),
             UseWindowsAuthentication = windowsAuthentication,
             UseWallet = WalletInUse,
             EncryptedPassword = encryptedPassword,
 
-            TnsAlias = IsSqlServer || TnsAlias.Length == 0 ? null : TnsAlias,
+            TnsAlias = !IsOracle || TnsAlias.Length == 0 ? null : TnsAlias,
             ExtraOptions = _extraOptions,
 
             WriteUsername = writeUsername,

@@ -4,7 +4,7 @@ using Doorman.Core;
 
 namespace Doorman.Providers;
 
-/// <summary>Runs the statements of one request inside one transaction. Shared by both providers.</summary>
+/// <summary>Runs the statements of one request inside one transaction. Shared by every provider.</summary>
 internal static class ExecutionRunner
 {
     /// <summary>Rejects requests a provider must never run. Called before any connection is opened.</summary>
@@ -242,7 +242,7 @@ internal static class ExecutionRunner
         {
             using DbDataReader reader = await command.ExecuteReaderAsync(ct);
             var rows = await ResultReader.ReadAsync(reader, request.MaxRows, dialect.ReadCell, ct);
-            if (rows.Truncated)
+            if (rows.Truncated && dialect.CancelTruncatedReads)
             {
                 // Without this, disposing a SqlDataReader drains every remaining row from the server.
                 CancelQuietly(command);

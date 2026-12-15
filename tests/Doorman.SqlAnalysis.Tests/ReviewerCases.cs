@@ -9,7 +9,6 @@ public sealed class ReviewerCases
     private static AnalysisResult Analyze(string sql, DatabaseKind dialect) => new SqlAnalyzer().Analyze(sql, dialect);
 
     [Theory]
-    [InlineData(DatabaseKind.PostgreSql)]
     [InlineData(DatabaseKind.MySql)]
     [InlineData((DatabaseKind)99)]
     public void Unsupported_dialect_is_an_invalid_analysis_not_an_exception(DatabaseKind dialect)
