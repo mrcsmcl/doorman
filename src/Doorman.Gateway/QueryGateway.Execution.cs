@@ -7,7 +7,11 @@ using Doorman.Core;
 public sealed partial class QueryGateway
 {
     /// <summary>Builds the provider request for the analysed statements, with the connection's limits.</summary>
-    private static ExecutionRequest BuildRequest(ConnectionProfile profile, SqlAnalysis analysis, int? maxRows) =>
+    private static ExecutionRequest BuildRequest(
+        ConnectionProfile profile,
+        SqlAnalysis analysis,
+        int? maxRows,
+        IReadOnlyDictionary<string, object?>? parameters = null) =>
         new()
         {
             Statements = analysis.Statements,
@@ -15,26 +19,31 @@ public sealed partial class QueryGateway
             MaxRows = ClampMaxRows(maxRows, profile.Rules.MaxRows),
             TimeoutSeconds = profile.Rules.TimeoutSeconds,
             MaxAffectedRows = profile.Rules.MaxAffectedRows,
+            Parameters = parameters ?? new Dictionary<string, object?>(),
         };
 
     /// <summary>
     /// Runs the statements and maps provider failures to outcomes. The query is registered with the
     /// activity monitor so the user can cancel it. Touches <see cref="ConnectionProfile.LastUsedAt"/>
-    /// once the provider has been called.
+    /// once the provider has been called. A read-only request runs as the main user, anything else as the
+    /// write user when the connection has one (<see cref="ConnectionCredentials"/>); callers reach this only
+    /// after the permission and approval steps.
     /// </summary>
     private Task<(ExecutionResult? Value, Denial? Failure)> ExecuteAsync(
         RequestTrace trace,
         ConnectionProfile profile,
         SqlAnalysis analysis,
         int? maxRows,
-        CancellationToken callerToken)
+        CancellationToken callerToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        var request = BuildRequest(profile, analysis, maxRows);
+        var request = BuildRequest(profile, analysis, maxRows, parameters);
         return RunProviderAsync(
             trace,
             profile,
+            ConnectionCredentials.For(profile, request.ReadOnly),
             callerToken,
-            (provider, password, token, _) => provider.ExecuteAsync(profile, password, request, token));
+            (provider, target, password, token, _) => provider.ExecuteAsync(target, password, request, token));
     }
 
     /// <summary>
@@ -42,7 +51,8 @@ public sealed partial class QueryGateway
     /// affected-row count; approve commits, anything else rolls back. The affected-rows limit is enforced by the
     /// provider before the user is asked. The statement timeout covers the statements and the commit, never the
     /// wait for the answer: <see cref="StatementDeadline"/> is suspended for the wait, which is bounded by the
-    /// approval's expiry and by the caller's / "Em uso" cancellation only.
+    /// approval's expiry and by the caller's / "Em uso" cancellation only. Previews only hold writes, so they run
+    /// as the write user when the connection has one.
     /// </summary>
     private async Task<(ExecutionResult? Value, Denial? Failure)> ExecuteWithPreviewAsync(
         RequestTrace trace,
@@ -50,18 +60,24 @@ public sealed partial class QueryGateway
         ConnectionProfile profile,
         SqlAnalysis analysis,
         int? maxRows,
-        CancellationToken callerToken)
+        CancellationToken callerToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        var request = BuildRequest(profile, analysis, maxRows);
+        var request = BuildRequest(profile, analysis, maxRows, parameters);
         ApprovalDecision? decision = null;
         var waited = false;
+
+        // Known up front so the confirmation callback can mark this query as waiting for the user.
+        var runningId = Guid.NewGuid();
 
         var (result, failure) = await RunProviderAsync(
             trace,
             profile,
+            ConnectionCredentials.For(profile, request.ReadOnly),
             callerToken,
-            (provider, password, token, deadline) => provider.ExecuteWithConfirmationAsync(
-                profile,
+            runningId,
+            (provider, target, password, token, deadline) => provider.ExecuteWithConfirmationAsync(
+                target,
                 password,
                 request,
                 async (executed, ct) =>
@@ -75,8 +91,19 @@ public sealed partial class QueryGateway
 
                     waited = true;
                     var affected = executed.Statements.Sum(statement => statement.AffectedRows ?? 0);
-                    decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
-                        .ConfigureAwait(false);
+
+                    // While the user decides, "Em uso" shows only the approval, not this query as well.
+                    _activity.SetState(runningId, RunningQueryState.AwaitingApproval);
+                    try
+                    {
+                        decision = await AskApprovalAsync(trace, client, profile, analysis, affected, ct)
+                            .ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _activity.SetState(runningId, RunningQueryState.Running);
+                    }
+
                     if (decision == ApprovalDecision.Cancelled)
                     {
                         throw new OperationCanceledException(ct);
@@ -106,7 +133,10 @@ public sealed partial class QueryGateway
         };
     }
 
-    /// <summary>Asks the provider for the plan of one statement, with the same timeout and cancellation as a query.</summary>
+    /// <summary>
+    /// Asks the provider for the plan of one statement, with the same timeout and cancellation as a query. Plans
+    /// are only made for plain reads, so always as the main user.
+    /// </summary>
     private Task<(QueryResult? Value, Denial? Failure)> ExplainAsync(
         RequestTrace trace,
         ConnectionProfile profile,
@@ -115,18 +145,34 @@ public sealed partial class QueryGateway
         RunProviderAsync(
             trace,
             profile,
+            ConnectionCredentials.ForReads(profile),
             callerToken,
-            (provider, password, token, _) =>
-                provider.ExplainAsync(profile, password, statement, profile.Rules.TimeoutSeconds, token));
+            (provider, target, password, token, _) =>
+                provider.ExplainAsync(target, password, statement, profile.Rules.TimeoutSeconds, token));
 
+    private Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
+        RequestTrace trace,
+        ConnectionProfile profile,
+        ConnectionProfile target,
+        CancellationToken callerToken,
+        Func<IDatabaseProvider, ConnectionProfile, string?, CancellationToken, StatementDeadline, Task<T>> call)
+        => RunProviderAsync(trace, profile, target, callerToken, Guid.NewGuid(), call);
+
+    /// <summary>
+    /// Calls the provider as <paramref name="target"/> (the profile with the credentials chosen for the request),
+    /// whose password is decrypted only now. Rules, name, activity and the last-used time come from <paramref name="profile"/>.
+    /// <paramref name="runningId"/> is the id shown in "Em uso" (known in advance by the write preview).
+    /// </summary>
     private async Task<(T? Value, Denial? Failure)> RunProviderAsync<T>(
         RequestTrace trace,
         ConnectionProfile profile,
+        ConnectionProfile target,
         CancellationToken callerToken,
-        Func<IDatabaseProvider, string?, CancellationToken, StatementDeadline, Task<T>> call)
+        Guid runningId,
+        Func<IDatabaseProvider, ConnectionProfile, string?, CancellationToken, StatementDeadline, Task<T>> call)
     {
         var rules = profile.Rules;
-        var password = DecryptPassword(profile);
+        var password = DecryptPassword(target);
 
         // queryCts is what the provider sees: it is cancelled by the caller, by the "Em uso" screen and by the
         // statement deadline. The deadline is kept apart so that a timeout can be told apart from a cancellation
@@ -137,6 +183,7 @@ public sealed partial class QueryGateway
 
         var running = new RunningQuery
         {
+            Id = runningId,
             StartedAt = _clock.GetUtcNow(),
             Client = trace.Client,
             ConnectionName = profile.Name,
@@ -147,7 +194,7 @@ public sealed partial class QueryGateway
         using var registration = _activity.BeginQuery(running, queryCts);
         try
         {
-            var result = await call(provider, password, queryCts.Token, deadline).ConfigureAwait(false);
+            var result = await call(provider, target, password, queryCts.Token, deadline).ConfigureAwait(false);
             return (result, null);
         }
         catch (OperationCanceledException)

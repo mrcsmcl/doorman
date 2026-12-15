@@ -45,6 +45,7 @@ public sealed partial class QueryGateway : IQueryGateway
     private readonly IApprovalBroker _approvals;
     private readonly IActivityMonitor _activity;
     private readonly IHistoryRepository _history;
+    private readonly ISavedQueryRepository _savedQueries;
     private readonly ISettingsStore _settings;
     private readonly TimeProvider _clock;
     private readonly ILogger<QueryGateway> _logger;
@@ -60,6 +61,7 @@ public sealed partial class QueryGateway : IQueryGateway
         IApprovalBroker approvals,
         IActivityMonitor activity,
         IHistoryRepository history,
+        ISavedQueryRepository savedQueries,
         ISettingsStore settings,
         TimeProvider timeProvider,
         ILogger<QueryGateway> logger)
@@ -72,6 +74,7 @@ public sealed partial class QueryGateway : IQueryGateway
         ArgumentNullException.ThrowIfNull(approvals);
         ArgumentNullException.ThrowIfNull(activity);
         ArgumentNullException.ThrowIfNull(history);
+        ArgumentNullException.ThrowIfNull(savedQueries);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(logger);
@@ -84,6 +87,7 @@ public sealed partial class QueryGateway : IQueryGateway
         _approvals = approvals;
         _activity = activity;
         _history = history;
+        _savedQueries = savedQueries;
         _settings = settings;
         _clock = timeProvider;
         _logger = logger;
@@ -122,11 +126,12 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<IReadOnlyList<TableInfo>>(trace, denial ?? InternalFailure());
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (tables, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.ListTablesAsync(profile, password, schema, nameFilter, MaxListedTables, ct),
+                ct => provider.ListTablesAsync(reader, password, schema, nameFilter, MaxListedTables, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {
@@ -158,11 +163,12 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<TableDescription>(trace, BlockedObjectDenial(profile.Name, table, preCheck.Value, table));
             }
 
-            var password = DecryptPassword(profile);
+            var reader = ConnectionCredentials.ForReads(profile);
+            var password = DecryptPassword(reader);
             var provider = _providers.Get(profile.Kind);
             var (description, failure) = await RunMetadataAsync(
                 profile,
-                ct => provider.DescribeTableAsync(profile, password, table, ct),
+                ct => provider.DescribeTableAsync(reader, password, table, ct),
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {
@@ -224,7 +230,7 @@ public sealed partial class QueryGateway : IQueryGateway
             }
 
             var single = execution.Statements.FirstOrDefault()?.Result ?? new QueryResult();
-            var masked = ColumnMasker.Apply(single, profile.Rules.MaskedColumnPatterns);
+            var masked = ColumnMasker.Apply(single, profile.Rules.MaskedColumnPatterns, profile.Rules.MaskedValueKinds);
             return Succeed(trace, masked, masked.Rows.Count, null);
         });
 
@@ -257,23 +263,7 @@ public sealed partial class QueryGateway : IQueryGateway
                     RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.Unexpected));
             }
 
-            var masked = execution with
-            {
-                Statements = execution.Statements
-                    .Select(statement => statement.Result is null
-                        ? statement
-                        : statement with
-                        {
-                            Result = ColumnMasker.Apply(statement.Result, profile.Rules.MaskedColumnPatterns),
-                        })
-                    .ToArray(),
-            };
-
-            var rowCount = masked.Statements.Sum(statement => statement.Result?.Rows.Count ?? 0);
-            var affected = masked.Statements.Where(statement => statement.AffectedRows is not null)
-                .Select(statement => statement.AffectedRows!.Value)
-                .ToArray();
-            return Succeed(trace, masked, rowCount, affected.Length > 0 ? affected.Sum() : null);
+            return SucceedWithExecution(trace, profile, execution);
         });
 
     /// <inheritdoc />
@@ -307,6 +297,29 @@ public sealed partial class QueryGateway : IQueryGateway
 
             return Succeed(trace, plan, plan.Rows.Count, null);
         });
+
+    /// <summary>Masks the result sets of an execution and completes the trace with its row and affected-row counts.</summary>
+    private GatewayResult<ExecutionResult> SucceedWithExecution(
+        RequestTrace trace, ConnectionProfile profile, ExecutionResult execution)
+    {
+        var masked = execution with
+        {
+            Statements = execution.Statements
+                .Select(statement => statement.Result is null
+                    ? statement
+                    : statement with
+                    {
+                        Result = ColumnMasker.Apply(statement.Result, profile.Rules.MaskedColumnPatterns, profile.Rules.MaskedValueKinds),
+                    })
+                .ToArray(),
+        };
+
+        var rowCount = masked.Statements.Sum(statement => statement.Result?.Rows.Count ?? 0);
+        var affected = masked.Statements.Where(statement => statement.AffectedRows is not null)
+            .Select(statement => statement.AffectedRows!.Value)
+            .ToArray();
+        return Succeed(trace, masked, rowCount, affected.Length > 0 ? affected.Sum() : null);
+    }
 
     /// <summary>
     /// Runs one tool call: creates its history trace and converts any unexpected exception into a
@@ -480,21 +493,26 @@ public sealed partial class QueryGateway : IQueryGateway
         ConnectionProfile profile,
         SqlAnalysis analysis,
         int? maxRows,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? parameters = null,
+        bool waiveApproval = false)
     {
-        if (UsesPreview(profile, analysis))
+        if (!waiveApproval)
         {
-            return await ExecuteWithPreviewAsync(trace, client, profile, analysis, maxRows, cancellationToken)
-                .ConfigureAwait(false);
+            if (UsesPreview(profile, analysis))
+            {
+                return await ExecuteWithPreviewAsync(
+                    trace, client, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
+            }
+
+            var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+            if (denial is not null)
+            {
+                return (default, denial);
+            }
         }
 
-        var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
-        if (denial is not null)
-        {
-            return (default, denial);
-        }
-
-        return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken).ConfigureAwait(false);
+        return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
     }
 
     private static bool NeedsApproval(ConnectionProfile profile, SqlAnalysis analysis) =>

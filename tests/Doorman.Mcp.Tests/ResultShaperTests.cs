@@ -7,6 +7,20 @@ namespace Doorman.Mcp.Tests;
 public sealed class ResultShaperTests
 {
     [Fact]
+    public void ParameterValuesKeepStructuredJsonAsAnElementSoTheGatewayRefusesIt()
+    {
+        var arguments = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(
+            "{\"A\":{\"x\":1},\"B\":[1],\"C\":true,\"D\":12345678901234567890}")!;
+
+        var values = ResultShaper.ToParameterValues(arguments);
+
+        Assert.IsType<System.Text.Json.JsonElement>(values["A"]);
+        Assert.IsType<System.Text.Json.JsonElement>(values["B"]);
+        Assert.Equal(true, values["C"]);
+        Assert.Equal(12345678901234567890m, values["D"]);
+    }
+
+    [Fact]
     public void ExplainShapesOnePlanLinePerRow()
     {
         var result = new QueryResult

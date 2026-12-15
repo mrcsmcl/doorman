@@ -64,6 +64,9 @@ internal sealed class TempDatabase : IAsyncDisposable
         return db;
     }
 
+    /// <summary>Runs one batch on this database (for example a CREATE VIEW).</summary>
+    public Task RunAsync(string sql) => RunOnAsync(Name, sql);
+
     public async Task<long> CountAsync()
     {
         await using var connection = new SqlConnection(ConnectionString(Name));
@@ -114,7 +117,7 @@ internal sealed class TempDatabase : IAsyncDisposable
     private static string ConnectionString(string database) =>
         new SqlConnectionStringBuilder(LocalDb.MasterConnectionString) { InitialCatalog = database }.ConnectionString;
 
-    private static async Task RunOnAsync(string database, string sql)
+    internal static async Task RunOnAsync(string database, string sql)
     {
         await using var connection = new SqlConnection(ConnectionString(database));
         await connection.OpenAsync();

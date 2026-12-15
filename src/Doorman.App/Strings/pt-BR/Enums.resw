@@ -327,4 +327,13 @@
   <data name="ApprovalDecision_Cancelled" xml:space="preserve">
     <value>Cancelado</value>
   </data>
+  <data name="SavedQueryParameterType_Text" xml:space="preserve">
+    <value>Texto</value>
+  </data>
+  <data name="SavedQueryParameterType_Number" xml:space="preserve">
+    <value>Número</value>
+  </data>
+  <data name="SavedQueryParameterType_Date" xml:space="preserve">
+    <value>Data</value>
+  </data>
 </root>

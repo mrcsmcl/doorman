@@ -104,12 +104,17 @@
         </toolkit:SettingsCard>
 
         <toolkit:SettingsCard x:Uid="/Connections/DataSource">
-          <TextBox
-              Width="560"
-              HorizontalAlignment="Left"
-              FontFamily="Cascadia Mono"
-              PlaceholderText="{x:Bind ViewModel.DataSourcePlaceholder, Mode=OneWay}"
-              Text="{x:Bind ViewModel.DataSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox
+                Width="560"
+                HorizontalAlignment="Left"
+                FontFamily="Cascadia Mono"
+                PlaceholderText="{x:Bind ViewModel.DataSourcePlaceholder, Mode=OneWay}"
+                Text="{x:Bind ViewModel.DataSource, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            <Button
+                x:Uid="/Connections/PasteConnectionString"
+                Click="PasteConnectionString_Click" />
+          </StackPanel>
         </toolkit:SettingsCard>
         <TextBlock
             Text="{x:Bind ViewModel.DataSourceError, Mode=OneWay}"
@@ -117,6 +122,36 @@
             Foreground="{ThemeResource DoormanCriticalBrush}"
             Style="{StaticResource CaptionTextBlockStyle}"
             Margin="16,0,0,0" />
+
+        <!-- Endereço completo do tnsnames -->
+        <StackPanel
+            Spacing="4"
+            Margin="16,4,0,4"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowSaveFullAddress), Mode=OneWay}">
+          <Button
+              x:Uid="/Connections/TnsSaveFullAddress"
+              Command="{x:Bind ViewModel.SaveFullAddressCommand}"
+              IsEnabled="{x:Bind ViewModel.CanSaveFullAddress, Mode=OneWay}" />
+          <TextBlock
+              x:Uid="/Connections/TnsWalletBlocked"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWalletBlockedHint), Mode=OneWay}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel
+            Orientation="Horizontal"
+            Spacing="12"
+            Margin="16,4,0,4"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowCopiedFrom), Mode=OneWay}">
+          <TextBlock
+              Text="{x:Bind ViewModel.CopiedFromText, Mode=OneWay}"
+              VerticalAlignment="Center"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              Style="{StaticResource CaptionTextBlockStyle}" />
+          <Button x:Uid="/Connections/TnsRefresh" Command="{x:Bind ViewModel.RefreshFromTnsCommand}" />
+          <Button x:Uid="/Connections/TnsBackToAlias" Command="{x:Bind ViewModel.BackToAliasCommand}" />
+        </StackPanel>
 
         <toolkit:SettingsCard
             x:Uid="/Connections/Database"
@@ -191,6 +226,49 @@
                 Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowPasswordEditor), Mode=OneWay}" />
           </StackPanel>
         </toolkit:SettingsCard>
+
+        <!-- Usuário para gravar (optional) -->
+        <toolkit:SettingsCard x:Uid="/Connections/WriteUsername">
+          <TextBox
+              x:Uid="/Connections/WriteUsernameBox"
+              Width="240"
+              Text="{x:Bind ViewModel.WriteUsername, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard
+            x:Uid="/Connections/WritePassword"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWritePassword), Mode=OneWay}">
+          <StackPanel Spacing="10">
+            <StackPanel
+                Orientation="Horizontal"
+                Spacing="12"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowSavedWritePassword), Mode=OneWay}">
+              <FontIcon
+                  Glyph="&#xE72E;"
+                  FontSize="14"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <TextBlock
+                  x:Uid="/Connections/SavedWritePassword"
+                  VerticalAlignment="Center"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+              <Button
+                  x:Uid="/Connections/ChangeWritePassword"
+                  Command="{x:Bind ViewModel.StartChangingWritePasswordCommand}" />
+            </StackPanel>
+            <PasswordBox
+                x:Uid="/Connections/WritePasswordBox"
+                Width="360"
+                HorizontalAlignment="Left"
+                PasswordChanged="WritePasswordInput_PasswordChanged"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowWritePasswordEditor), Mode=OneWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+        <TextBlock
+            Text="{x:Bind ViewModel.WritePasswordError, Mode=OneWay}"
+            Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.WritePasswordError), Mode=OneWay}"
+            Foreground="{ThemeResource DoormanCriticalBrush}"
+            Style="{StaticResource CaptionTextBlockStyle}"
+            Margin="16,0,0,0" />
 
         <!-- Regras -->
         <TextBlock
@@ -274,6 +352,15 @@
             <Button
                 x:Uid="/Connections/RestoreDefaults"
                 Command="{x:Bind ViewModel.RestoreDefaultMaskedColumnsCommand}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+
+        <toolkit:SettingsCard x:Uid="/Connections/MaskContent">
+          <StackPanel Orientation="Horizontal" Spacing="16">
+            <CheckBox x:Uid="/Connections/MaskCpf" IsChecked="{x:Bind ViewModel.MaskCpf, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskCnpj" IsChecked="{x:Bind ViewModel.MaskCnpj, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskEmail" IsChecked="{x:Bind ViewModel.MaskEmail, Mode=TwoWay}" />
+            <CheckBox x:Uid="/Connections/MaskPhone" IsChecked="{x:Bind ViewModel.MaskPhone, Mode=TwoWay}" />
           </StackPanel>
         </toolkit:SettingsCard>
 

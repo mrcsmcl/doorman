@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Doorman.Core;
 using Microsoft.AspNetCore.Http;
@@ -8,7 +9,7 @@ using ModelContextProtocol.Server;
 namespace Doorman.Mcp;
 
 /// <summary>
-/// The six MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
+/// The ten MCP tools of Doorman (docs/PLAN.md section 6). Every call is built into a
 /// <see cref="ClientContext"/>, recorded by the activity monitor and then decided by <see cref="IQueryGateway"/>.
 /// </summary>
 [McpServerToolType]
@@ -78,6 +79,47 @@ public sealed class DoormanTools
             context => _gateway.DescribeTableAsync(context, connection, table, cancellationToken),
             (description, _) => ResultShaper.Table(description));
 
+    /// <summary>Finds columns by name.</summary>
+    [McpServerTool(Name = "find_columns", Title = "Find columns", ReadOnly = true)]
+    [Description(
+        "Finds columns whose name matches a pattern, across the tables and views of one connection, with " +
+        "schema, table, column and data type. Use it to locate where a piece of data lives before describe_table. " +
+        "Only schemas and tables the user allowed in Doorman are shown. Returns at most 200 items; " +
+        "'truncated' is true when there may be more, so use a more specific pattern or a schema.")]
+    public Task<CallToolResult> FindColumnsAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description(
+            "Column name pattern using SQL LIKE syntax, where % matches any text (for example '%CPF%'). " +
+            "It needs at least 3 characters besides the %.")]
+        string pattern,
+        [Description("Optional schema (owner) name to restrict the search to.")] string? schema = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.FindColumnsAsync(context, connection, pattern, schema, cancellationToken),
+            (columns, _) => ResultShaper.Columns(columns));
+
+    /// <summary>Reads the source of a view, procedure, function, package or trigger.</summary>
+    [McpServerTool(Name = "get_source", Title = "Get source", ReadOnly = true)]
+    [Description(
+        "Reads the source code of a view, procedure, function, package (specification and body) or trigger. " +
+        "Returns at most 400 lines per call with 'totalLines'; when 'nextStartLine' is present, call again " +
+        "with it as startLine to read on. Encrypted or wrapped code is reported with 'isEncrypted' and has no " +
+        "lines. Objects in schemas or tables the user blocked in Doorman are refused.")]
+    public Task<CallToolResult> GetSourceAsync(
+        McpServer server,
+        [Description("Connection name, as returned by list_connections.")] string connection,
+        [Description("Object name, either NAME or SCHEMA.NAME.")] string @object,
+        [Description("Optional first line to return, starting at 1. Default 1.")] int? startLine = null,
+        [Description("Optional number of lines to return, from 1 to 400. Default 400.")] int? maxLines = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.GetSourceAsync(
+                context, connection, @object, startLine ?? 1, maxLines ?? 400, cancellationToken),
+            (source, _) => ResultShaper.Source(source));
+
     /// <summary>Runs exactly one read-only SELECT.</summary>
     [McpServerTool(Name = "run_query", Title = "Run query", ReadOnly = true)]
     [Description(
@@ -131,6 +173,43 @@ public sealed class DoormanTools
         InvokeAsync(
             server,
             context => _gateway.ExecuteSqlAsync(context, connection, sql, maxRows, cancellationToken),
+            (result, _) => ResultShaper.Execution(result));
+
+    /// <summary>Lists the saved queries this client may run.</summary>
+    [McpServerTool(Name = "list_saved_queries", Title = "List saved queries", ReadOnly = true)]
+    [Description(
+        "Lists the saved queries the user prepared in Doorman, with name, description, connection and " +
+        "parameters (name, type text, number or date, whether required, default). Run one with " +
+        "run_saved_query. The SQL itself is not shown. Only queries on connections this client may use are listed.")]
+    public Task<CallToolResult> ListSavedQueriesAsync(
+        McpServer server,
+        [Description("Optional connection name, as returned by list_connections, to list only its saved queries.")]
+        string? connection = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.ListSavedQueriesAsync(context, connection, cancellationToken),
+            (queries, _) => ResultShaper.SavedQueries(queries));
+
+    /// <summary>Runs a saved query by name with parameters.</summary>
+    [McpServerTool(Name = "run_saved_query", Title = "Run saved query", Destructive = true)]
+    [Description(
+        "Runs a saved query by name, binding the parameters you pass (values are never pasted into the SQL). " +
+        "The same rules as execute_sql apply: the connection's permissions, a read-only client and the user's " +
+        "approval, which can take up to a few minutes unless the user switched it off for that query. " +
+        "Results may be truncated and some columns masked. Numbers may be JSON numbers; dates are text as " +
+        "yyyy-MM-dd or yyyy-MM-ddTHH:mm:ss. A missing required parameter or a value of the wrong type is refused. " +
+        "You cannot create or change saved queries.")]
+    public Task<CallToolResult> RunSavedQueryAsync(
+        McpServer server,
+        [Description("Saved query name, as returned by list_saved_queries.")] string name,
+        [Description("Values by parameter name, for example {\"CLIENT_ID\": 42}. Omit it when the query has no parameters.")]
+        Dictionary<string, JsonElement>? parameters = null,
+        CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            server,
+            context => _gateway.RunSavedQueryAsync(
+                context, name, ResultShaper.ToParameterValues(parameters), cancellationToken),
             (result, _) => ResultShaper.Execution(result));
 
     private async Task<CallToolResult> InvokeAsync<T>(

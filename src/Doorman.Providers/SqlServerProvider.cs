@@ -59,6 +59,7 @@ public sealed partial class SqlServerProvider : IDatabaseProvider
             }
         }
 
+        ConnectionOptions.Apply(builder, profile.ExtraOptions);
         return builder.ConnectionString;
     }
 

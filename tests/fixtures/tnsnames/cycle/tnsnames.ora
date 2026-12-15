@@ -1,0 +1,2 @@
+CYCLE_A = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = ca.local)(PORT = 1521))(CONNECT_DATA = (SERVICE_NAME = ca)))
+IFILE = second.ora

@@ -56,18 +56,28 @@ public sealed class SqliteSettingsStore : ISettingsStore
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        var json = JsonSerializer.Serialize(settings, StorageJson.Options);
         using (var connection = _database.OpenConnection())
-        using (var command = connection.CreateCommand())
         {
-            command.CommandText = """
-                INSERT INTO settings (key, value) VALUES (@key, @value)
-                ON CONFLICT(key) DO UPDATE SET value = excluded.value
-                """;
-            command.WithParameter("@key", SettingKey).WithParameter("@value", json);
-            command.ExecuteNonQuery();
+            Write(connection, null, settings);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Raises <see cref="Changed"/> after a bulk change made outside the store (backup restore).</summary>
+    internal void NotifyChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>Writes the settings on the given connection, inside <paramref name="transaction"/> when one is given.</summary>
+    internal static void Write(SqliteConnection connection, SqliteTransaction? transaction, AppSettings settings)
+    {
+        var json = JsonSerializer.Serialize(settings, StorageJson.Options);
+        using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = """
+            INSERT INTO settings (key, value) VALUES (@key, @value)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+            """;
+        command.WithParameter("@key", SettingKey).WithParameter("@value", json);
+        command.ExecuteNonQuery();
     }
 }

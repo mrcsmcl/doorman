@@ -92,6 +92,36 @@ internal static class GatewayMessages
     public static string DatabaseError(string connection, string databaseMessage) =>
         $"The database returned an error on connection '{connection}': {databaseMessage}";
 
+    public const string ObjectNameRequired = "get_source needs the name of a view, procedure, function, package or trigger.";
+
+    public static string ColumnPatternTooShort(int minimum) =>
+        $"The pattern is too short. Use at least {minimum} characters besides '%' so the search is not too broad.";
+
+    public static string ObjectNotFound(string objectName) =>
+        $"No view, procedure, function, package or trigger named '{objectName}' was found, or it is not visible to the database user.";
+
+    public static string SavedQueryNotFound(string name) =>
+        $"No saved query named '{name}' is available to this client. Call list_saved_queries to see the saved queries you can run.";
+
+    public static string SavedQueryConnectionMissing(string name) =>
+        $"The connection of saved query '{name}' no longer exists in Doorman. The user can fix it in Doorman, screen Consultas salvas.";
+
+    public static string SavedQueryMissingParameter(string query, string parameter) =>
+        $"Saved query '{query}' needs the parameter '{parameter}'. Call list_saved_queries to see its parameters.";
+
+    public static string SavedQueryUnknownParameter(string query, string parameter) =>
+        $"Saved query '{query}' has no parameter named '{parameter}'. Call list_saved_queries to see its parameters.";
+
+    public static string SavedQueryWrongType(string query, string parameter, SavedQueryParameterType type) =>
+        $"Parameter '{parameter}' of saved query '{query}' must be {TypeDescription(type)}.";
+
+    private static string TypeDescription(SavedQueryParameterType type) => type switch
+    {
+        SavedQueryParameterType.Number => "a number",
+        SavedQueryParameterType.Date => "a date in the format yyyy-MM-dd or yyyy-MM-ddTHH:mm:ss",
+        _ => "text",
+    };
+
     public static string TableNotFound(string table) =>
         $"Table '{table}' was not found or is not visible to the database user.";
 

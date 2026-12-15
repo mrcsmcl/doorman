@@ -1,5 +1,7 @@
+using System.Security.Cryptography;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Gateway;
 
 namespace Doorman.App.ViewModels;
 
@@ -41,15 +43,51 @@ internal sealed class ConnectionChecker
     }
 
     /// <summary>
-    /// Opens and closes a connection. <paramref name="cancellationToken"/> (leaving the screen) is rethrown as
-    /// <see cref="OperationCanceledException"/>; only the 30-second limit counts as timed out.
+    /// Opens and closes a connection as the main user. <paramref name="cancellationToken"/> (leaving the screen) is
+    /// rethrown as <see cref="OperationCanceledException"/>; only the 30-second limit counts as timed out.
     /// </summary>
     public Task<CheckOutcome<string>> TestAsync(
-        ConnectionProfile profile, string? password, CancellationToken cancellationToken = default) =>
-        RunAsync(profile, ct => _providers.Get(profile.Kind).TestConnectionAsync(profile, password, ct), cancellationToken);
+        ConnectionProfile profile, string? password, CancellationToken cancellationToken = default)
+    {
+        var main = ConnectionCredentials.ForReads(profile);
+        return RunAsync(main, ct => _providers.Get(main.Kind).TestConnectionAsync(main, password, ct), cancellationToken);
+    }
 
     public Task<CheckOutcome<PrivilegeReport>> PrivilegesAsync(ConnectionProfile profile, string? password) =>
         RunAsync(profile, ct => _providers.Get(profile.Kind).CheckPrivilegesAsync(profile, password, ct));
+
+    /// <summary>
+    /// "Verificar privilégios": the main user and, when the connection has one, the user for writes, both at once.
+    /// Typed passwords win over the saved ones. Write is null when there is no user for writes.
+    /// </summary>
+    public async Task<(CheckOutcome<PrivilegeReport> Main, CheckOutcome<PrivilegeReport>? Write)> PrivilegesOfUsersAsync(
+        ConnectionProfile profile, string? typedPassword, string? typedWritePassword)
+    {
+        var main = UserPrivilegesAsync(ConnectionCredentials.ForReads(profile), typedPassword);
+        if (!ConnectionCredentials.HasWriteUser(profile))
+        {
+            return (await main, null);
+        }
+
+        var write = UserPrivilegesAsync(ConnectionCredentials.ForWrites(profile), typedWritePassword);
+        await Task.WhenAll(main, write);
+        return (await main, await write);
+    }
+
+    private async Task<CheckOutcome<PrivilegeReport>> UserPrivilegesAsync(ConnectionProfile user, string? typedPassword)
+    {
+        string? password;
+        try
+        {
+            password = ResolvePassword(user, typedPassword);
+        }
+        catch (CryptographicException)
+        {
+            return new CheckOutcome<PrivilegeReport>(default, Loc.Get("Connections", "SavedPasswordUnreadable"), false);
+        }
+
+        return await PrivilegesAsync(user, password);
+    }
 
     private static async Task<CheckOutcome<T>> RunAsync<T>(
         ConnectionProfile profile, Func<CancellationToken, Task<T>> action, CancellationToken cancellationToken = default)

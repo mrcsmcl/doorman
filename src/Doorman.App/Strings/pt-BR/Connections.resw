@@ -133,6 +133,27 @@
   <data name="PasswordBox.PlaceholderText" xml:space="preserve">
     <value>Digite a senha</value>
   </data>
+  <data name="WriteUsername.Header" xml:space="preserve">
+    <value>Usuário para gravar</value>
+  </data>
+  <data name="WriteUsername.Description" xml:space="preserve">
+    <value>Opcional. Só nas gravações; as leituras usam o usuário acima.</value>
+  </data>
+  <data name="WriteUsernameBox.PlaceholderText" xml:space="preserve">
+    <value>ex.: IA_ESCRITA</value>
+  </data>
+  <data name="WritePassword.Header" xml:space="preserve">
+    <value>Senha do usuário para gravar</value>
+  </data>
+  <data name="SavedWritePassword.Text" xml:space="preserve">
+    <value>Senha salva</value>
+  </data>
+  <data name="ChangeWritePassword.Content" xml:space="preserve">
+    <value>Trocar senha</value>
+  </data>
+  <data name="WritePasswordBox.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha</value>
+  </data>
   <data name="MaxRows.Header" xml:space="preserve">
     <value>Máximo de linhas</value>
   </data>
@@ -174,6 +195,24 @@
   </data>
   <data name="Masked.Description" xml:space="preserve">
     <value>Um padrão por linha. Aceita *.</value>
+  </data>
+  <data name="MaskContent.Header" xml:space="preserve">
+    <value>Mascarar pelo conteúdo</value>
+  </data>
+  <data name="MaskContent.Description" xml:space="preserve">
+    <value>Em qualquer coluna, pelo valor.</value>
+  </data>
+  <data name="MaskCpf.Content" xml:space="preserve">
+    <value>CPF</value>
+  </data>
+  <data name="MaskCnpj.Content" xml:space="preserve">
+    <value>CNPJ</value>
+  </data>
+  <data name="MaskEmail.Content" xml:space="preserve">
+    <value>E-mail</value>
+  </data>
+  <data name="MaskPhone.Content" xml:space="preserve">
+    <value>Telefone</value>
   </data>
   <data name="RestoreDefaults.Content" xml:space="preserve">
     <value>Restaurar padrão</value>
@@ -247,6 +286,9 @@
   <data name="UsernameRequired" xml:space="preserve">
     <value>Informe o usuário.</value>
   </data>
+  <data name="WritePasswordRequired" xml:space="preserve">
+    <value>Informe a senha do usuário para gravar.</value>
+  </data>
   <data name="DataSourcePlaceholderOracle" xml:space="preserve">
     <value>servidor:1521/SERVICO ou descritor TNS</value>
   </data>
@@ -274,6 +316,26 @@
   </data>
   <data name="PrivilegesFailed" xml:space="preserve">
     <value>Não foi possível verificar: {0}</value>
+  </data>
+  <data name="PrivilegesMainReadOnly" xml:space="preserve">
+    <value>Usuário principal: somente leitura.</value>
+  </data>
+  <data name="PrivilegesMainWritable" xml:space="preserve">
+    <value>O usuário principal, usado nas leituras, pode gravar:
+{0}</value>
+  </data>
+  <data name="PrivilegesMainFailed" xml:space="preserve">
+    <value>Não foi possível verificar o usuário principal: {0}</value>
+  </data>
+  <data name="PrivilegesWriteWritable" xml:space="preserve">
+    <value>O usuário para gravar pode gravar:
+{0}</value>
+  </data>
+  <data name="PrivilegesWriteReadOnly" xml:space="preserve">
+    <value>O usuário para gravar não consegue gravar.</value>
+  </data>
+  <data name="PrivilegesWriteFailed" xml:space="preserve">
+    <value>Não foi possível verificar o usuário para gravar: {0}</value>
   </data>
   <data name="SavedPasswordUnreadable" xml:space="preserve">
     <value>a senha salva não pode ser lida</value>
@@ -535,5 +597,191 @@
   </data>
   <data name="DeleteManyText" xml:space="preserve">
     <value>Estas conexões e as senhas guardadas serão removidas:</value>
+  </data>
+  <data name="TnsImportTitle" xml:space="preserve">
+    <value>Importar do tnsnames.ora</value>
+  </data>
+  <data name="TnsNoFiles" xml:space="preserve">
+    <value>Nenhum tnsnames.ora encontrado.</value>
+  </data>
+  <data name="TnsNoAliases" xml:space="preserve">
+    <value>Nenhum apelido pôde ser lido.</value>
+  </data>
+  <data name="TnsSkipped" xml:space="preserve">
+    <value>{0} item(ns) com erro foram ignorados.</value>
+  </data>
+  <data name="TnsImportDone" xml:space="preserve">
+    <value>Entram desativadas e sem senha. Informe a senha (ou ligue a wallet) em cada uma.</value>
+  </data>
+  <data name="TnsFilter.PlaceholderText" xml:space="preserve">
+    <value>Filtrar apelidos</value>
+  </data>
+  <data name="TnsEnvironment.Header" xml:space="preserve">
+    <value>Ambiente</value>
+  </data>
+  <data name="TnsImportSaveFull.Content" xml:space="preserve">
+    <value>Gravar o endereço completo</value>
+  </data>
+  <data name="TnsAlreadyRegistered.Text" xml:space="preserve">
+    <value>já cadastrado</value>
+  </data>
+  <data name="TnsSaveFullAddress.Content" xml:space="preserve">
+    <value>Gravar endereço completo</value>
+  </data>
+  <data name="TnsWalletBlocked.Text" xml:space="preserve">
+    <value>Com wallet o apelido é necessário: a wallet é achada pela pasta do tnsnames.</value>
+  </data>
+  <data name="TnsRefresh.Content" xml:space="preserve">
+    <value>Atualizar do tnsnames</value>
+  </data>
+  <data name="TnsBackToAlias.Content" xml:space="preserve">
+    <value>Voltar ao apelido</value>
+  </data>
+  <data name="TnsCopiedFrom" xml:space="preserve">
+    <value>Copiado de {0}</value>
+  </data>
+  <data name="TnsAliasGone" xml:space="preserve">
+    <value>O apelido não está mais em nenhum tnsnames.ora.</value>
+  </data>
+  <data name="TnsAliasGoneNamed" xml:space="preserve">
+    <value>{0} não está em nenhum tnsnames.ora.</value>
+  </data>
+  <data name="TnsFullAddressSaved" xml:space="preserve">
+    <value>Endereço completo gravado.</value>
+  </data>
+  <data name="TnsUpToDate" xml:space="preserve">
+    <value>O endereço já está igual ao do tnsnames.</value>
+  </data>
+  <data name="TnsUpdated" xml:space="preserve">
+    <value>Endereço atualizado.</value>
+  </data>
+  <data name="PasteConnectionString.Content" xml:space="preserve">
+    <value>Colar string de conexão</value>
+  </data>
+  <data name="PasteUnrecognized" xml:space="preserve">
+    <value>String de conexão não reconhecida.</value>
+  </data>
+  <data name="PasteApplied" xml:space="preserve">
+    <value>Formulário preenchido.</value>
+  </data>
+  <data name="PastePasswordFilled" xml:space="preserve">
+    <value>A senha foi para a caixa de senha.</value>
+  </data>
+  <data name="PasteIgnored" xml:space="preserve">
+    <value>{0} opção(ões) sem suporte foram ignoradas.</value>
+  </data>
+  <data name="ExportMenuDoorman.Text" xml:space="preserve">
+    <value>Arquivo .doorman</value>
+  </data>
+  <data name="ExportMenuJson.Text" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="ImportMenuDoorman.Text" xml:space="preserve">
+    <value>Arquivo .doorman</value>
+  </data>
+  <data name="ImportMenuTns.Text" xml:space="preserve">
+    <value>tnsnames.ora</value>
+  </data>
+  <data name="ImportMenuJson.Text" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="MenuCopyPassword.Text" xml:space="preserve">
+    <value>Copiar senha</value>
+  </data>
+  <data name="MenuCopyWritePassword.Text" xml:space="preserve">
+    <value>Copiar senha de gravação</value>
+  </data>
+  <data name="JsonExportTitle" xml:space="preserve">
+    <value>Exportar JSON</value>
+  </data>
+  <data name="JsonFileTypeName" xml:space="preserve">
+    <value>Arquivo JSON</value>
+  </data>
+  <data name="JsonContentsNote.Text" xml:space="preserve">
+    <value>Vão as regras, as permissões, as instruções e as consultas salvas de cada conexão.</value>
+  </data>
+  <data name="JsonIncludeClients.Content" xml:space="preserve">
+    <value>Incluir clientes de IA (sem token)</value>
+  </data>
+  <data name="JsonIncludeSettings.Content" xml:space="preserve">
+    <value>Incluir configurações</value>
+  </data>
+  <data name="JsonIncludePasswords.Content" xml:space="preserve">
+    <value>Incluir senhas em texto aberto</value>
+  </data>
+  <data name="JsonPasswordsWarning.Title" xml:space="preserve">
+    <value>Senhas em texto aberto</value>
+  </data>
+  <data name="JsonPasswordsWarning.Message" xml:space="preserve">
+    <value>Qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o arquivo.</value>
+  </data>
+  <data name="JsonMasterPassword.Header" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="JsonMasterPassword.PlaceholderText" xml:space="preserve">
+    <value>Digite a senha mestra de novo</value>
+  </data>
+  <data name="JsonWeakLock.Text" xml:space="preserve">
+    <value>Sem senha mestra, só esta confirmação protege as senhas: é uma trava fraca.</value>
+  </data>
+  <data name="JsonConfirmWord" xml:space="preserve">
+    <value>SENHAS</value>
+  </data>
+  <data name="JsonConfirmHeader" xml:space="preserve">
+    <value>Digite {0} para confirmar</value>
+  </data>
+  <data name="JsonExportPlainDetail" xml:space="preserve">
+    <value>O arquivo tem senhas em texto aberto.</value>
+  </data>
+  <data name="JsonEventWithPasswords" xml:space="preserve">
+    <value>JSON com senhas, {0} conexão(ões): {1}</value>
+  </data>
+  <data name="JsonEventWithoutPasswords" xml:space="preserve">
+    <value>JSON sem senhas, {0} conexão(ões): {1}</value>
+  </data>
+  <data name="MasterPasswordWrong" xml:space="preserve">
+    <value>Senha mestra incorreta.</value>
+  </data>
+  <data name="ImportQueriesOne" xml:space="preserve">
+    <value>1 consulta salva</value>
+  </data>
+  <data name="ImportQueriesMany" xml:space="preserve">
+    <value>{0} consultas salvas</value>
+  </data>
+  <data name="ImportQueriesDoneOne" xml:space="preserve">
+    <value>1 consulta salva importada, sem aprovação.</value>
+  </data>
+  <data name="ImportQueriesDone" xml:space="preserve">
+    <value>{0} consultas salvas importadas, sem aprovação.</value>
+  </data>
+  <data name="CopyPasswordTitle" xml:space="preserve">
+    <value>Copiar senha</value>
+  </data>
+  <data name="CopyPasswordAction" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="CopyPasswordText" xml:space="preserve">
+    <value>A senha de {0} fica na área de transferência por {1} s, fora do histórico.</value>
+  </data>
+  <data name="CopyPasswordMasterHeader" xml:space="preserve">
+    <value>Senha mestra</value>
+  </data>
+  <data name="CopyPasswordDone" xml:space="preserve">
+    <value>Senha de {0} copiada. A área de transferência é limpa em {1} s.</value>
+  </data>
+  <data name="CopyPasswordFailed" xml:space="preserve">
+    <value>Não foi possível copiar a senha.</value>
+  </data>
+  <data name="CopyPasswordUnreadable" xml:space="preserve">
+    <value>A senha salva não pode ser lida.</value>
+  </data>
+  <data name="CopyWritePasswordTitle" xml:space="preserve">
+    <value>Copiar senha de gravação</value>
+  </data>
+  <data name="CopyWritePasswordText" xml:space="preserve">
+    <value>A senha de gravação de {0} fica na área de transferência por {1} s, fora do histórico.</value>
+  </data>
+  <data name="CopyWritePasswordDone" xml:space="preserve">
+    <value>Senha de gravação de {0} copiada. A área de transferência é limpa em {1} s.</value>
   </data>
 </root>

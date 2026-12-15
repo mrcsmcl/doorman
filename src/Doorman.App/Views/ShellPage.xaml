@@ -45,6 +45,11 @@
               Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Status.HasPendingApprovals), Mode=OneWay}" />
         </NavigationViewItem.InfoBadge>
       </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavSavedQueries" Tag="SavedQueries">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE8F1;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
       <NavigationViewItem x:Uid="/Shell/NavHistory" Tag="History">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE81C;" />
@@ -62,6 +67,7 @@
 
     <Grid RowSpacing="0">
       <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
@@ -112,8 +118,18 @@
         </InfoBar.ActionButton>
       </InfoBar>
 
+      <!-- A failed automatic backup is shown here, so it is seen whatever screen is open. -->
+      <InfoBar
+          Grid.Row="2"
+          Margin="32,0,32,16"
+          Severity="Error"
+          IsClosable="True"
+          IsOpen="{x:Bind ViewModel.IsBackupFailureOpen, Mode=OneWay}"
+          Message="{x:Bind ViewModel.BackupFailureText, Mode=OneWay}"
+          CloseButtonClick="BackupFailureBar_CloseButtonClick" />
+
       <!-- Pages slide in with the standard Fluent entrance. -->
-      <Frame x:Name="ContentFrame" Grid.Row="2">
+      <Frame x:Name="ContentFrame" Grid.Row="3">
         <Frame.ContentTransitions>
           <TransitionCollection>
             <NavigationThemeTransition>

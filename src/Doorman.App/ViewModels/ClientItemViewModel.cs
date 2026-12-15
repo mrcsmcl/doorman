@@ -89,5 +89,8 @@ public sealed partial class ClientItemViewModel : ObservableObject
     private void Regenerate() => _owner.RequestRegenerate(this);
 
     [RelayCommand]
+    private void Configure() => _owner.RequestConfigure(this);
+
+    [RelayCommand]
     private void Delete() => _owner.RequestDelete(this);
 }

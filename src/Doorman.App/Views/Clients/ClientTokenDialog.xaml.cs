@@ -1,4 +1,5 @@
 using Doorman.App.Services;
+using Doorman.App.ViewModels;
 using Doorman.App.Views.Clients;
 using Doorman.Core;
 using Microsoft.UI.Xaml;
@@ -13,8 +14,10 @@ namespace Doorman.App.Views;
 /// </summary>
 public sealed partial class ClientTokenDialog : ContentDialog
 {
-    public ClientTokenDialog(string title, AiClientKind kind, int port, string? token)
+    public ClientTokenDialog(string title, AiClientKind kind, int port, string? token, ClientConfigureViewModel? configure = null)
     {
+        Configure = configure;
+        HasConfigure = configure is not null;
         IsNewToken = token is not null;
         Token = token ?? "";
         ConfigText = ClientConfigurations.Build(kind, port, token ?? ClientConfigurations.TokenPlaceholder);
@@ -24,6 +27,11 @@ public sealed partial class ClientTokenDialog : ContentDialog
         Title = title;
         CloseButtonText = Loc.Get("Clients", "CloseButton");
     }
+
+    /// <summary>Automatic configuration; only when the token is known (new or regenerated).</summary>
+    public ClientConfigureViewModel? Configure { get; }
+
+    public bool HasConfigure { get; }
 
     public bool IsNewToken { get; }
 

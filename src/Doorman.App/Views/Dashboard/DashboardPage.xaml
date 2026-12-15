@@ -121,6 +121,51 @@
       </Grid>
     </DataTemplate>
 
+    <!-- Row of "Mais lentas hoje": connection and who/when on the left, duration on the right. -->
+    <DataTemplate x:Key="SlowRequestTemplate" x:DataType="vm:SlowRequestItemViewModel">
+      <Grid Padding="8,6" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock
+              Text="{x:Bind ConnectionText}"
+              Style="{StaticResource TableCellTextStyle}"
+              FontWeight="SemiBold"
+              ToolTipService.ToolTip="{x:Bind ConnectionText}" />
+          <TextBlock
+              Text="{x:Bind DetailText}"
+              Style="{StaticResource TableCellSecondaryTextStyle}"
+              FontSize="12"
+              ToolTipService.ToolTip="{x:Bind DetailText}" />
+        </StackPanel>
+        <TextBlock
+            Grid.Column="1"
+            Text="{x:Bind DurationText}"
+            Style="{StaticResource TableCellMonoTextStyle}"
+            VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+
+    <!-- Row of "Bloqueios por cliente": client on the left, count on the right. -->
+    <DataTemplate x:Key="BlockedClientTemplate" x:DataType="vm:BlockedClientItemViewModel">
+      <Grid Padding="8,6" ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock
+            Text="{x:Bind ClientText}"
+            Style="{StaticResource TableCellTextStyle}"
+            ToolTipService.ToolTip="{x:Bind ClientText}" />
+        <TextBlock
+            Grid.Column="1"
+            Text="{x:Bind CountText}"
+            Style="{StaticResource TableCellMonoTextStyle}" />
+      </Grid>
+    </DataTemplate>
+
   </Page.Resources>
 
   <Grid>
@@ -176,6 +221,28 @@
             <Setter Target="ConnectionsCard.(Grid.Row)" Value="1" />
             <Setter Target="ConnectionsCard.(Grid.Column)" Value="0" />
             <Setter Target="ConnectionsCard.(Grid.ColumnSpan)" Value="2" />
+          </VisualState.Setters>
+        </VisualState>
+      </VisualStateGroup>
+
+      <!-- Slowest requests and blocks per client side by side when wide, stacked when not -->
+      <VisualStateGroup x:Name="InsightsLayout">
+        <VisualState x:Name="InsightsWide">
+          <VisualState.StateTriggers>
+            <AdaptiveTrigger MinWindowWidth="1100" />
+          </VisualState.StateTriggers>
+        </VisualState>
+        <VisualState x:Name="InsightsStacked">
+          <VisualState.StateTriggers>
+            <AdaptiveTrigger MinWindowWidth="0" />
+          </VisualState.StateTriggers>
+          <VisualState.Setters>
+            <Setter Target="InsightsRow.ColumnSpacing" Value="0" />
+            <Setter Target="InsightsRow.RowSpacing" Value="12" />
+            <Setter Target="SlowestCard.(Grid.ColumnSpan)" Value="2" />
+            <Setter Target="BlockedCard.(Grid.Row)" Value="1" />
+            <Setter Target="BlockedCard.(Grid.Column)" Value="0" />
+            <Setter Target="BlockedCard.(Grid.ColumnSpan)" Value="2" />
           </VisualState.Setters>
         </VisualState>
       </VisualStateGroup>
@@ -459,6 +526,64 @@
                     HorizontalAlignment="Center"
                     TextAlignment="Center" />
               </StackPanel>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Mais lentas hoje and Bloqueios por cliente -->
+        <Grid x:Name="InsightsRow" ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <Border x:Name="SlowestCard" Grid.Column="0" Style="{StaticResource CardBorderStyle}">
+            <Grid RowSpacing="{StaticResource GroupSpacing}">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid MinHeight="32">
+                <TextBlock x:Uid="/Dashboard/SlowestTitle" Style="{StaticResource CardTitleTextStyle}" HorizontalAlignment="Left" />
+              </Grid>
+              <ItemsControl
+                  Grid.Row="1"
+                  ItemsSource="{x:Bind ViewModel.Slowest}"
+                  ItemTemplate="{StaticResource SlowRequestTemplate}"
+                  Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasSlowest), Mode=OneWay}" />
+              <TextBlock
+                  x:Uid="/Dashboard/SlowestEmpty"
+                  Grid.Row="1"
+                  Style="{StaticResource BodyTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                  Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasSlowest), Mode=OneWay}" />
+            </Grid>
+          </Border>
+
+          <Border x:Name="BlockedCard" Grid.Column="1" Style="{StaticResource CardBorderStyle}">
+            <Grid RowSpacing="{StaticResource GroupSpacing}">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid MinHeight="32">
+                <TextBlock x:Uid="/Dashboard/BlockedByClientTitle" Style="{StaticResource CardTitleTextStyle}" HorizontalAlignment="Left" />
+              </Grid>
+              <ItemsControl
+                  Grid.Row="1"
+                  ItemsSource="{x:Bind ViewModel.BlockedByClient}"
+                  ItemTemplate="{StaticResource BlockedClientTemplate}"
+                  Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasBlockedByClient), Mode=OneWay}" />
+              <TextBlock
+                  x:Uid="/Dashboard/BlockedByClientEmpty"
+                  Grid.Row="1"
+                  Style="{StaticResource BodyTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                  Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasBlockedByClient), Mode=OneWay}" />
             </Grid>
           </Border>
         </Grid>

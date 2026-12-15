@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Doorman.App.Services;
+using Doorman.ClientConfig;
 using Doorman.Core;
 using Microsoft.UI.Dispatching;
 
@@ -19,6 +20,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
     private readonly IClientTokenService _tokens;
     private readonly ISettingsStore _settings;
     private readonly IEventLog _events;
+    private readonly ClientConfigService _configFiles;
     private readonly TimeProvider _time;
     private readonly DispatcherQueue _dispatcher;
     private readonly DispatcherQueueTimer _refreshTimer;
@@ -29,6 +31,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
         IClientTokenService tokens,
         ISettingsStore settings,
         IEventLog events,
+        ClientConfigService configFiles,
         TimeProvider time)
     {
         _clients = clients;
@@ -36,6 +39,7 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
         _tokens = tokens;
         _settings = settings;
         _events = events;
+        _configFiles = configFiles;
         _time = time;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _clients.Changed += OnChanged;
@@ -64,6 +68,8 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
     public event EventHandler<ClientItemViewModel>? ShowConfigRequested;
 
     public event EventHandler<ClientItemViewModel>? RegenerateRequested;
+
+    public event EventHandler<ClientItemViewModel>? ConfigureRequested;
 
     public event EventHandler<ClientItemViewModel>? DeleteRequested;
 
@@ -179,11 +185,99 @@ public sealed partial class ClientsViewModel : ObservableObject, IDisposable
         Reload();
     }
 
+    /// <summary>The automatic-configuration part of the token dialog, for a client whose token is known now.</summary>
+    public ClientConfigureViewModel BeginConfigure(Guid clientId, AiClientKind kind, string token) =>
+        new(this, clientId, kind, token);
+
+    /// <summary>Files Doorman wrote for the client earlier.</summary>
+    internal IReadOnlyList<ClientConfigTarget> StoredTargets(Guid clientId) =>
+        _clients.GetById(clientId)?.ConfigTargets ?? [];
+
+    /// <summary>Every detected tool file with what writing would change in it.</summary>
+    internal IReadOnlyList<(ConfigFileTarget Target, ConfigPreview Preview)> PreviewConfig(string token)
+    {
+        var port = Port;
+        return _configFiles.Detect()
+            .Select(target => (target, _configFiles.Preview(target, port, token)))
+            .ToArray();
+    }
+
+    /// <summary>Writes the chosen files and remembers them on the client (a file belongs to one client only).</summary>
+    internal IReadOnlyList<ConfigWriteResult> ApplyConfig(Guid clientId, IEnumerable<ConfigFileTarget> targets, string token)
+    {
+        var client = _clients.GetById(clientId);
+        if (client is null)
+        {
+            return [];
+        }
+
+        var port = Port;
+        var now = _time.GetUtcNow();
+        var results = new List<ConfigWriteResult>();
+        var written = new List<ClientConfigTarget>();
+        foreach (var target in targets)
+        {
+            var result = _configFiles.Write(target, port, token);
+            results.Add(result);
+            if (result.Outcome is ConfigOutcome.Written or ConfigOutcome.AlreadyUpToDate)
+            {
+                written.Add(new ClientConfigTarget(result.Tool.ToString(), result.FilePath, now));
+            }
+
+            if (result.Outcome == ConfigOutcome.Written)
+            {
+                _events.Add(AppEventType.ClientConfigWritten, $"{client.Name}: {result.Tool}");
+            }
+        }
+
+        if (written.Count > 0)
+        {
+            foreach (var changed in ConfigTargetBookkeeping.ApplyWrite(_clients.GetAll(), clientId, written))
+            {
+                _clients.Save(changed);
+            }
+        }
+
+        Reload();
+        return results;
+    }
+
+    /// <summary>After a token change: updates the files written before. Entries that are gone are reported, not re-added.</summary>
+    internal IReadOnlyList<ConfigWriteResult> RefreshConfig(Guid clientId, string token)
+    {
+        var client = _clients.GetById(clientId);
+        if (client is null)
+        {
+            return [];
+        }
+
+        var port = Port;
+        var now = _time.GetUtcNow();
+        var results = new List<ConfigWriteResult>();
+        var targets = client.ConfigTargets.ToList();
+        for (var i = 0; i < targets.Count; i++)
+        {
+            var result = _configFiles.Refresh(targets[i], port, token);
+            results.Add(result);
+            if (result.Outcome == ConfigOutcome.Written)
+            {
+                targets[i] = targets[i] with { WrittenAt = now };
+                _events.Add(AppEventType.ClientConfigWritten, $"{client.Name}: {result.Tool}");
+            }
+        }
+
+        _clients.Save(client with { ConfigTargets = targets });
+        Reload();
+        return results;
+    }
+
     internal void RequestEdit(ClientItemViewModel item) => EditRequested?.Invoke(this, item);
 
     internal void RequestShowConfig(ClientItemViewModel item) => ShowConfigRequested?.Invoke(this, item);
 
     internal void RequestRegenerate(ClientItemViewModel item) => RegenerateRequested?.Invoke(this, item);
+
+    internal void RequestConfigure(ClientItemViewModel item) => ConfigureRequested?.Invoke(this, item);
 
     internal void RequestDelete(ClientItemViewModel item) => DeleteRequested?.Invoke(this, item);
 

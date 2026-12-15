@@ -25,6 +25,15 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
             @encryptedError, @estimatedRows, @viaGrant)
         """;
 
+    // Same columns as ColumnList, but the encrypted SQL and error are never read: the slowest list needs only
+    // who, what and how long.
+    private const string SlowestColumnList =
+        "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
+        "NULL, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, NULL, " +
+        "estimated_rows, via_grant";
+
+    private const int SlowestCount = 5;
+
     private const string HourKeyFormat = "yyyy-MM-dd'T'HH";
 
     private readonly DoormanDatabase _database;
@@ -193,6 +202,35 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
             }
         }
 
+        // Blocked requests per client, most first. Bounded by the window and served by ix_history_timestamp.
+        var blockedByClient = new Dictionary<string, int>();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                "SELECT client_name, COUNT(*) AS total FROM history " +
+                "WHERE outcome = @blocked AND timestamp >= @since AND timestamp < @until " +
+                "GROUP BY client_name ORDER BY total DESC, client_name";
+            command.WithParameter("@blocked", nameof(RequestOutcome.Blocked)).WithParameter("@since", from).WithParameter("@until", to);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                blockedByClient[reader.GetString(0)] = (int)reader.GetInt64(1);
+            }
+        }
+
+        // The slowest executed requests of the window. The timestamp range limits the scan; only SlowestCount rows are kept.
+        List<HistoryEntry> slowest;
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText =
+                $"SELECT {SlowestColumnList} FROM history " +
+                "WHERE outcome = @executed AND duration_ms IS NOT NULL AND timestamp >= @since AND timestamp < @until " +
+                "ORDER BY duration_ms DESC, id DESC LIMIT @take";
+            command.WithParameter("@executed", executed).WithParameter("@since", from).WithParameter("@until", to)
+                .WithParameter("@take", SlowestCount);
+            slowest = ReadAll(command);
+        }
+
         var perHour = new List<HourlyBucket>();
         var firstHour = FloorToHour(since);
         var lastHour = FloorToHour(until);
@@ -219,6 +257,8 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
             Cancelled = cancelled,
             AverageDurationMs = average,
             PerHour = perHour,
+            SlowestToday = slowest,
+            BlockedByClient = blockedByClient,
         };
     }
 

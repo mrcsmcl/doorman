@@ -16,6 +16,7 @@ public sealed partial class ShellPage : Page
         ["Permissions"] = typeof(PermissionsPage),
         ["Clients"] = typeof(ClientsPage),
         ["Activity"] = typeof(ActivityPage),
+        ["SavedQueries"] = typeof(SavedQueriesPage),
         ["History"] = typeof(HistoryPage),
         ["Settings"] = typeof(SettingsPage),
     };
@@ -68,6 +69,8 @@ public sealed partial class ShellPage : Page
     }
 
     private void UpdateBar_CloseButtonClick(InfoBar sender, object args) => ViewModel.DismissUpdate();
+
+    private void BackupFailureBar_CloseButtonClick(InfoBar sender, object args) => ViewModel.DismissBackupFailure();
 
     private async void UpdateAction_Click(object sender, RoutedEventArgs e)
     {

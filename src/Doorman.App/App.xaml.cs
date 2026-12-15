@@ -46,7 +46,15 @@ public partial class App : Application
             return;
         }
 
-        Services = AppServices.Create(dataDirectory, DataDirectory.GetPort(commandLine));
+        if (DataDirectory.GetValue(commandLine, "--tns-root") is { Length: > 0 } tnsRoot)
+        {
+            Doorman.Providers.TnsCatalog.RootOverride = Path.GetFullPath(tnsRoot);
+        }
+
+        Services = AppServices.Create(
+            dataDirectory,
+            DataDirectory.GetPort(commandLine),
+            DataDirectory.GetValue(commandLine, "--client-config-root"));
         if (DataDirectory.HasArgument(commandLine, "--dev-seed"))
         {
             DevSeeder.SeedIfEmpty(Services);
@@ -78,6 +86,7 @@ public partial class App : Application
 
         Services.Get<IdleLockMonitor>().Start();
         Services.Get<HistoryJanitor>().Start();
+        Services.Get<AutoBackupScheduler>().Start();
         Services.Get<UpdateService>().Start();
 
         // A second Doorman.exe redirects its activation here (see Program.cs): show the window.

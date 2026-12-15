@@ -95,6 +95,11 @@
                       <FontIcon Glyph="&#xE943;" />
                     </MenuFlyoutItem.Icon>
                   </MenuFlyoutItem>
+                  <MenuFlyoutItem x:Uid="/Clients/MenuConfigure" Command="{x:Bind ConfigureCommand}">
+                    <MenuFlyoutItem.Icon>
+                      <FontIcon Glyph="&#xE713;" />
+                    </MenuFlyoutItem.Icon>
+                  </MenuFlyoutItem>
                   <MenuFlyoutItem x:Uid="/Clients/MenuRegenerate" Command="{x:Bind RegenerateCommand}">
                     <MenuFlyoutItem.Icon>
                       <FontIcon Glyph="&#xE72C;" />

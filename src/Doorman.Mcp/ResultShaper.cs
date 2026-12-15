@@ -63,6 +63,65 @@ internal static class ResultShaper
         return new JsonObject { ["connections"] = items };
     }
 
+    internal static JsonObject SavedQueries(IReadOnlyList<SavedQuerySummary> queries)
+    {
+        var items = new JsonArray();
+        foreach (var query in queries)
+        {
+            var parameters = new JsonArray();
+            foreach (var parameter in query.Parameters)
+            {
+                parameters.Add(new JsonObject
+                {
+                    ["name"] = parameter.Name,
+                    ["type"] = parameter.Type.ToString().ToLowerInvariant(),
+                    ["required"] = parameter.Required,
+                    ["defaultValue"] = parameter.DefaultValue,
+                });
+            }
+
+            items.Add(new JsonObject
+            {
+                ["name"] = query.Name,
+                ["description"] = query.Description,
+                ["connection"] = query.ConnectionName,
+                ["parameters"] = parameters,
+            });
+        }
+
+        return new JsonObject { ["savedQueries"] = items };
+    }
+
+    /// <summary>
+    /// The arguments of run_saved_query as plain values for the gateway: text, long, decimal and null. Booleans,
+    /// objects and arrays are passed on as they are, so that the gateway refuses them as the wrong type.
+    /// </summary>
+    internal static IReadOnlyDictionary<string, object?> ToParameterValues(IReadOnlyDictionary<string, JsonElement>? arguments)
+    {
+        var values = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (arguments is null)
+        {
+            return values;
+        }
+
+        foreach (var (name, element) in arguments)
+        {
+            values[name] = element.ValueKind switch
+            {
+                JsonValueKind.String => element.GetString(),
+                JsonValueKind.Number when element.TryGetInt64(out var integer) => integer,
+                JsonValueKind.Number when element.TryGetDecimal(out var number) => number,
+                JsonValueKind.Number => element.GetDouble(),
+                JsonValueKind.Null or JsonValueKind.Undefined => null,
+                JsonValueKind.True => true,
+                JsonValueKind.False => false,
+                _ => element,
+            };
+        }
+
+        return values;
+    }
+
     internal static JsonObject Tables(IReadOnlyList<TableInfo> tables)
     {
         var items = new JsonArray();
@@ -78,6 +137,56 @@ internal static class ResultShaper
         }
 
         return new JsonObject { ["tables"] = items };
+    }
+
+    /// <summary>Matches returned when find_columns may have more (the gateway returns at most this many).</summary>
+    internal const int MaxColumnMatches = 200;
+
+    internal static JsonObject Columns(IReadOnlyList<ColumnMatch> matches)
+    {
+        var items = new JsonArray();
+        foreach (var match in matches)
+        {
+            items.Add(new JsonObject
+            {
+                ["schema"] = match.Schema,
+                ["table"] = match.Table,
+                ["column"] = match.Column,
+                ["dataType"] = match.DataType,
+            });
+        }
+
+        return new JsonObject
+        {
+            ["columns"] = items,
+            ["count"] = matches.Count,
+            ["truncated"] = matches.Count >= MaxColumnMatches,
+        };
+    }
+
+    internal static JsonObject Source(ObjectSource source)
+    {
+        var end = source.StartLine + source.Lines.Count - 1;
+        var payload = new JsonObject
+        {
+            ["schema"] = source.Schema,
+            ["name"] = source.Name,
+            ["type"] = source.Type,
+            ["isEncrypted"] = source.IsEncrypted,
+            ["startLine"] = source.StartLine,
+            ["lineCount"] = source.Lines.Count,
+            ["totalLines"] = source.TotalLines,
+            ["nextStartLine"] = source.Lines.Count > 0 && end < source.TotalLines ? end + 1 : null,
+            ["lines"] = StringArray(source.Lines),
+        };
+
+        if (source.IsEncrypted)
+        {
+            payload["message"] =
+                "The source of this object is encrypted or wrapped by the database, so it cannot be read.";
+        }
+
+        return payload;
     }
 
     internal static JsonObject Table(TableDescription table)

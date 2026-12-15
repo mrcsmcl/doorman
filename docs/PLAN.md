@@ -109,6 +109,18 @@ Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.1904
   - Claude Desktop e outras só-stdio: `Doorman.Bridge.exe --url http://127.0.0.1:7410/mcp`
     com o token na variável `DOORMAN_TOKEN`.
   - Genérico: URL + cabeçalho.
+- **Configurar automaticamente** (tela Clientes, projeto `Doorman.ClientConfig`): depois de criar ou gerar
+  novo token (e pelo menu "…", que gera um token novo), lista as ferramentas detectadas, mostra só a
+  diferença da entrada `doorman` (token oculto) e grava. Arquivos: Claude Code `~\.claude.json` (CLI
+  `claude mcp add` só quando o arquivo ainda não existe), Claude Desktop `claude_desktop_config.json`
+  (comum e pacote da loja), Cursor `~\.cursor\mcp.json`, VS Code `%APPDATA%\Code\User\mcp.json`, Codex
+  `~\.codex\config.toml` (`http_headers` com o token), Gemini `~\.gemini\settings.json`. Mescla sem
+  perder outras entradas, atualiza todas as entradas `doorman` (usuário e projetos do Claude Code), copia
+  `<arquivo>.doorman-bak-<data>` antes de alterar, não grava se já estiver igual e não toca em arquivo
+  inválido ou com comentários. Os arquivos gravados ficam em `ConfigTargets` (evento `ClientConfigWritten`);
+  um arquivo pertence a um só cliente (a entrada se chama sempre `doorman`). Gerar novo token oferece
+  **Atualizar as configurações** desses arquivos. `--client-config-root <pasta>` troca a pasta do usuário,
+  `%APPDATA%` e `%LOCALAPPDATA%` e dispensa qualquer CLI.
 
 ## 6. Ferramentas MCP
 
@@ -121,9 +133,13 @@ precisa liberar no Doorman.
 | `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Para cliente somente leitura, as permissões efetivas: só `SELECT`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
+| `find_columns` | `connection`, `pattern` (LIKE, com `%`), `schema?` | Colunas cujo nome combina com o padrão (esquema, tabela, coluna, tipo), respeitando esquemas permitidos e tabelas bloqueadas. Padrão com no mínimo 3 caracteres fora os `%`. Máx. 200; `truncated` quando pode haver mais. Oracle: `ALL_TAB_COLUMNS`; SQL Server: `sys.columns`. | read-only |
+| `get_source` | `connection`, `object` (`ESQUEMA.NOME` ou `NOME`), `startLine?`, `maxLines?` | Código de view, procedure, function, package (spec e body) ou trigger: `lines`, `startLine`, `totalLines`, `nextStartLine` (quando há mais). Máx. 400 linhas por chamada. Código cifrado (Oracle `wrapped`, SQL Server `WITH ENCRYPTION`) volta com `isEncrypted: true` e sem linhas. Esquema não permitido ou tabela bloqueada é recusado. Oracle: `ALL_SOURCE` e `ALL_VIEWS.TEXT`; SQL Server: `sys.sql_modules`. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
 | `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
 | `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
+| `list_saved_queries` | `connection?` | Consultas salvas que o cliente pode rodar (conexão ativa e permitida): `name`, `description`, `connection`, `parameters` (`name`, `type` = `text`/`number`/`date`, `required`, `defaultValue`). **Nunca o SQL.** | read-only |
+| `run_saved_query` | `name`, `parameters?` (objeto nome → valor) | Roda a consulta salva pelo nome, com os parâmetros **vinculados** (nunca concatenados no SQL). Mesmo caminho do `execute_sql`: o SQL é analisado de novo a cada execução e valem as permissões da conexão, tabelas bloqueadas, cliente somente leitura, máscara e aprovação. Resposta no formato do `execute_sql`. Nenhuma ferramenta cria ou altera consultas salvas. | destructive |
 
 Formato de `run_query`:
 
@@ -139,6 +155,11 @@ Formato de `execute_sql`:
   { "index": 0, "kind": "Update", "affectedRows": 3, "elapsedMs": 12 },
   { "index": 1, "kind": "Select", "result": { "columns": [], "rows": [], "rowCount": 0, "truncated": false, "maskedColumns": [] } } ] }
 ```
+
+Parâmetros de `run_saved_query`: `text` aceita só texto; `number` aceita número JSON (ou texto numérico) e vai como inteiro ou
+decimal; `date` aceita texto `aaaa-MM-dd` ou `aaaa-MM-ddTHH:mm:ss`. Parâmetro obrigatório sem valor e sem padrão, valor de tipo errado
+ou nome não declarado: recusa `SavedQueryInvalid`, antes de qualquer acesso ao banco. Parâmetro opcional omitido e sem padrão vai como NULL.
+No Oracle o nome é vinculado como `:nome` (`BindByName`); no SQL Server como `@nome`. Só os parâmetros que a instrução cita são vinculados.
 
 Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto); datas →
 ISO 8601; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
@@ -180,8 +201,17 @@ Regras de execução:
   executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
   Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
   avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
+- **Usuário para gravar** (opcional, no editor: usuário e senha, `WriteUsername`/`EncryptedWritePassword`): pedidos
+  só de leitura (toda instrução um SELECT simples, o mesmo teste que abre a transação somente leitura) usam **sempre**
+  o usuário principal; qualquer outro pedido (INSERT/UPDATE/DELETE/MERGE, DDL, código, EXEC, `SELECT ... INTO`,
+  `FOR UPDATE`, lotes mistos), inclusive a prévia e as consultas salvas que gravam, roda com o usuário para gravar,
+  e só depois das permissões e da aprovação. Ele sempre entra com usuário e senha, mesmo quando o principal usa a
+  wallet ou a autenticação do Windows. Sem usuário para gravar, tudo como antes. `explain_query`, `list_tables`,
+  `describe_table`, `find_columns`, `get_source` e "Testar conexão" usam só o principal. O Doorman não diz à IA qual
+  usuário rodou; a mensagem de erro do banco, que vai para a IA como hoje, pode citar o login.
 - Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
-  privilégios" diz se ele consegue gravar.
+  privilégios" diz se ele consegue gravar; com usuário para gravar, confere os dois e avisa se o principal (o das
+  leituras) consegue gravar ou se o de gravação não consegue.
 
 ## 8. Pipeline de cada pedido (`QueryGateway`)
 
@@ -201,7 +231,8 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
 12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`
 13. Execução com timeout e cancelamento → `Timeout` / `CancelledByUser` / `AffectedRowsLimitExceeded` /
-    `DatabaseError`
+    `DatabaseError`. Leitura pelo usuário principal; o resto pelo usuário para gravar, se houver (seção 7), cuja
+    senha só é decifrada aqui
 14. Máscara de colunas e corte de linhas
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
 
@@ -213,7 +244,11 @@ houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para 
 `StatementDeadline` é suspenso durante a espera e recomeça, com janela nova, para o commit. A espera é limitada
 só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
 
-`list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
+`list_tables`, `describe_table`, `find_columns` e `get_source` passam pelos passos 1–6 e 9 e também vão para o histórico (com o nome da ferramenta). Nos resultados do `find_columns` as regras de esquema e tabela filtram; no `get_source` barram o objeto (antes de consultar e, para nome sem esquema, de novo com o esquema que o banco devolveu).
+
+`list_saved_queries` passa pelos passos 1–2 e filtra pelas conexões ativas e permitidas ao cliente (com `connection`: 3–5); vai para o histórico com o nome da ferramenta.
+
+`run_saved_query` acha a consulta pelo nome (inexistente, ou em conexão que o cliente não pode usar: `SavedQueryInvalid`, com a mesma mensagem), passa pelos passos 3–6, confere os parâmetros (`SavedQueryInvalid`) e segue os passos 7–15 como o `execute_sql` com o SQL guardado, inclusive a prévia de escrita. O histórico guarda o SQL (cifrado) e **nunca os valores dos parâmetros**. **Dispensar aprovação** pula só o passo 12 e só enquanto o SHA-256 do SQL atual for igual ao gravado quando a chave foi ligada; mudou o SQL (ou a conexão), a dispensa deixa de valer. Todas as outras regras continuam valendo.
 
 `explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`.
 
@@ -301,19 +336,23 @@ Fonte de SQL: Cascadia Mono.
    ao apagar cofre.
 3. **Painel** — cartões de situação (cofre, servidor MCP com porta e botão copiar URL, clientes
    conectados, aprovações pendentes); números do dia (consultas, bloqueadas, negadas, erros, tempo
-   médio); gráfico de barras das últimas 24 h; últimas 10 consultas.
+   médio); gráfico de barras das últimas 24 h; **Mais lentas hoje** (5 pedidos executados mais lentos);
+   **Bloqueios por cliente** (hoje); últimas 10 consultas.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); testar conexão (resultado no cartão), editar,
-   duplicar, excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
-   ambiente, tipo e estado. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
-   tempo, ativar por, desativar, exportar, excluir com uma confirmação).
+   duplicar, **copiar senha** (seção 19), excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
+   ambiente, tipo e estado. **Exportar** (`.doorman` ou JSON) e **Importar** (`.doorman`, tnsnames.ora ou JSON) são
+   menus. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
+   tempo, ativar por, desativar, exportar `.doorman` ou JSON, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
-   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
+   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta; **Usuário para gravar** opcional, sempre com usuário e senha, a senha pedida só depois de digitar o usuário e obrigatória sem senha salva; apagar o usuário apaga a senha ao salvar) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
-   mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
-   privilégios** (lista o que o usuário pode gravar).
+   mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
+   privilégios** (lista o que o usuário pode gravar; com usuário para gravar, um trecho para cada usuário).
+
+   **Máscara pelo conteúdo** (`ContentMasker`, no `ColumnMasker.Apply`, depois da máscara por nome): vale em todo resultado com linhas que vai para a IA. CPF e CNPJ só com dígitos verificadores válidos (formatados ou só dígitos; dígitos todos iguais não valem); textos são varridos e o trecho achado é trocado, número inteiro (`long`, `decimal` sem fração...) é conferido inteiro, completado com zeros à esquerda a partir de 9 dígitos (CPF) ou 12 (CNPJ). Telefone só com sinal de formatação: `+55`, DDD entre parênteses, `DD 9XXXX-XXXX` ou `9XXXX-XXXX`; dígitos soltos nunca. Os dígitos viram `*` e a pontuação fica (`***.***.***-**`); e-mail vira `***@***`. Colunas com valor mascarado pelo conteúdo entram em `maskedColumns`.
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
    sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
    aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
@@ -324,8 +363,14 @@ Fonte de SQL: Cascadia Mono.
    VS Code, Codex CLI, Gemini CLI, Outro), conexões (todas ou escolhidas). Depois de criar:
    token (uma vez só) e a configuração pronta do tipo escolhido, com botão Copiar. Ações: gerar
    novo token, desativar, excluir. Aviso no topo se "Exigir token" estiver desligado.
+6a. **Consultas salvas** — cartões com nome (identificador), selo da conexão e do ambiente, descrição, início do SQL, parâmetros e o selo
+   "Sem aprovação" quando a dispensa está valendo. "Nova consulta" (desligado até existir uma conexão): nome, descrição, conexão, SQL (`:nome` no
+   Oracle, `@nome` no SQL Server), parâmetros (nome, tipo Texto/Número/Data, obrigatório, valor padrão) e **Dispensar aprovação**. O editor recusa
+   parâmetro usado no SQL e não declarado, nome repetido e valor padrão do tipo errado; mudar o SQL ou a conexão com a dispensa ligada
+   desliga a chave. Ações: editar, excluir. Cada gravação registra o evento `SavedQueryChanged`.
 7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar); consultas em
-   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos).
+   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos). Um pedido
+   que espera a resposta da prévia de gravação aparece só como aprovação pendente, nunca também em execução.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
    selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
@@ -340,7 +385,7 @@ Fonte de SQL: Cascadia Mono.
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
     (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
-    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la, Backup (backup completo, substituir tudo por um backup, backup automático: seção 19),
     abrir pasta de logs).
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
@@ -350,8 +395,9 @@ português.
 ## 12. Bandeja, notificações e inicialização
 
 - **Bandeja** (`H.NotifyIcon.WinUI`): ícone verde (ativo), amarelo (pausado ou aprovação
-  pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
-  manda para a bandeja (configurável).
+  pendente), cinza (bloqueado). Menu: Abrir, **Conexões** (cada conexão: Ativar 1 h / 4 h / até o fim
+  do dia / Desativar), Pausar/Retomar, Bloquear, Sair. Com o cofre bloqueado, Conexões e Pausar ficam
+  desligados e aparece **Desbloquear**. Fechar a janela manda para a bandeja (configurável).
 - **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
 - **Instância única por pasta de dados** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a
   janela; outra pasta (`--data-dir`) é outra instância. `--port <n>` troca a porta do MCP só naquela
@@ -432,11 +478,23 @@ descreve no relatório); não faz commit.
 
 ## 19. Compartilhar conexões (e backup)
 
-**Backup** não é um recurso do app: o `doorman.db` fica ao lado do executável, então basta **fechar o
-Doorman e copiar o arquivo** (fechado, o SQLite já incorporou o `-wal`; copiar com o app aberto pode levar
-uma cópia desatualizada). A cópia abre com a sua senha mestra em qualquer computador; sem senha mestra, só
-no mesmo usuário do Windows. A tela Configurações → Sobre mostra a pasta de dados, com um botão para abri-la
-e esse lembrete.
+**Backup completo** (Configurações → Backup → Fazer backup completo): arquivo `.doorman` com
+`format: "doorman-backup"`, `version: 1`, **sempre** protegido por senha do arquivo (duas vezes, mínimo 8;
+PBKDF2-SHA256 600.000 + AES-256-GCM, como o `.doorman` de conexões). Só o cabeçalho é legível
+(`format`, `version`, `protection {kdf, iterations, salt, check}`); o corpo inteiro (`data`) é um bloco
+AES-GCM com conexões (com senhas, inclusive a de gravação), clientes de IA (hash e prefixo do token, conexões
+permitidas, somente leitura, ativo), consultas salvas e configurações. Ids são mantidos. Fora: histórico,
+eventos e `ConfigTargets`. Senha errada → "senha incorreta"; corpo alterado → arquivo inválido.
+
+**Restaurar**: na primeira execução (**Restaurar de um backup**, num cofre vazio) ou em Configurações
+(**Substituir tudo por um backup**, com confirmação digitada). Troca conexões, clientes, consultas salvas e
+configurações **numa transação**; senhas e SQL são cifrados de novo com a chave do cofre atual; os hashes de
+token ficam como estavam (as IAs seguem com os mesmos tokens); as conexões voltam **desativadas**.
+
+**Backup automático** (Configurações → Backup): uma cópia por dia (dia local; ao abrir e a cada hora) pela API de
+backup online do SQLite, em `doorman-AAAAMMDD-HHmm.db`, guardando as últimas N (padrão 7); só arquivos com esse nome
+são apagados. Falha: evento `AutoBackupFailed` e barra de erro no topo. A cópia abre com a senha mestra; sem senha
+mestra, só no mesmo usuário do Windows. Para voltar uma cópia: fechar o Doorman e trocar o `doorman.db`.
 
 **Compartilhar conexões** é o recurso para mandar conexões a um colega ou outro computador:
 
@@ -466,6 +524,62 @@ Formato do `.doorman`:
 ambiente, permissões de escrita em destaque) para marcar o que importar → conflito de nome: **renomear**
 (padrão, "<nome> (2)"), **substituir** ou **pular**. As conexões importadas entram **desativadas**; as
 senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada uma.
+
+**Exportar JSON** (Conexões → Exportar → JSON): arquivo `.json` legível por outras ferramentas, indentado, nada
+cifrado. Conexões escolhidas (ou as selecionadas, pela ação em massa) com regras, permissões, instruções e consultas
+salvas; **opcionalmente** clientes de IA (sem hash nem prefixo do token, sem arquivos de configuração) e configurações.
+Nunca vão: senha cifrada pelo cofre, estado local (ativa, último uso), aprovação das consultas, histórico e eventos.
+
+```json
+{ "format": "doorman-json", "version": 1, "exportedAt": "2026-12-14T12:00:00Z",
+  "connections": [ { "id": "<guid>", "name": "VENDAS_DEV", "description": "...", "aiInstructions": "...",
+      "kind": "Oracle", "environment": "Development", "dataSource": "...", "database": null, "tnsAlias": null,
+      "extraOptions": "", "username": "IA_LEITURA", "writeUsername": null, "useWindowsAuthentication": false,
+      "useWallet": false, "rules": { ... }, "permissions": { ... },
+      "savedQueries": [ { "name": "pedidos", "description": "", "sql": "SELECT ...",
+          "parameters": [ { "name": "dia", "type": "Date", "required": true, "defaultValue": null } ] } ],
+      "password": "<só com senhas>", "writePassword": "<só com senhas>" } ],
+  "clients": [ { "name": "...", "kind": "ClaudeCode", "isEnabled": true, "readOnly": false,
+      "allowedConnectionIds": [ "<id de connections[]>" ], "createdAt": "...", "lastSeenAt": null } ],
+  "settings": { "port": 7410, ... } }
+```
+
+`clients` e `settings` só existem quando marcados. **Sem senhas (padrão), a chave `password` não existe no arquivo.**
+O `id` da conexão só liga `allowedConnectionIds` dos clientes.
+
+**Incluir senhas em texto aberto** (caixa desligada por padrão; só pela interface, nunca por MCP, linha de comando
+ou argumento): aviso vermelho "qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o
+arquivo"; pede a **senha mestra de novo** (`VerifyMasterPassword`, errada mantém o diálogo aberto); sem senha mestra,
+pede para digitar SENHAS e diz que essa trava é fraca. Só depois disso as senhas são decifradas (o
+`PlaintextAccessGuard` emite uma autorização de uso único que o `JsonExporter` exige). Evento `PlaintextExported`
+com quantas conexões e o nome do arquivo (sem senhas: `BackupExported`, "JSON sem senhas").
+
+**Importar JSON** (Conexões → Importar → JSON): mesma lista e mesmas regras do `.doorman` (só tipos com provider,
+conflito de nome renomear/substituir/pular, conexões **desativadas**); senhas presentes são cifradas na hora pelo
+cofre; as consultas salvas da conexão entram **sem aprovação** (o arquivo é editável) e, se o nome já existir, com
+`_2`, `_3`... (substituir uma conexão substitui as consultas dela de mesmo nome). Clientes e configurações do arquivo
+são ignorados (clientes precisam de token novo).
+
+**Copiar senha** (menu "…" do cartão; não aparece com wallet, autenticação do Windows ou sem senha salva): pede a
+senha mestra de novo (sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`,
+sem `Flush` (não sobrevive ao app); depois de 30 s limpa a área de transferência **só se ainda tiver o mesmo
+conteúdo** (guarda só o SHA-256 dela); nova cópia reinicia os 30 s. Evento `PasswordCopied` com o nome da conexão.
+Com usuário para gravar e senha salva, o menu traz também **Copiar senha de gravação** (aparece mesmo com wallet ou
+autenticação do Windows no usuário principal), com as mesmas travas; o evento leva "conexão (usuário)".
+
+**Importar do tnsnames.ora:** o menu Importar traz a origem (arquivo `.doorman`, tnsnames.ora ou JSON). A lista traz
+os apelidos de todos os `tnsnames.ora` achados (vários apelidos por entrada, `IFILE` relativo com proteção contra
+ciclo e profundidade 5, comentários, vários endereços como "+N"), com host/porta/serviço e pasta, e marca os já
+cadastrados (`DataSource` ou `TnsAlias` iguais, ou o mesmo descriptor). Escolha múltipla, ambiente (padrão
+Desenvolvimento) e **Gravar o endereço completo**. Cria conexões Oracle desativadas e sem senha. `--tns-root <pasta>`
+troca as pastas procuradas pela pasta e suas subpastas (testes e prints; fixtures em `tests/fixtures/tnsnames/`).
+
+**Não depender do tnsnames (editor Oracle):** com `DataSource` igual a um apelido encontrado, **Gravar endereço
+completo** grava o descriptor em `DataSource` e o apelido em `TnsAlias`; com `TnsAlias`, a linha "Copiado de X" traz
+**Atualizar do tnsnames** e **Voltar ao apelido**. Com wallet o botão fica desligado (a wallet é achada pela pasta
+do tnsnames). **Colar string de conexão** lê a área de transferência (EZConnect, descriptor, ADO.NET, JDBC Oracle e
+SQL Server), detecta o tipo e preenche o formulário; a senha vai direto à caixa de senha e as opções sem campo vão
+para `ExtraOptions`, que os providers aplicam (chaves de usuário, senha e endereço são recusadas).
 
 ## 18. Fora da primeira versão
 

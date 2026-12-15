@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.App.Views.Shared;
 using Doorman.Core;
+using Doorman.Security;
 using Microsoft.UI.Xaml.Media;
 
 namespace Doorman.App.ViewModels;
@@ -70,6 +71,14 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string LastUsedText { get; set; } = "";
 
+    /// <summary>"Copiar senha" in the menu: only with a saved password (never with wallet or Windows login).</summary>
+    [ObservableProperty]
+    public partial bool CanCopyPassword { get; set; }
+
+    /// <summary>"Copiar senha de gravação" in the menu: only when the connection has a user for writes with a saved password.</summary>
+    [ObservableProperty]
+    public partial bool CanCopyWritePassword { get; set; }
+
     /// <summary>Selection mode of the screen: the card shows a check box instead of its own controls.</summary>
     [ObservableProperty]
     public partial bool IsSelectionMode { get; set; }
@@ -123,6 +132,8 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
         LastUsedText = profile.LastUsedAt is { } used
             ? Loc.Format("Connections", "LastUsed", RelativeTime.Describe(used, now))
             : Loc.Get("Connections", "NeverUsed");
+        CanCopyPassword = PasswordClipboard.CanCopy(profile);
+        CanCopyWritePassword = PasswordClipboard.CanCopyWrite(profile);
     }
 
     /// <summary>Starts a test: shows the running state. Returns the token to pass to <see cref="CompleteTest"/>.</summary>
@@ -219,6 +230,12 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
 
     [RelayCommand]
     private void Duplicate() => _owner.Duplicate(this);
+
+    [RelayCommand]
+    private void CopyPassword() => _owner.RequestCopyPassword(this, writeUser: false);
+
+    [RelayCommand]
+    private void CopyWritePassword() => _owner.RequestCopyPassword(this, writeUser: true);
 
     [RelayCommand]
     private void Delete() => _owner.RequestDelete(this);

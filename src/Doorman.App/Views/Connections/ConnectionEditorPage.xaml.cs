@@ -3,6 +3,7 @@ using Doorman.App.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Doorman.App.Views;
 
@@ -16,6 +17,7 @@ public sealed partial class ConnectionEditorPage : Page
     {
         ViewModel = App.Current.Services.Get<ConnectionEditorViewModel>();
         ViewModel.Saved += (_, _) => GoBack();
+        ViewModel.PasswordFilled += (_, _) => PasswordInput.Password = ViewModel.Password;
         InitializeComponent();
     }
 
@@ -29,6 +31,22 @@ public sealed partial class ConnectionEditorPage : Page
 
     private void PasswordInput_PasswordChanged(object sender, RoutedEventArgs e) =>
         ViewModel.Password = ((PasswordBox)sender).Password;
+
+    private void WritePasswordInput_PasswordChanged(object sender, RoutedEventArgs e) =>
+        ViewModel.WritePassword = ((PasswordBox)sender).Password;
+
+    /// <summary>Reads the clipboard directly, so the pasted text (and a password in it) is never shown in a box.</summary>
+    private async void PasteConnectionString_Click(object sender, RoutedEventArgs e)
+    {
+        string? text = null;
+        var content = Clipboard.GetContent();
+        if (content.Contains(StandardDataFormats.Text))
+        {
+            text = await content.GetTextAsync();
+        }
+
+        ViewModel.ApplyConnectionString(text);
+    }
 
     private void Back_Click(object sender, RoutedEventArgs e) => GoBack();
 

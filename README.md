@@ -79,16 +79,32 @@ workflow como o artefato `winget-manifests-<versão>`. O workflow não usa token
    Para IAs que só aceitam programas locais (stdio), como o Claude Desktop, a configuração usa o
    `Doorman.Bridge.exe` da mesma pasta, com o token na variável `DOORMAN_TOKEN`.
 
-A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `run_query`,
-`explain_query` (plano de execução, sem rodar a consulta) e `execute_sql`.
+A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `find_columns` (busca
+colunas pelo nome), `get_source` (código de views, procedures, functions, packages e triggers), `run_query`,
+`explain_query` (plano de execução, sem rodar a consulta), `execute_sql`, `list_saved_queries` e
+`run_saved_query` (consultas que você prepara na tela **Consultas salvas**; a IA só informa os parâmetros).
 
 ## Backup e compartilhamento
 
-- **Backup**: feche o Doorman (ícone da bandeja → Sair) e copie o `doorman.db`. A cópia abre com a sua senha
-  mestra em qualquer computador; sem senha mestra, só no mesmo usuário do Windows.
-- **Compartilhar conexões**: **Conexões → Exportar** gera um arquivo `.doorman` com as conexões escolhidas
+- **Backup completo**: **Configurações → Backup → Fazer backup completo** gera um arquivo `.doorman` protegido
+  por uma senha do arquivo (PBKDF2-SHA256 600.000 + AES-256-GCM, tudo cifrado). Leva as conexões com senhas, os
+  clientes de IA (as IAs continuam com os mesmos tokens), as consultas salvas e as configurações; não leva o
+  histórico. Para voltar: **Substituir tudo por um backup** em Configurações (pede para digitar a confirmação e
+  apaga o que existe; as conexões voltam desativadas) ou **Restaurar de um backup** na primeira execução.
+- **Backup automático**: em **Configurações → Backup**, uma cópia por dia do banco em `doorman-AAAAMMDD-HHmm.db`
+  na pasta escolhida, guardando as últimas N (só arquivos com esse nome são apagados). A cópia abre com a sua
+  senha mestra; sem senha mestra, só no mesmo usuário do Windows. Para voltar uma cópia: feche o Doorman
+  (ícone da bandeja → Sair) e troque o `doorman.db` da pasta de dados (Configurações → Sobre) pela cópia,
+  renomeada para `doorman.db`.
+- **Compartilhar conexões**: **Conexões → Exportar → Arquivo .doorman** gera um arquivo com as conexões escolhidas
   (regras e permissões incluídas). As senhas só vão se você marcar **Incluir senhas**, protegidas por uma
   senha do arquivo que você passa ao colega por outro canal. **Importar** traz as conexões desativadas.
+- **JSON**: **Conexões → Exportar → JSON** gera um JSON legível por outras ferramentas, com regras, permissões,
+  instruções e consultas salvas; clientes de IA (sem token) e configurações são opcionais. Sem senhas por padrão.
+  **Incluir senhas em texto aberto** pede a senha mestra de novo: qualquer programa no seu usuário do Windows,
+  inclusive uma IA, consegue ler o arquivo. **Importar → JSON** traz as conexões desativadas, com as consultas salvas.
+- **Copiar senha** (menu "…" da conexão): pede a senha mestra de novo, copia fora do histórico da área de
+  transferência e limpa depois de 30 s se ela ainda tiver a senha.
 
 ## Limites que você deve conhecer
 
