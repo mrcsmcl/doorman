@@ -57,6 +57,9 @@ internal sealed class RequestTrace
     /// <summary>Total rows affected, when the call ran DML.</summary>
     public int? AffectedRows { get; set; }
 
+    /// <summary>The approval step was skipped because an active grant covered the request.</summary>
+    public bool ViaGrant { get; set; }
+
     /// <summary>Records the connection once it is known.</summary>
     public void UseConnection(ConnectionProfile profile)
     {
@@ -100,6 +103,7 @@ internal sealed class RequestTrace
                 Reason = reason,
                 ReasonDetail = detail,
                 EncryptedError = Encrypt(databaseMessage),
+                ViaGrant = ViaGrant,
             });
 
             _logger.LogDebug("{Tool} finished: {Outcome} {Reason}.", Tool, outcome, reason);

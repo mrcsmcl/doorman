@@ -103,6 +103,7 @@ internal sealed class AppServices : IAsyncDisposable
         // Gateway and MCP
         services.AddSingleton<IGatewayControl, GatewayControl>();
         services.AddSingleton<IApprovalBroker, ApprovalBroker>();
+        services.AddSingleton<GrantKeeper>();
         services.AddSingleton<IActivityMonitor, ActivityMonitor>();
         services.AddSingleton<IQueryGateway, QueryGateway>();
         services.AddSingleton<IMcpServer, DoormanMcpServer>();

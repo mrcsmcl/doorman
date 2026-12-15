@@ -15,7 +15,12 @@ internal sealed class FakeConnectionRepository : IConnectionRepository
         remove { }
     }
 
-    public void Add(ConnectionProfile profile) => _items.Add(profile);
+    /// <summary>Adds the profile, replacing the one with the same id.</summary>
+    public void Add(ConnectionProfile profile)
+    {
+        _items.RemoveAll(existing => existing.Id == profile.Id);
+        _items.Add(profile);
+    }
 
     public IReadOnlyList<ConnectionProfile> GetAll() =>
         _items.OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase).ToArray();

@@ -111,10 +111,22 @@
       </Border>
     </StackPanel>
 
-    <!-- Countdown: the request is denied when it reaches zero -->
-    <TextBlock
-        Text="{x:Bind Item.CountdownText, Mode=OneWay}"
-        Style="{StaticResource CaptionTextBlockStyle}"
-        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    <!-- Countdown (the request is denied when it reaches zero) and, when possible, Aprovar e liberar parecidas -->
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+      <TextBlock
+          Text="{x:Bind Item.CountdownText, Mode=OneWay}"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          VerticalAlignment="Center" />
+      <Button
+          Grid.Column="1"
+          Content="{x:Bind Item.ApproveSimilarText}"
+          Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.ApproveSimilarText)}"
+          Click="OnApproveSimilarClick" />
+    </Grid>
   </StackPanel>
 </ContentDialog>

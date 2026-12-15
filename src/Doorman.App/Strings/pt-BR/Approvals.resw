@@ -8,6 +8,7 @@
   <data name="DialogTitle" xml:space="preserve"><value>Uma IA quer executar isto</value></data>
   <data name="ApproveButton" xml:space="preserve"><value>Aprovar</value></data>
   <data name="DenyButton" xml:space="preserve"><value>Negar</value></data>
+  <data name="ApproveSimilarButton" xml:space="preserve"><value>Aprovar e liberar parecidas por {0} min</value></data>
   <data name="PreviewRowsOne" xml:space="preserve"><value>Vai alterar 1 linha</value></data>
   <data name="PreviewRowsMany" xml:space="preserve"><value>Vai alterar {0} linhas</value></data>
   <data name="Countdown" xml:space="preserve"><value>expira em {0}</value></data>
@@ -19,6 +20,7 @@
 
   <data name="NotificationTitle" xml:space="preserve"><value>Aprovação pendente</value></data>
   <data name="NotificationText" xml:space="preserve"><value>{0} quer executar {1} em {2}</value></data>
+  <data name="NotificationApproveSimilar" xml:space="preserve"><value>Liberar parecidas por {0} min</value></data>
   <data name="BlockedText" xml:space="preserve"><value>{0}: pedido bloqueado em {1} — {2}</value></data>
   <data name="UnknownConnection" xml:space="preserve"><value>conexão desconhecida</value></data>
 </root>

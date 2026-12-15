@@ -7,8 +7,10 @@ using Microsoft.UI.Xaml.Controls;
 namespace Doorman.App.Views.Approvals;
 
 /// <summary>
-/// "Uma IA quer executar isto": shows a pending request and asks Aprovar or Negar. Closes itself when the
-/// countdown reaches zero. Esc or the close gesture gives no answer; the presenter then keeps the request reachable.
+/// "Uma IA quer executar isto": shows a pending request and asks Aprovar or Negar, or, when the request can be
+/// granted, "Aprovar e liberar parecidas" (a button in the content that closes the dialog with
+/// <see cref="ApprovedSimilar"/> set). Closes itself when the countdown reaches zero. Esc or the close gesture gives
+/// no answer; the presenter then keeps the request reachable.
 /// </summary>
 public sealed partial class ApprovalDialog : ContentDialog
 {
@@ -38,6 +40,15 @@ public sealed partial class ApprovalDialog : ContentDialog
     }
 
     public ApprovalItemViewModel Item { get; }
+
+    /// <summary>"Aprovar e liberar parecidas" was pressed. The dialog then closes with <see cref="ContentDialogResult.None"/>.</summary>
+    public bool ApprovedSimilar { get; private set; }
+
+    private void OnApproveSimilarClick(object sender, RoutedEventArgs e)
+    {
+        ApprovedSimilar = true;
+        Hide();
+    }
 
     private void Tick()
     {

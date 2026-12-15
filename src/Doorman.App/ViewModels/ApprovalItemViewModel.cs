@@ -11,13 +11,20 @@ namespace Doorman.App.ViewModels;
 public sealed partial class ApprovalItemViewModel : ObservableObject
 {
     private readonly Action<Guid, bool>? _decide;
+    private readonly Action<Guid>? _approveSimilar;
 
     /// <param name="request">The waiting request.</param>
     /// <param name="decide">Called with the id and the answer when a button is pressed; null when the caller handles answers itself.</param>
-    public ApprovalItemViewModel(ApprovalRequest request, Action<Guid, bool>? decide)
+    /// <param name="grantMinutes">Minutes offered by "Aprovar e liberar parecidas"; 0 hides the option.</param>
+    /// <param name="approveSimilar">Called with the id when "Aprovar e liberar parecidas" is pressed; null when the caller handles it itself.</param>
+    public ApprovalItemViewModel(
+        ApprovalRequest request, Action<Guid, bool>? decide, int grantMinutes = 0, Action<Guid>? approveSimilar = null)
     {
         Request = request;
         _decide = decide;
+        _approveSimilar = approveSimilar;
+        CanApproveSimilar = grantMinutes > 0;
+        ApproveSimilarText = CanApproveSimilar ? Loc.Format("Approvals", "ApproveSimilarButton", grantMinutes) : "";
         ClientName = request.Client.Name;
         AgentText = Formatting.Agent(request.Client);
         ConnectionName = request.ConnectionName;
@@ -59,6 +66,12 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
     /// <summary>"Vai alterar 3 linhas" when the statements already ran and wait for this answer; empty otherwise.</summary>
     public string PreviewText { get; }
 
+    /// <summary>The request may be approved together with similar ones for a while.</summary>
+    public bool CanApproveSimilar { get; }
+
+    /// <summary>"Aprovar e liberar parecidas por 10 min"; empty when <see cref="CanApproveSimilar"/> is false.</summary>
+    public string ApproveSimilarText { get; }
+
     /// <summary>The preview line for a request, singular or plural; empty when approval comes before running.</summary>
     public static string PreviewRowsText(int? affectedRows) =>
         affectedRows is not { } rows
@@ -89,4 +102,7 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
 
     [RelayCommand]
     private void Deny() => _decide?.Invoke(Id, false);
+
+    [RelayCommand]
+    private void ApproveSimilar() => _approveSimilar?.Invoke(Id);
 }

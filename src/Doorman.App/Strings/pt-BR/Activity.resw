@@ -7,6 +7,7 @@
 
   <data name="PendingTitle.Text" xml:space="preserve"><value>Aprovações pendentes</value></data>
   <data name="PendingEmpty.Text" xml:space="preserve"><value>Nenhuma aprovação pendente.</value></data>
+  <data name="GrantsTitle.Text" xml:space="preserve"><value>Liberações</value></data>
   <data name="RunningTitle.Text" xml:space="preserve"><value>Consultas em execução</value></data>
   <data name="RunningEmpty.Text" xml:space="preserve"><value>Nenhuma consulta em execução.</value></data>
   <data name="SessionsTitle.Text" xml:space="preserve"><value>Clientes conectados</value></data>
@@ -15,6 +16,7 @@
   <data name="DenyRequest.Content" xml:space="preserve"><value>Negar</value></data>
   <data name="ApproveRequest.Content" xml:space="preserve"><value>Aprovar</value></data>
   <data name="CancelRunning.Content" xml:space="preserve"><value>Cancelar</value></data>
+  <data name="RevokeGrant.Content" xml:space="preserve"><value>Revogar</value></data>
 
   <data name="ConnectedSince" xml:space="preserve"><value>Conectado desde {0}</value></data>
   <data name="RequestCount" xml:space="preserve"><value>Pedidos: {0}</value></data>
