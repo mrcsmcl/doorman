@@ -46,7 +46,7 @@ public sealed partial class PostgreSqlProvider
                CASE WHEN a.atttypid = 1700 AND a.atttypmod > 4 THEN (a.atttypmod - 4) & 65535 END,
                pg_catalog.col_description(a.attrelid, a.attnum)
         FROM pg_catalog.pg_attribute a
-        WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped
+        WHERE a.attrelid = $1::oid AND a.attnum > 0 AND NOT a.attisdropped
         ORDER BY a.attnum
         """;
 
@@ -55,7 +55,7 @@ public sealed partial class PostgreSqlProvider
         FROM pg_catalog.pg_constraint k
         CROSS JOIN LATERAL pg_catalog.unnest(k.conkey) WITH ORDINALITY AS u(attnum, ord)
         JOIN pg_catalog.pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = u.attnum
-        WHERE k.conrelid = $1 AND k.contype = 'p'
+        WHERE k.conrelid = $1::oid AND k.contype = 'p'
         ORDER BY u.ord
         """;
 
@@ -68,7 +68,7 @@ public sealed partial class PostgreSqlProvider
         JOIN pg_catalog.pg_class rc ON rc.oid = k.confrelid
         JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace
         JOIN pg_catalog.pg_attribute ra ON ra.attrelid = k.confrelid AND ra.attnum = u.refnum
-        WHERE k.conrelid = $1 AND k.contype = 'f'
+        WHERE k.conrelid = $1::oid AND k.contype = 'f'
         ORDER BY k.conname, u.ord
         """;
 
@@ -79,7 +79,7 @@ public sealed partial class PostgreSqlProvider
         JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid
         CROSS JOIN LATERAL pg_catalog.unnest(i.indkey) WITH ORDINALITY AS u(attnum, ord)
         JOIN pg_catalog.pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = u.attnum
-        WHERE i.indrelid = $1 AND u.ord <= i.indnkeyatts
+        WHERE i.indrelid = $1::oid AND u.ord <= i.indnkeyatts
         ORDER BY ic.relname, u.ord
         """;
 
@@ -181,7 +181,7 @@ public sealed partial class PostgreSqlProvider
         }
 
         var match = found[0];
-        IReadOnlyList<(string Name, object? Value)> parameters = [(string.Empty, match.Oid)];
+        IReadOnlyList<(string Name, object? Value)> parameters = [(string.Empty, (long)match.Oid)]; // Npgsql binds no uint without a type: send bigint, cast to oid in SQL
 
         var columns = await MetadataQuery.ListAsync(connection, ColumnsSql, parameters, ReadColumn, cancellationToken);
         var primaryKey = await MetadataQuery.ListAsync(
