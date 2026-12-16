@@ -22,6 +22,9 @@
   <data name="MenuEdit.Text" xml:space="preserve">
     <value>Editar</value>
   </data>
+  <data name="MenuOpenInConsole.Text" xml:space="preserve">
+    <value>Abrir no Console</value>
+  </data>
   <data name="MenuDelete.Text" xml:space="preserve">
     <value>Excluir</value>
   </data>

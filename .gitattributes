@@ -2,3 +2,4 @@
 *.png binary
 *.ico binary
 .githooks/* text eol=lf
+src/Doorman.App/Web/Console/vendor/** -text

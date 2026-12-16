@@ -609,4 +609,145 @@ public sealed class ConsoleServiceTests
             entry.ReasonDetail,
             Decrypt(entry.EncryptedSql),
             Decrypt(entry.EncryptedError));
+
+    // Phase 4.1: parameters, "Buscar mais", cancellation, error place and the plan.
+
+    [Fact]
+    public async Task Parameters_reach_the_provider_as_values_to_bind()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var values = new Dictionary<string, object?> { ["id"] = 42L, ["nome"] = "Ana" };
+
+        var result = await fx.Service.ExecuteAsync(
+            new ConsoleRequest { ConnectionId = profile.Id, Sql = ReadSql, Parameters = values }, default);
+
+        Assert.True(result.IsSuccess);
+        var request = Assert.Single(fx.Provider.Requests);
+        Assert.Equal(42L, request.Parameters["id"]);
+        Assert.Equal("Ana", request.Parameters["nome"]);
+        Assert.Equal(ReadSql, Assert.Single(request.Statements).Text);
+        var entry = Assert.Single(fx.History.Entries);
+        Assert.Equal(ConsoleService.ExecuteTool, entry.Tool);
+        Assert.Equal(RequestOrigin.Console, entry.Origin);
+    }
+
+    [Theory]
+    [InlineData(5000, 5000)]
+    [InlineData(0, 1)]
+    [InlineData(int.MaxValue, ConsoleService.MaxRowsCeiling)]
+    public async Task Fetching_more_asks_for_more_rows_up_to_the_ceiling(int asked, int expected)
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+
+        var result = await fx.Service.ExecuteAsync(
+            new ConsoleRequest { ConnectionId = profile.Id, Sql = ReadSql, MaxRows = asked }, default);
+
+        Assert.Equal(expected, Assert.Single(fx.Provider.Requests).MaxRows);
+        Assert.Equal(expected, result.MaxRows);
+    }
+
+    [Fact]
+    public async Task Cancel_while_the_command_runs_cancels_the_provider_token()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken seen = default;
+        fx.Provider.OnExecute = async (_, token) =>
+        {
+            seen = token;
+            started.SetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return new ExecutionResult();
+        };
+        using var cts = new CancellationTokenSource();
+
+        var running = fx.Service.ExecuteAsync(new ConsoleRequest { ConnectionId = profile.Id, Sql = ReadSql }, cts.Token);
+        await started.Task;
+        cts.Cancel();
+        var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.True(seen.IsCancellationRequested);
+        Assert.Equal(RequestOutcome.Cancelled, result.Outcome);
+        Assert.Equal(BlockReason.CancelledByUser, result.Reason);
+        Assert.Equal(RequestOutcome.Cancelled, Assert.Single(fx.History.Entries).Outcome);
+    }
+
+    [Fact]
+    public async Task Driver_error_raised_by_a_cancel_counts_as_cancelled()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        using var cts = new CancellationTokenSource();
+        fx.Provider.OnExecute = (_, _) =>
+        {
+            cts.Cancel();
+            throw new FakeDbException("Operation cancelled by user.");
+        };
+
+        var result = await fx.Service.ExecuteAsync(new ConsoleRequest { ConnectionId = profile.Id, Sql = ReadSql }, cts.Token);
+
+        Assert.Equal(RequestOutcome.Cancelled, result.Outcome);
+        Assert.Null(result.Detail);
+    }
+
+    [Fact]
+    public async Task Database_error_says_which_statement_and_line_failed()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        fx.Provider.OnExecute = (_, _) =>
+        {
+            var error = new FakeDbException("Invalid column name 'X'.");
+            error.Data["Doorman.StatementIndex"] = 1;
+            error.Data["Doorman.ErrorLine"] = 3;
+            throw error;
+        };
+
+        var result = await fx.Run(profile, ReadSql);
+
+        Assert.Equal(BlockReason.DatabaseError, result.Reason);
+        Assert.Equal(1, result.ErrorStatement);
+        Assert.Equal(3, result.ErrorLine);
+        Assert.Null(result.ErrorPosition);
+    }
+
+    [Fact]
+    public async Task Plan_of_one_read_runs_as_the_main_user_and_goes_to_the_history()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        fx.Provider.Plan = new QueryResult { Columns = [new ColumnInfo("PLAN", "TEXT")], Rows = [["TABLE ACCESS FULL CLIENTES"]] };
+
+        var result = await fx.Service.ExplainAsync(profile.Id, ReadSql, default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("TABLE ACCESS FULL CLIENTES", result.Plan!.Rows[0][0]);
+        var call = Assert.Single(fx.Provider.Calls);
+        Assert.Equal(nameof(IDatabaseProvider.ExplainAsync), call.Method);
+        Assert.Equal(MainUser, call.Profile.Username);
+        Assert.Equal(MainPassword, call.Password);
+        var entry = Assert.Single(fx.History.Entries);
+        Assert.Equal(ConsoleService.ExplainTool, entry.Tool);
+        Assert.Equal(RequestOrigin.Console, entry.Origin);
+        Assert.Equal(RequestOutcome.Executed, entry.Outcome);
+    }
+
+    [Fact]
+    public async Task Plan_is_refused_for_writes_and_when_the_vault_is_locked()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection(environment: EnvironmentKind.Production);
+
+        var write = await fx.Service.ExplainAsync(profile.Id, UpdateSql, default);
+        fx.Vault.Lock();
+        var locked = await fx.Service.ExplainAsync(profile.Id, ReadSql, default);
+
+        Assert.Equal(BlockReason.RunQueryRequiresSingleSelect, write.Reason);
+        Assert.Equal(BlockReason.VaultLocked, locked.Reason);
+        Assert.Empty(fx.Provider.Calls);
+        Assert.Empty(fx.Confirmer.Asked);
+    }
 }

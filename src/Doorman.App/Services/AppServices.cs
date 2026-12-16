@@ -113,6 +113,8 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IConsoleWriteConfirmer, ConsoleWriteConfirmer>();
         services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
         services.AddSingleton<ConsoleService>();
+        services.AddSingleton(provider => new ConsoleWorkspace(
+            Path.Combine(dataDirectory, "console"), provider.GetRequiredService<ILogger<ConsoleWorkspace>>()));
 
         // Backup: full file (collect and restore) and the daily copy of the database
         services.AddSingleton<BackupManager>();

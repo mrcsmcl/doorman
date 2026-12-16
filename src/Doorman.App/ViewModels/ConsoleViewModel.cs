@@ -1,11 +1,16 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.App.Views.Shared;
 using Doorman.Core;
 using Doorman.Gateway;
+using Doorman.Providers;
+using Doorman.SqlAnalysis;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace Doorman.App.ViewModels;
 
@@ -46,22 +51,121 @@ public sealed class ConsoleConnectionItem
     internal ConsoleConnectionView ToView() => new(Name, Kind, Environment);
 }
 
+/// <summary>One editor tab in the WinUI tab strip; the text lives in the page's editor and in <see cref="ConsoleDocument"/>.</summary>
+public sealed partial class ConsoleTabItem : ObservableObject
+{
+    internal ConsoleTabItem(ConsoleDocument document)
+    {
+        Document = document;
+        Refresh();
+    }
+
+    internal ConsoleDocument Document { get; }
+
+    public string Id => Document.Id;
+
+    /// <summary>The title, with "•" while there are changes not saved.</summary>
+    [ObservableProperty]
+    public partial string Header { get; set; } = "";
+
+    /// <summary>The file, for the tooltip; the title for a script never saved.</summary>
+    [ObservableProperty]
+    public partial string Location { get; set; } = "";
+
+    internal void Refresh()
+    {
+        Header = Document.IsDirty ? Document.Title + " •" : Document.Title;
+        Location = Document.Path ?? Document.Title;
+    }
+}
+
+/// <summary>A value typed for a parameter, remembered by name while the app runs (never saved).</summary>
+internal sealed record ConsoleParameterValue(SavedQueryParameterType Type, string Text, bool IsNull);
+
+/// <summary>What the owner chose about a tab with changes not saved.</summary>
+internal enum UnsavedAnswer
+{
+    Save,
+    Discard,
+    Cancel,
+}
+
+/// <summary>The dialogs of the Console, shown by the page.</summary>
+internal interface IConsoleDialogs
+{
+    /// <summary>Values for the parameters, typed and ready to bind; null when the owner cancelled.</summary>
+    Task<IReadOnlyDictionary<string, object?>?> AskParametersAsync(
+        IReadOnlyList<string> names, IDictionary<string, ConsoleParameterValue> remembered);
+
+    Task<UnsavedAnswer> AskUnsavedAsync(string title);
+
+    /// <summary>"Salvar como consulta": the saved-query dialog filled with the SQL and the connection.</summary>
+    Task SaveAsQueryAsync(string sql, Guid connectionId, DatabaseKind kind);
+
+    Task ShowMessageAsync(string title, string text);
+}
+
+/// <summary>A result set of a tab, kept whole for "Buscar mais", copy and export; the page only shows it.</summary>
+internal sealed class ConsoleResultSet
+{
+    public required string Id { get; init; }
+
+    public required string Title { get; init; }
+
+    public required QueryResult Data { get; set; }
+
+    /// <summary>The statement that produced it, run again by "Buscar mais".</summary>
+    public required string StatementText { get; init; }
+
+    public required Guid ConnectionId { get; init; }
+
+    public IReadOnlyDictionary<string, object?> Parameters { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>Only a plain read that hit the row limit is run again for more rows.</summary>
+    public bool CanFetchMore { get; set; }
+}
+
 /// <summary>
-/// State of the Console page (phase 4.0): the connection picker with its environment, the production banner and the bridge
-/// to the web page. The page owns the WebView2; it hands every web message to <see cref="HandlePageMessage"/> and posts
+/// State of the Console page (phases 4.0 and 4.1): the connection picker, editor tabs backed by .sql files (kept by
+/// <see cref="ConsoleWorkspace"/>), running with Cancel, results kept for "Buscar mais", export and copy, parameters, plan and
+/// format. The page owns the WebView2 and the dialogs: it hands every web message to <see cref="HandlePageMessage"/> and posts
 /// what <see cref="MessageForPage"/> raises. Every message is validated by <see cref="ConsoleBridge"/>.
 /// </summary>
 public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Messages posted before giving the UI thread a turn, while a large result streams to the page.</summary>
+    private const int MessagesPerTurn = 16;
+
     private readonly IConnectionRepository _connections;
+    private readonly ConsoleService _console;
+    private readonly ConsoleWorkspace _workspace;
+    private readonly ISettingsStore _settings;
+    private readonly ILogger<ConsoleViewModel> _logger;
     private readonly DispatcherQueue _dispatcher;
+    private readonly ThrottledAction _saveSession;
+    private readonly ConsoleTextAssembler _assembler = new();
+    private readonly Dictionary<string, List<ConsoleResultSet>> _results = new(StringComparer.Ordinal);
+    private CancellationTokenSource? _running;
+    private int _nextResult;
     private bool _pageReady;
     private bool _dark;
+    private bool _initialized;
+    private bool _disposed;
 
-    public ConsoleViewModel(IConnectionRepository connections)
+    public ConsoleViewModel(
+        IConnectionRepository connections,
+        ConsoleService console,
+        ConsoleWorkspace workspace,
+        ISettingsStore settings,
+        ILogger<ConsoleViewModel> logger)
     {
         _connections = connections;
+        _console = console;
+        _workspace = workspace;
+        _settings = settings;
+        _logger = logger;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        _saveSession = new ThrottledAction(_dispatcher, TimeSpan.FromSeconds(2), _workspace.Save);
         _connections.Changed += OnConnectionsChanged;
         IsRuntimeMissing = !ConsoleWebView.IsRuntimeAvailable();
         Reload();
@@ -70,11 +174,20 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     /// <summary>Raised with a serialized message the page must receive.</summary>
     public event EventHandler<string>? MessageForPage;
 
+    /// <summary>Set by the page before <see cref="InitializeAsync"/>.</summary>
+    internal IConsoleDialogs? Dialogs { get; set; }
+
     public ObservableCollection<ConsoleConnectionItem> Connections { get; } = [];
+
+    public ObservableCollection<ConsoleTabItem> Tabs { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProduction))]
+    [NotifyPropertyChangedFor(nameof(CanRun))]
     public partial ConsoleConnectionItem? SelectedConnection { get; set; }
+
+    [ObservableProperty]
+    public partial ConsoleTabItem? SelectedTab { get; set; }
 
     /// <summary>The red banner: the selected connection is production (writes ask first).</summary>
     public bool IsProduction => SelectedConnection?.IsProduction == true;
@@ -88,14 +201,75 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     /// <summary>The WebView2 runtime is not installed: the page shows a message instead of the browser.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsBrowser))]
+    [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
     public partial bool IsRuntimeMissing { get; set; }
 
     /// <summary>The browser could not start (runtime present but failing).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsBrowser))]
+    [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
     public partial bool HasBrowserError { get; set; }
 
     public bool ShowsBrowser => !IsRuntimeMissing && !HasBrowserError;
+
+    /// <summary>Something runs (a query, "Buscar mais" or a plan): Run is off, Cancel is on.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRun))]
+    public partial bool IsRunning { get; set; }
+
+    /// <summary>The editor answered: its commands can be used.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyPropertyChangedFor(nameof(CanEdit))]
+    public partial bool IsPageReady { get; set; }
+
+    public bool CanRun => !IsRunning && SelectedConnection is not null && ShowsBrowser && IsPageReady;
+
+    public bool CanEdit => ShowsBrowser && IsPageReady;
+
+    /// <summary>Loads the tabs (once per run of the app) and the saved queries waiting to open. Called by the page once.</summary>
+    public async Task InitializeAsync()
+    {
+        if (_initialized)
+        {
+            return;
+        }
+
+        _initialized = true;
+        await _workspace.LoadAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
+        var opened = _workspace.TakePendingOpens()
+            .Select(request =>
+            {
+                _workspace.ConnectionId = request.ConnectionId;
+                return _workspace.NewScript(request.Title, request.Sql);
+            })
+            .ToArray();
+        if (_workspace.Documents.Count == 0)
+        {
+            _workspace.NewScript();
+        }
+
+        foreach (var document in _workspace.Documents)
+        {
+            Tabs.Add(new ConsoleTabItem(document));
+        }
+
+        var active = opened.LastOrDefault()?.Id ?? _workspace.ActiveId;
+        SelectedTab = Tabs.FirstOrDefault(tab => tab.Id == active) ?? Tabs[0];
+        if (_workspace.ConnectionId is { } connectionId && Connections.FirstOrDefault(item => item.Id == connectionId) is { } connection)
+        {
+            SelectedConnection = connection;
+        }
+
+        _workspace.Save();
+    }
 
     /// <summary>Called by the page with the text of a web message from the Console origin.</summary>
     public void HandlePageMessage(string? json)
@@ -109,13 +283,39 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         switch (message)
         {
             case ConsolePageReady:
-                _pageReady = true;
-                Send(new ConsoleHostTheme(null, _dark));
-                SendConnection();
+                OnPageReady();
                 break;
 
             case ConsolePageEcho echo:
                 Send(new ConsoleHostEcho(echo.Id, echo.Text));
+                break;
+
+            case ConsolePageText part:
+                OnText(part);
+                break;
+
+            case ConsolePageRun run:
+                _ = RunAsync(run);
+                break;
+
+            case ConsolePageExplain explain:
+                _ = ExplainAsync(explain);
+                break;
+
+            case ConsolePageCancel:
+                CancelRun();
+                break;
+
+            case ConsolePageCommand command:
+                _ = CommandAsync(command.Name);
+                break;
+
+            case ConsolePageResultAction action:
+                _ = ResultActionAsync(action);
+                break;
+
+            case ConsolePageCopyRows copy:
+                CopyRows(copy.Tab, copy.Result, copy.From, copy.To);
                 break;
         }
     }
@@ -133,9 +333,688 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     /// <summary>The page could not start the browser.</summary>
     public void ReportBrowserFailure() => HasBrowserError = true;
 
-    public void Dispose() => _connections.Changed -= OnConnectionsChanged;
+    /// <summary>Toolbar and shortcuts: the page answers with its latest text and the command, with its cursor and selection.</summary>
+    [RelayCommand]
+    private void Invoke(string action)
+    {
+        if (_pageReady && ConsoleBridge.InvokeActions.Contains(action, StringComparer.Ordinal))
+        {
+            Send(new ConsoleHostInvoke(null, action));
+        }
+    }
 
-    partial void OnSelectedConnectionChanged(ConsoleConnectionItem? value) => SendConnection();
+    [RelayCommand]
+    private void CancelRun() => _running?.Cancel();
+
+    [RelayCommand]
+    private void NewTab()
+    {
+        var document = _workspace.NewScript();
+        AddTab(document);
+    }
+
+    [RelayCommand]
+    private async Task OpenAsync()
+    {
+        var path = await ConsoleFiles.PickSqlToOpenAsync();
+        if (path is null || _disposed)
+        {
+            return;
+        }
+
+        if (_workspace.FindByPath(path) is { } open)
+        {
+            SelectedTab = Tabs.FirstOrDefault(tab => tab.Document == open);
+            return;
+        }
+
+        ConsoleFileContent? content;
+        try
+        {
+            content = await ConsoleFiles.ReadAsync(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            await ShowMessageAsync("FileOpenFailedTitle", "FileOpenFailedText");
+            return;
+        }
+
+        if (content is null)
+        {
+            await ShowMessageAsync("FileTooLargeTitle", "FileTooLargeText");
+            return;
+        }
+
+        // An empty script never saved gives its place to the file.
+        var replaced = SelectedTab is { Document: { Path: null, Text.Length: 0 } } empty ? empty : null;
+        var document = new ConsoleDocument(_workspace.NewId(), Path.GetFileName(path), path, content.Text, content.Text, content.Format);
+        _workspace.Documents.Add(document);
+        AddTab(document);
+        if (replaced is not null)
+        {
+            RemoveTab(replaced);
+        }
+    }
+
+    /// <summary>Closes a tab, asking first when it has changes not saved. The last tab is replaced by an empty one.</summary>
+    internal async Task CloseTabAsync(ConsoleTabItem tab)
+    {
+        if (tab.Document.IsDirty && Dialogs is not null)
+        {
+            switch (await Dialogs.AskUnsavedAsync(tab.Document.Title))
+            {
+                case UnsavedAnswer.Cancel:
+                    return;
+                case UnsavedAnswer.Save:
+                    if (!await SaveAsync(tab.Document, saveAs: false))
+                    {
+                        return;
+                    }
+
+                    break;
+            }
+        }
+
+        if (Tabs.Count == 1)
+        {
+            AddTab(_workspace.NewScript());
+        }
+
+        RemoveTab(tab);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _connections.Changed -= OnConnectionsChanged;
+        _running?.Cancel();
+        _saveSession.Stop();
+        _workspace.Save();
+    }
+
+    partial void OnSelectedConnectionChanged(ConsoleConnectionItem? value)
+    {
+        if (_initialized && value is not null)
+        {
+            _workspace.ConnectionId = value.Id;
+            _saveSession.Schedule();
+        }
+
+        SendConnection();
+    }
+
+    partial void OnSelectedTabChanged(ConsoleTabItem? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        _workspace.ActiveId = value.Id;
+        _saveSession.Schedule();
+        if (_pageReady)
+        {
+            Send(new ConsoleHostTabActivate(null, value.Id));
+        }
+    }
+
+    private void OnPageReady()
+    {
+        _pageReady = true;
+        IsPageReady = true;
+        Send(new ConsoleHostStrings(null, ConsoleBridge.StringKeys.ToDictionary(key => key, key => Loc.Get("Console", "Page_" + key))));
+        Send(new ConsoleHostTheme(null, _dark));
+        SendConnection();
+        foreach (var tab in Tabs)
+        {
+            SendText(tab.Document, replace: false);
+        }
+
+        if (SelectedTab is { } selected)
+        {
+            Send(new ConsoleHostTabActivate(null, selected.Id));
+        }
+
+        Send(new ConsoleHostState(null, IsRunning));
+    }
+
+    private void OnText(ConsolePageText part)
+    {
+        if (_assembler.Add(part) is not { } text || Find(part.Tab) is not { } tab)
+        {
+            return;
+        }
+
+        tab.Document.Text = text;
+        tab.Refresh();
+        _saveSession.Schedule();
+    }
+
+    private async Task CommandAsync(string name)
+    {
+        if (SelectedTab is not { } tab)
+        {
+            return;
+        }
+
+        switch (name)
+        {
+            case "save":
+                await SaveAsync(tab.Document, saveAs: false);
+                break;
+
+            case "save-as":
+                await SaveAsync(tab.Document, saveAs: true);
+                break;
+
+            case "format":
+                Format(tab.Document);
+                break;
+
+            case "save-query":
+                if (SelectedConnection is { } connection && Dialogs is not null && tab.Document.Text.Trim().Length > 0)
+                {
+                    await Dialogs.SaveAsQueryAsync(tab.Document.Text.Trim(), connection.Id, connection.Kind);
+                }
+                else if (SelectedConnection is null)
+                {
+                    Log(tab.Id, true, Loc.Get("Console", "LogNoConnection"));
+                    Send(new ConsoleHostShow(null, tab.Id, "messages"));
+                }
+
+                break;
+        }
+    }
+
+    /// <summary>Saves to the tab's file, or asks for one. False when nothing was saved.</summary>
+    private async Task<bool> SaveAsync(ConsoleDocument document, bool saveAs)
+    {
+        var path = document.Path;
+        if (path is null || saveAs)
+        {
+            path = await ConsoleFiles.PickSqlToSaveAsync(Path.GetFileNameWithoutExtension(document.Title));
+            if (path is null)
+            {
+                return false;
+            }
+        }
+
+        try
+        {
+            await ConsoleFiles.WriteAsync(path, document.Text, document.Format);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Console file not saved ({ExceptionType}).", ex.GetType().Name);
+            await ShowMessageAsync("FileSaveFailedTitle", "FileSaveFailedText");
+            return false;
+        }
+
+        document.Path = path;
+        document.Title = Path.GetFileName(path);
+        document.SavedText = document.Text;
+        Find(document.Id)?.Refresh();
+        _workspace.Save();
+        return true;
+    }
+
+    private void Format(ConsoleDocument document)
+    {
+        var formatted = SqlFormatter.Format(document.Text, SelectedConnection?.Kind ?? DatabaseKind.Oracle);
+        if (!string.Equals(formatted, document.Text, StringComparison.Ordinal))
+        {
+            // The page applies it as one edit that Ctrl+Z undoes, then sends the text back.
+            SendText(document, formatted, replace: true);
+        }
+    }
+
+    private async Task RunAsync(ConsolePageRun message)
+    {
+        if (!TryStart(message.Tab, out var tab, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            var editorText = tab.Document.Text;
+            var target = StatementLocator.ForRun(
+                editorText, connection.Kind, message.SelectionStart, message.SelectionEnd, message.Cursor, message.CurrentOnly);
+            if (target is null)
+            {
+                Log(tab.Id, false, Loc.Get("Console", "LogNothingToRun"));
+                Send(new ConsoleHostShow(null, tab.Id, "messages"));
+                return;
+            }
+
+            var parameters = await AskParametersAsync(tab.Id, target.Text, connection.Kind);
+            if (parameters is null || _disposed)
+            {
+                return;
+            }
+
+            BeginResults(tab.Id);
+            using var cancellation = StartRunning();
+            var result = await _console.ExecuteAsync(
+                new ConsoleRequest { ConnectionId = connection.Id, Sql = target.Text, Parameters = parameters },
+                cancellation.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (result.IsSuccess && result.Execution is { } execution)
+            {
+                await ShowExecutionAsync(tab.Id, connection, target, parameters, execution);
+            }
+            else
+            {
+                ShowFailure(tab.Id, connection.Kind, editorText, target, result, markError: true);
+            }
+        }
+        finally
+        {
+            StopRunning();
+        }
+    }
+
+    private async Task ExplainAsync(ConsolePageExplain message)
+    {
+        if (!TryStart(message.Tab, out var tab, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            var editorText = tab.Document.Text;
+            var target = StatementLocator.ForRun(
+                editorText, connection.Kind, message.SelectionStart, message.SelectionEnd, message.Cursor, currentOnly: true);
+            if (target is null)
+            {
+                Log(tab.Id, false, Loc.Get("Console", "LogNothingToRun"));
+                Send(new ConsoleHostShow(null, tab.Id, "messages"));
+                return;
+            }
+
+            Send(new ConsoleHostMarkerClear(null, tab.Id));
+            using var cancellation = StartRunning();
+            var result = await _console.ExplainAsync(connection.Id, target.Text, cancellation.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (result.IsSuccess && result.Plan is { } plan)
+            {
+                var set = new ConsoleResultSet
+                {
+                    Id = ConsoleBridge.PlanResult,
+                    Title = Loc.Get("Console", "PlanTitle"),
+                    Data = plan,
+                    StatementText = target.Text,
+                    ConnectionId = connection.Id,
+                };
+                Store(tab.Id, set);
+                await SendResultAsync(tab.Id, set);
+                Log(tab.Id, false, Loc.Get("Console", "LogPlanDone"));
+                Send(new ConsoleHostShow(null, tab.Id, ConsoleBridge.PlanResult));
+            }
+            else
+            {
+                ShowFailure(tab.Id, connection.Kind, editorText, target, result, markError: true);
+            }
+        }
+        finally
+        {
+            StopRunning();
+        }
+    }
+
+    private async Task ResultActionAsync(ConsolePageResultAction action)
+    {
+        if (FindResult(action.Tab, action.Result) is not { } set)
+        {
+            return;
+        }
+
+        switch (action.Action)
+        {
+            case "more":
+                await FetchMoreAsync(action.Tab, set);
+                break;
+
+            case "csv":
+            case "json":
+                await ExportAsync(action.Tab, set, action.Action == "csv");
+                break;
+
+            case "copy":
+                CopyRows(action.Tab, action.Result, 0, Math.Max(0, set.Data.Rows.Count - 1));
+                break;
+        }
+    }
+
+    /// <summary>"Buscar mais": the same read again with the row limit raised by one more page of the Console setting.</summary>
+    private async Task FetchMoreAsync(string tabId, ConsoleResultSet set)
+    {
+        if (!set.CanFetchMore || IsRunning || Find(tabId) is null)
+        {
+            return;
+        }
+
+        IsRunning = true;
+        try
+        {
+            var page = Math.Max(1, _settings.Load().ConsoleMaxRows);
+            using var cancellation = StartRunning();
+            var result = await _console.ExecuteAsync(
+                new ConsoleRequest
+                {
+                    ConnectionId = set.ConnectionId,
+                    Sql = set.StatementText,
+                    Parameters = set.Parameters,
+                    MaxRows = (int)Math.Min(ConsoleService.MaxRowsCeiling, (long)set.Data.Rows.Count + page),
+                },
+                cancellation.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (result.IsSuccess && result.Execution?.Statements.FirstOrDefault()?.Result is { } data)
+            {
+                set.Data = data;
+                set.CanFetchMore = data.Truncated && data.Rows.Count < ConsoleService.MaxRowsCeiling;
+                await SendResultAsync(tabId, set);
+                Log(tabId, false, Loc.Format("Console", "LogFetched", set.Title, data.Rows.Count));
+            }
+            else
+            {
+                var kind = SelectedConnection?.Kind ?? DatabaseKind.Oracle;
+                ShowFailure(tabId, kind, set.StatementText, new RunTarget(set.StatementText, 0), result, markError: false);
+            }
+        }
+        finally
+        {
+            StopRunning();
+        }
+    }
+
+    private async Task ExportAsync(string tabId, ConsoleResultSet set, bool csv)
+    {
+        var extension = csv ? ".csv" : ".json";
+        var path = await ConsoleFiles.PickExportAsync(Loc.Format("Console", "ExportFileName", set.Title), extension);
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var data = set.Data;
+            var text = await Task.Run(() => csv ? ConsoleExport.ToCsv(data, Formatting.Culture) : ConsoleExport.ToJson(data));
+            await ConsoleFiles.WriteExportAsync(path, text, withBom: csv);
+            Log(tabId, false, Loc.Format("Console", "LogExported", Path.GetFileName(path)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Console export not written ({ExceptionType}).", ex.GetType().Name);
+            Log(tabId, true, Loc.Get("Console", "LogExportFailed"));
+            Send(new ConsoleHostShow(null, tabId, "messages"));
+        }
+    }
+
+    private void CopyRows(string tabId, string resultId, int from, int to)
+    {
+        if (FindResult(tabId, resultId) is not { } set)
+        {
+            return;
+        }
+
+        var package = new DataPackage();
+        package.SetText(ConsoleExport.ToText(set.Data, from, to, Formatting.Culture));
+        try
+        {
+            Clipboard.SetContent(package);
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
+        {
+            // Another program holds the clipboard: nothing copied.
+            _logger.LogWarning("Clipboard unavailable ({ExceptionType}).", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>Asks values for the parameters of <paramref name="sql"/>; an empty set when it has none, null when cancelled.</summary>
+    private async Task<IReadOnlyDictionary<string, object?>?> AskParametersAsync(string tabId, string sql, DatabaseKind kind)
+    {
+        var names = SqlParameterScanner.FindPrompted(sql, kind);
+        if (names.Count == 0)
+        {
+            return new Dictionary<string, object?>();
+        }
+
+        if (names.FirstOrDefault(name => !SqlParameterScanner.IsBindableName(name)) is { } bad)
+        {
+            Log(tabId, true, Loc.Format("Console", "LogBadParameter", bad));
+            Send(new ConsoleHostShow(null, tabId, "messages"));
+            return null;
+        }
+
+        return Dialogs is null
+            ? null
+            : await Dialogs.AskParametersAsync(names, _workspace.ParameterValues);
+    }
+
+    private async Task ShowExecutionAsync(
+        string tabId,
+        ConsoleConnectionItem connection,
+        RunTarget target,
+        IReadOnlyDictionary<string, object?> parameters,
+        ExecutionResult execution)
+    {
+        var spans = StatementLocator.Split(target.Text, connection.Kind);
+        string? first = null;
+        for (var i = 0; i < execution.Statements.Count; i++)
+        {
+            var statement = execution.Statements[i];
+            var number = i + 1;
+            var elapsed = Formatting.Duration(statement.ElapsedMs);
+            if (statement.Result is { } data)
+            {
+                var text = i < spans.Count && execution.Statements.Count == spans.Count
+                    ? target.Text.Substring(spans[i].Start, spans[i].Length)
+                    : target.Text;
+                var set = new ConsoleResultSet
+                {
+                    Id = "r" + ++_nextResult,
+                    Title = Loc.Format("Console", "ResultTitle", number),
+                    Data = data,
+                    StatementText = text,
+                    ConnectionId = connection.Id,
+                    Parameters = parameters,
+                    CanFetchMore = data.Truncated && execution.Statements.Count == spans.Count && !_console.IsWrite(text, connection.Kind),
+                };
+                Store(tabId, set);
+                await SendResultAsync(tabId, set);
+                first ??= set.Id;
+                Log(tabId, false, data.Truncated
+                    ? Loc.Format("Console", "LogRowsLimited", number, data.Rows.Count, elapsed)
+                    : Loc.Format("Console", data.Rows.Count == 1 ? "LogRowsOne" : "LogRowsMany", number, data.Rows.Count, elapsed));
+            }
+            else if (statement.AffectedRows is { } affected)
+            {
+                Log(tabId, false, Loc.Format("Console", affected == 1 ? "LogAffectedOne" : "LogAffectedMany", number, affected, elapsed));
+            }
+            else
+            {
+                Log(tabId, false, Loc.Format("Console", "LogDone", number, elapsed));
+            }
+        }
+
+        if (execution.Committed)
+        {
+            Log(tabId, false, Loc.Get("Console", "LogCommitted"));
+        }
+
+        Send(new ConsoleHostShow(null, tabId, first ?? "messages"));
+    }
+
+    /// <summary>Writes what went wrong in Mensagens and, for a database error, marks its line in the editor.</summary>
+    private void ShowFailure(string tabId, DatabaseKind kind, string editorText, RunTarget target, ConsoleResult result, bool markError)
+    {
+        var text = result.Reason switch
+        {
+            BlockReason.CancelledByUser => Loc.Get("Console", "LogCancelled"),
+            BlockReason.ApprovalDenied => Loc.Get("Console", "LogNotConfirmed"),
+            BlockReason.DatabaseError when !string.IsNullOrEmpty(result.Detail) => result.Detail,
+            { } reason => Loc.Enum(reason),
+            null => Loc.Enum(BlockReason.DatabaseError),
+        };
+        Log(tabId, result.Reason != BlockReason.CancelledByUser, text);
+        if (markError && result.Reason == BlockReason.DatabaseError)
+        {
+            var place = StatementLocator.LocateError(
+                editorText, target, kind, result.ErrorStatement, result.ErrorLine, result.ErrorPosition);
+            Send(new ConsoleHostMarker(null, tabId, place.Line, place.Column, text));
+        }
+
+        Send(new ConsoleHostShow(null, tabId, "messages"));
+    }
+
+    /// <summary>Checks a run can start and marks it as running (Run off, Cancel on) before any dialog.</summary>
+    private bool TryStart(string tabId, out ConsoleTabItem tab, out ConsoleConnectionItem connection)
+    {
+        tab = Find(tabId)!;
+        connection = SelectedConnection!;
+        if (IsRunning || _disposed || tab is null)
+        {
+            return false;
+        }
+
+        if (connection is null)
+        {
+            Log(tabId, true, Loc.Get("Console", "LogNoConnection"));
+            Send(new ConsoleHostShow(null, tabId, "messages"));
+            return false;
+        }
+
+        IsRunning = true;
+        return true;
+    }
+
+    private CancellationTokenSource StartRunning()
+    {
+        var cancellation = new CancellationTokenSource();
+        _running = cancellation;
+        Send(new ConsoleHostState(null, true));
+        return cancellation;
+    }
+
+    private void StopRunning()
+    {
+        _running = null;
+        IsRunning = false;
+        if (!_disposed)
+        {
+            Send(new ConsoleHostState(null, false));
+        }
+    }
+
+    private void BeginResults(string tabId)
+    {
+        _results.Remove(tabId);
+        Send(new ConsoleHostResultsClear(null, tabId));
+        Send(new ConsoleHostMarkerClear(null, tabId));
+    }
+
+    private void Store(string tabId, ConsoleResultSet set)
+    {
+        if (!_results.TryGetValue(tabId, out var sets))
+        {
+            sets = [];
+            _results[tabId] = sets;
+        }
+
+        sets.RemoveAll(existing => existing.Id == set.Id);
+        sets.Add(set);
+    }
+
+    private ConsoleResultSet? FindResult(string tabId, string resultId) =>
+        _results.TryGetValue(tabId, out var sets) ? sets.FirstOrDefault(set => set.Id == resultId) : null;
+
+    /// <summary>Streams a result set to the page, serialized off the UI thread and posted a few messages per turn.</summary>
+    private async Task SendResultAsync(string tabId, ConsoleResultSet set)
+    {
+        var data = set.Data;
+        var messages = await Task.Run(() => ConsoleBridge
+            .SerializeResult(tabId, set.Id, set.Title, data, set.CanFetchMore, value => ConsoleExport.Display(value, Formatting.Culture))
+            .ToList());
+        for (var i = 0; i < messages.Count && !_disposed; i++)
+        {
+            MessageForPage?.Invoke(this, messages[i]);
+            if ((i + 1) % MessagesPerTurn == 0)
+            {
+                await Task.Yield();
+            }
+        }
+    }
+
+    private void Log(string tabId, bool isError, string text) =>
+        Send(new ConsoleHostLog(null, tabId, isError, DateTime.Now.ToString("HH:mm:ss", Formatting.Culture), text));
+
+    private void AddTab(ConsoleDocument document)
+    {
+        var tab = new ConsoleTabItem(document);
+        Tabs.Add(tab);
+        SendText(document, replace: false);
+        SelectedTab = tab;
+        _workspace.Save();
+    }
+
+    private void RemoveTab(ConsoleTabItem tab)
+    {
+        var index = Tabs.IndexOf(tab);
+        Tabs.Remove(tab);
+        _workspace.Documents.Remove(tab.Document);
+        _results.Remove(tab.Id);
+        if (_pageReady)
+        {
+            Send(new ConsoleHostTabClose(null, tab.Id));
+        }
+
+        if (SelectedTab is null || SelectedTab == tab)
+        {
+            SelectedTab = Tabs[Math.Clamp(index, 0, Tabs.Count - 1)];
+        }
+
+        _workspace.Save();
+    }
+
+    private ConsoleTabItem? Find(string tabId) => Tabs.FirstOrDefault(tab => tab.Id == tabId);
+
+    private void SendText(ConsoleDocument document, bool replace) => SendText(document, document.Text, replace);
+
+    private void SendText(ConsoleDocument document, string text, bool replace)
+    {
+        if (!_pageReady)
+        {
+            return;
+        }
+
+        foreach (var json in ConsoleBridge.SerializeText(document.Id, text, replace))
+        {
+            MessageForPage?.Invoke(this, json);
+        }
+    }
+
+    private Task ShowMessageAsync(string titleKey, string textKey) =>
+        Dialogs?.ShowMessageAsync(Loc.Get("Console", titleKey), Loc.Get("Console", textKey)) ?? Task.CompletedTask;
 
     private void SendConnection()
     {
@@ -152,7 +1031,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     /// <summary>Every saved connection, enabled or not: the Console is the owner's, not bound by the AI switches.</summary>
     private void Reload()
     {
-        var selectedId = SelectedConnection?.Id;
+        var selectedId = SelectedConnection?.Id ?? _workspace.ConnectionId;
         var items = _connections.GetAll().Select(profile => new ConsoleConnectionItem(profile)).ToArray();
         Connections.Clear();
         foreach (var item in items)

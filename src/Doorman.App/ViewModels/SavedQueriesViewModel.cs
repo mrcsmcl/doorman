@@ -51,6 +51,8 @@ public sealed partial class SavedQueriesViewModel : ObservableObject, IDisposabl
 
     public event EventHandler<SavedQueryItemViewModel>? DeleteRequested;
 
+    public event EventHandler<SavedQueryItemViewModel>? OpenInConsoleRequested;
+
     public void Reload()
     {
         IReadOnlyList<SavedQuery> queries;
@@ -139,6 +141,8 @@ public sealed partial class SavedQueriesViewModel : ObservableObject, IDisposabl
     internal void RequestEdit(SavedQueryItemViewModel item) => EditRequested?.Invoke(this, item);
 
     internal void RequestDelete(SavedQueryItemViewModel item) => DeleteRequested?.Invoke(this, item);
+
+    internal void RequestOpenInConsole(SavedQueryItemViewModel item) => OpenInConsoleRequested?.Invoke(this, item);
 
     public void Dispose()
     {

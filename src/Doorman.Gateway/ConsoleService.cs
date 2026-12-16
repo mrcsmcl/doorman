@@ -25,6 +25,17 @@ public sealed class ConsoleService
     /// <summary>History tool name of a column revealed in the Console.</summary>
     public const string RevealTool = "console_reveal";
 
+    /// <summary>History tool name of a plan asked in the Console.</summary>
+    public const string ExplainTool = "console_explain";
+
+    /// <summary>Most rows per result set a request may ask for ("Buscar mais").</summary>
+    public const int MaxRowsCeiling = 1_000_000;
+
+    // Keys of Exception.Data written by the providers (Doorman.Providers.DatabaseErrorData) on a database error.
+    private const string ErrorStatementKey = "Doorman.StatementIndex";
+    private const string ErrorLineKey = "Doorman.ErrorLine";
+    private const string ErrorPositionKey = "Doorman.ErrorPosition";
+
     /// <summary>Seconds added on top of the Console timeout before the call is cancelled.</summary>
     private const int CancelGraceSeconds = 5;
 
@@ -146,29 +157,30 @@ public sealed class ConsoleService
 
             var settings = _settings.Load();
             var timeoutSeconds = Math.Max(1, settings.ConsoleTimeoutSeconds);
+            var maxRows = request.MaxRows is { } asked
+                ? Math.Clamp(asked, 1, MaxRowsCeiling)
+                : Math.Clamp(settings.ConsoleMaxRows, 1, MaxRowsCeiling);
             var execution = new ExecutionRequest
             {
                 Statements = analysis.Statements,
                 ReadOnly = readOnly,
-                MaxRows = Math.Max(1, settings.ConsoleMaxRows),
+                MaxRows = maxRows,
                 TimeoutSeconds = timeoutSeconds,
+                Parameters = request.Parameters,
 
                 // The owner's own writes have no affected-rows limit; production writes were confirmed above.
                 MaxAffectedRows = int.MaxValue,
             };
 
-            var (result, failure) = await RunAsync(profile, execution, timeoutSeconds, cancellationToken).ConfigureAwait(false);
+            var (result, failure, place) = await RunAsync(
+                profile,
+                ConnectionCredentials.For(profile, readOnly),
+                timeoutSeconds,
+                (provider, target, password, token) => provider.ExecuteAsync(target, password, execution, token),
+                cancellationToken).ConfigureAwait(false);
             if (failure is not null || result is null)
             {
-                var denial = failure ?? new Denial(RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.Unexpected);
-                trace.Complete(denial.Outcome, denial.Reason, denial.Detail, denial.DatabaseMessage);
-                return new ConsoleResult
-                {
-                    Outcome = denial.Outcome,
-                    Reason = denial.Reason,
-                    Detail = denial.DatabaseMessage ?? denial.Detail,
-                    IsWrite = isWrite,
-                };
+                return Failed(trace, failure, place, isWrite);
             }
 
             var masked = Mask(profile, result, request.RevealedColumns);
@@ -178,7 +190,7 @@ public sealed class ConsoleService
                 .ToArray();
             trace.AffectedRows = affected.Length > 0 ? affected.Sum() : null;
             trace.Complete(RequestOutcome.Executed);
-            return new ConsoleResult { Outcome = RequestOutcome.Executed, Execution = masked, IsWrite = isWrite };
+            return new ConsoleResult { Outcome = RequestOutcome.Executed, Execution = masked, IsWrite = isWrite, MaxRows = maxRows };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -189,6 +201,72 @@ public sealed class ConsoleService
             // Only the type is logged: exception messages may echo database content.
             _logger.LogError("Unexpected {ExceptionType} in the Console.", ex.GetType().FullName);
             return Fail(trace, RequestOutcome.Failed, BlockReason.DatabaseError, isWrite);
+        }
+    }
+
+    /// <summary>
+    /// The plan of one plain read (the existing explain of the providers), run as the main user with the Console timeout.
+    /// Anything else (a write, several statements, nothing to plan) is refused before reaching the database. Recorded in the
+    /// history like an execution, without values. Never throws, except for a token cancelled before any work started.
+    /// </summary>
+    public async Task<ConsoleResult> ExplainAsync(Guid connectionId, string sql, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sql);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var trace = NewTrace(ExplainTool);
+        trace.Sql = sql;
+        try
+        {
+            if (_vault.State != VaultState.Unlocked)
+            {
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.VaultLocked, isWrite: false);
+            }
+
+            var profile = _connections.GetById(connectionId);
+            if (profile is null)
+            {
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.UnknownConnection, isWrite: false);
+            }
+
+            trace.UseConnection(profile);
+            var analysis = _analyzer.Analyze(sql, profile.Kind);
+            trace.SetStatements(analysis);
+            if (analysis.Statements.Count == 0)
+            {
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.ParseError, isWrite: false, analysis.Error);
+            }
+
+            if (analysis.Statements.Count != 1 || !analysis.IsReadOnly)
+            {
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, isWrite: !analysis.IsReadOnly);
+            }
+
+            var statement = analysis.Statements[0];
+            var timeoutSeconds = Math.Max(1, _settings.Load().ConsoleTimeoutSeconds);
+            var (plan, failure, place) = await RunAsync(
+                profile,
+                ConnectionCredentials.ForReads(profile),
+                timeoutSeconds,
+                (provider, target, password, token) => provider.ExplainAsync(target, password, statement, timeoutSeconds, token),
+                cancellationToken).ConfigureAwait(false);
+            if (failure is not null || plan is null)
+            {
+                return Failed(trace, failure, place, isWrite: false);
+            }
+
+            trace.RowCount = plan.Rows.Count;
+            trace.Complete(RequestOutcome.Executed);
+            return new ConsoleResult { Outcome = RequestOutcome.Executed, Plan = plan };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Fail(trace, RequestOutcome.Cancelled, BlockReason.CancelledByUser, isWrite: false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError("Unexpected {ExceptionType} in the Console plan.", ex.GetType().FullName);
+            return Fail(trace, RequestOutcome.Failed, BlockReason.DatabaseError, isWrite: false);
         }
     }
 
@@ -213,11 +291,19 @@ public sealed class ConsoleService
     private RequestTrace NewTrace(string tool) =>
         new(tool, Client, _clock, _history, _vault, _logger) { Origin = RequestOrigin.Console };
 
-    /// <summary>Calls the provider with the credentials for the request; the password is decrypted only now.</summary>
-    private async Task<(ExecutionResult? Value, Denial? Failure)> RunAsync(
-        ConnectionProfile profile, ExecutionRequest request, int timeoutSeconds, CancellationToken callerToken)
+    /// <summary>
+    /// Calls the provider as <paramref name="target"/> (the profile with the credentials chosen for the request), whose
+    /// password is decrypted only now. The caller's token cancels the command in the database (the providers call
+    /// <see cref="DbCommand.Cancel"/>); so does the Console timeout, a few seconds after the command's own.
+    /// </summary>
+    private async Task<(T? Value, Denial? Failure, ErrorPlace Place)> RunAsync<T>(
+        ConnectionProfile profile,
+        ConnectionProfile target,
+        int timeoutSeconds,
+        Func<IDatabaseProvider, ConnectionProfile, string?, CancellationToken, Task<T>> call,
+        CancellationToken callerToken)
+        where T : class
     {
-        var target = ConnectionCredentials.For(profile, request.ReadOnly);
         var password = target.UseWallet || target.EncryptedPassword is null ? null : _vault.Decrypt(target.EncryptedPassword);
         var provider = _providers.Get(profile.Kind);
 
@@ -225,16 +311,16 @@ public sealed class ConsoleService
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(callerToken, timeout.Token);
         try
         {
-            return (await provider.ExecuteAsync(target, password, request, linked.Token).ConfigureAwait(false), null);
+            return (await call(provider, target, password, linked.Token).ConfigureAwait(false), null, default);
         }
         catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && timeout.IsCancellationRequested)
         {
             return (default, new Denial(
-                RequestOutcome.Failed, BlockReason.Timeout, GatewayMessages.Timeout(profile.Name, timeoutSeconds), "Timeout"));
+                RequestOutcome.Failed, BlockReason.Timeout, GatewayMessages.Timeout(profile.Name, timeoutSeconds), "Timeout"), default);
         }
         catch (OperationCanceledException)
         {
-            return (default, new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.Cancelled));
+            return (default, new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.Cancelled), default);
         }
         catch (AffectedRowsLimitExceededException ex)
         {
@@ -242,13 +328,45 @@ public sealed class ConsoleService
             return (default, new Denial(
                 RequestOutcome.Blocked,
                 BlockReason.AffectedRowsLimitExceeded,
-                GatewayMessages.AffectedRowsLimitExceeded(profile.Name, ex.Actual, ex.Limit)));
+                GatewayMessages.AffectedRowsLimitExceeded(profile.Name, ex.Actual, ex.Limit)), default);
+        }
+        catch (DbException) when (callerToken.IsCancellationRequested)
+        {
+            // A cancelled command often ends with the driver's own error ("operation cancelled by user"): it was the owner.
+            return (default, new Denial(RequestOutcome.Cancelled, BlockReason.CancelledByUser, GatewayMessages.Cancelled), default);
         }
         catch (DbException ex)
         {
             return (default, new Denial(
-                RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.DatabaseError(profile.Name, ex.Message), DatabaseMessage: ex.Message));
+                RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.DatabaseError(profile.Name, ex.Message), DatabaseMessage: ex.Message),
+                ErrorPlace.From(ex));
         }
+    }
+
+    /// <summary>Ends a request the provider did not complete, with what the page shows about the failure.</summary>
+    private static ConsoleResult Failed(RequestTrace trace, Denial? failure, ErrorPlace place, bool isWrite)
+    {
+        var denial = failure ?? new Denial(RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.Unexpected);
+        trace.Complete(denial.Outcome, denial.Reason, denial.Detail, denial.DatabaseMessage);
+        return new ConsoleResult
+        {
+            Outcome = denial.Outcome,
+            Reason = denial.Reason,
+            Detail = denial.DatabaseMessage ?? denial.Detail,
+            IsWrite = isWrite,
+            ErrorStatement = place.Statement,
+            ErrorLine = place.Line,
+            ErrorPosition = place.Position,
+        };
+    }
+
+    /// <summary>Where a database error happened, as the provider wrote it into the exception.</summary>
+    private readonly record struct ErrorPlace(int? Statement, int? Line, int? Position)
+    {
+        public static ErrorPlace From(DbException exception) =>
+            new(Read(exception, ErrorStatementKey), Read(exception, ErrorLineKey), Read(exception, ErrorPositionKey));
+
+        private static int? Read(Exception exception, string key) => exception.Data[key] is int value ? value : null;
     }
 
     private static ExecutionResult Mask(ConnectionProfile profile, ExecutionResult execution, IReadOnlyCollection<string> revealed)
