@@ -312,8 +312,16 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
   (ou de esquema que não seja `pg_catalog`) é código, e um SELECT com ela deixa de ser leitura; `dblink*` e FDW
   são outro banco. Na dúvida, a classificação mais restrita, nunca leitura.
 - **Objetos referenciados:** identificadores depois de `FROM`, `JOIN`, `INTO`, `UPDATE`,
-  `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e listas com vírgula no `FROM`; sem nomes de CTE.
+  `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e todos os itens das listas com vírgula no `FROM` (também depois
+  de subconsulta, função ou `TABLESAMPLE`); sem nomes de CTE (no lugar delas, as tabelas de dentro).
   Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas, minúsculas para PostgreSQL).
+- **Tabela gravada:** sempre na lista. SQL Server: lida da palavra principal (`INSERT` sem `INTO`, `TOP (n)
+  [PERCENT]`, `MERGE` sem `INTO`); alias de `UPDATE`/`DELETE` vira a tabela do `FROM` do mesmo nível só quando é
+  certo (senão o nome fica como escrito); alvo que é CTE vale pelas tabelas dela; lote procedural também lista o
+  alvo de cada gravação dentro dele; `UPDATE STATISTICS` é recusado. Oracle: `ONLY (v)` dá a view e `TABLE(...)`
+  as tabelas de dentro. PostgreSQL: o alvo com nome de CTE é a tabela real (o servidor não usa a CTE ali).
+  Gravação cujo alvo não dá para ler (função no lugar da tabela, CTE sem tabela, nenhum objeto) é recusada
+  (`StatementNotAllowed`): nunca conta como tocando menos do que toca.
 - **Permissões exigidas** derivadas da classificação (seção 7). `TransactionControl` e `Other` →
   `StatementNotAllowed`.
 

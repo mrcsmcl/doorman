@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Doorman.Gateway\Doorman.Gateway.csproj" />
+    <ProjectReference Include="..\..\src\Doorman.SqlAnalysis\Doorman.SqlAnalysis.csproj" />
   </ItemGroup>
 
 </Project>

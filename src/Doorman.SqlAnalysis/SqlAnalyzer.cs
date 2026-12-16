@@ -48,7 +48,8 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
                 continue;
             }
 
-            var classified = StatementClassifier.Classify(ChunkText(sql, chunk, dialect), tokens, chunk, dialect);
+            var classified = FailClosedWithoutTarget(
+                StatementClassifier.Classify(ChunkText(sql, chunk, dialect), tokens, chunk, dialect), chunk);
             statements.Add(classified.Statement);
             rejection ??= classified.Rejection;
             AddPermissions(classified.Statement, permissions);
@@ -75,6 +76,25 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
             Error = rejection,
             ErrorReason = rejection is null ? null : BlockReason.StatementNotAllowed,
         };
+    }
+
+    /// <summary>
+    /// An INSERT, UPDATE, DELETE or MERGE that names no object (and no remote one) wrote somewhere the analysis could
+    /// not see, so blocked tables and allowed schemas would never be checked: it is refused instead.
+    /// </summary>
+    private static ClassifiedStatement FailClosedWithoutTarget(ClassifiedStatement classified, Chunk chunk)
+    {
+        var statement = classified.Statement;
+        if (classified.Rejection is not null
+            || statement.Kind is not (StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
+            || statement.ReferencedObjects.Count > 0
+            || statement.UsesRemoteObjects)
+        {
+            return classified;
+        }
+
+        var verdict = StatementClassifier.UnknownTarget(statement.Kind, chunk.FirstToken);
+        return new ClassifiedStatement(statement with { Kind = verdict.Kind }, verdict.Rejection);
     }
 
     /// <summary>Original text of a chunk, trimmed. A SQL Server procedural batch loses its trailing ';'; Oracle blocks keep it.</summary>

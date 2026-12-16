@@ -20,13 +20,14 @@ using Doorman.Core;
 /// Only statements whose objects say what they touch can be granted:
 /// <list type="bullet">
 /// <item>SELECT, plain or with row locking, naming at least one object (all of them are only read);</item>
-/// <item>UPDATE and DELETE naming exactly one object, which is then the table written. With more than one, the
-/// analyzer's list does not tell the target from the sources (a CTE, UPDATE ... FROM, a subquery). Forms where the
-/// analyzer misses the target (TOP before it, ONLY) are refused too.</item>
+/// <item>UPDATE and DELETE naming exactly one object, which is then the table written: the analyzer always lists the
+/// target (an alias resolved to its table only when certain, a CTE as the tables under it) and refuses a write whose
+/// target it cannot read. With more than one object the list does not tell the target from the sources (a CTE,
+/// UPDATE ... FROM, a subquery). TOP and ONLY before the target are still refused, as defense in depth.</item>
 /// </list>
-/// Never granted: INSERT (with INSERT ... SELECT the analyzer may report only the source, e.g. SQL Server
-/// "INSERT B SELECT * FROM A" names only A), MERGE (its branches may update or delete), DDL, SELECT ... INTO, EXEC,
-/// procedural blocks and remote objects. These checks only refuse, so a rough text test is safe.
+/// Never granted: INSERT (its list mixes the target with the sources of INSERT ... SELECT), MERGE (its branches may
+/// update or delete), DDL, SELECT ... INTO, EXEC, procedural blocks and remote objects. These checks only refuse, so a
+/// rough text test is safe.
 /// </summary>
 public sealed partial class GrantScope : IEquatable<GrantScope>
 {
@@ -138,7 +139,7 @@ public sealed partial class GrantScope : IEquatable<GrantScope>
         };
     }
 
-    /// <summary>Words that can come before the target of an UPDATE or DELETE, where the analyzer does not report it.</summary>
+    /// <summary>Words that can come before the target of an UPDATE or DELETE (TOP (n), ONLY): refused as defense in depth.</summary>
     [GeneratedRegex(@"\b(TOP|ONLY)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TargetHidingWords();
 
