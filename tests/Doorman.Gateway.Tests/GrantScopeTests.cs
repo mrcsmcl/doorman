@@ -180,7 +180,7 @@ public sealed class GrantScopeTests
     [InlineData(StatementKind.Delete, "DELETE FROM ONLY CLIENTES")]
     public void Writes_whose_target_the_analyzer_may_miss_cannot_be_granted(StatementKind kind, string sql)
     {
-        // SQL Server reports only PEDIDOS for the first two: the table written is not in the list.
+        // The analyzer now lists the target too (WriteTargetTests); TOP and ONLY stay refused even if it did not.
         Assert.False(GrantScope.Supports(Request(Analyses.Statement(kind, sql, objects: "PEDIDOS"))));
     }
 }
