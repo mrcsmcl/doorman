@@ -20,6 +20,18 @@ public sealed class PostgreSqlFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Theory version of <see cref="PostgreSqlFactAttribute"/>.</summary>
+public sealed class PostgreSqlTheoryAttribute : TheoryAttribute
+{
+    public PostgreSqlTheoryAttribute()
+    {
+        if (!PostgreSqlServer.IsAvailable)
+        {
+            Skip = "No PostgreSQL server (set DOORMAN_TEST_POSTGRES to an Npgsql connection string).";
+        }
+    }
+}
+
 internal static class PostgreSqlServer
 {
     public const string Variable = "DOORMAN_TEST_POSTGRES";
@@ -104,6 +116,23 @@ internal sealed class TempPgDatabase : IAsyncDisposable
         await using var command = new NpgsqlCommand("SELECT name FROM items WHERE id = $1", connection);
         command.Parameters.Add(new NpgsqlParameter { Value = id });
         return (string?)await command.ExecuteScalarAsync();
+    }
+
+    /// <summary>Every row of <paramref name="sql"/> as "value|value", read by a separate connection (committed data only).</summary>
+    public async Task<List<string>> RowsAsync(string sql)
+    {
+        await using var connection = await OpenAsync(Name);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            var values = new object[reader.FieldCount];
+            reader.GetValues(values);
+            rows.Add(string.Join("|", values.Select(value => value is DBNull ? "NULL" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        return rows;
     }
 
     public async ValueTask DisposeAsync()

@@ -29,7 +29,8 @@ internal readonly record struct SampleToken(SampleTokenKind Kind, int Start, int
 /// <summary>
 /// Small tokenizer for the write-preview sample: just enough to find the clauses of one UPDATE or DELETE.
 /// Comments and whitespace are skipped. Anything it is not sure about (unterminated text or comment, nested
-/// block comments, unbalanced parentheses) makes it give up, and the caller then keeps the count only.
+/// block comments, unbalanced parentheses, a PostgreSQL dollar-quoted string) makes it give up, and the caller then
+/// keeps the count only.
 /// </summary>
 internal static class SampleSqlTokenizer
 {
@@ -40,6 +41,8 @@ internal static class SampleSqlTokenizer
 
         var tokens = new List<SampleToken>();
         var sqlServer = kind == DatabaseKind.SqlServer;
+        var oracle = kind == DatabaseKind.Oracle;
+        var postgres = kind == DatabaseKind.PostgreSql;
         var depth = 0;
         var n = sql.Length;
         var i = 0;
@@ -65,8 +68,8 @@ internal static class SampleSqlTokenizer
             {
                 var end = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
 
-                // T-SQL nests block comments; reading them as flat could misplace a clause.
-                if (end < 0 || (sqlServer && sql.IndexOf("/*", i + 2, end - i - 2, StringComparison.Ordinal) >= 0))
+                // T-SQL and PostgreSQL nest block comments; reading them as flat could misplace a clause.
+                if (end < 0 || (!oracle && sql.IndexOf("/*", i + 2, end - i - 2, StringComparison.Ordinal) >= 0))
                 {
                     return null;
                 }
@@ -101,6 +104,25 @@ internal static class SampleSqlTokenizer
                 continue;
             }
 
+            // PostgreSQL: $1 is a positional parameter; any other '$' starts a dollar-quoted string ($$...$$ or
+            // $tag$...$tag$), which is not read here.
+            if (postgres && c == '$')
+            {
+                i++;
+                if (i >= n || !char.IsAsciiDigit(sql[i]))
+                {
+                    return null;
+                }
+
+                while (i < n && char.IsAsciiDigit(sql[i]))
+                {
+                    i++;
+                }
+
+                tokens.Add(new SampleToken(SampleTokenKind.Number, start, i, depth, string.Empty));
+                continue;
+            }
+
             if (char.IsAsciiDigit(c))
             {
                 while (i < n && (char.IsAsciiLetterOrDigit(sql[i]) || sql[i] == '.'))
@@ -114,7 +136,7 @@ internal static class SampleSqlTokenizer
 
             if (IsWordStart(c, sqlServer))
             {
-                while (i < n && IsWordChar(sql[i], sqlServer))
+                while (i < n && IsWordChar(sql[i], sqlServer, postgres))
                 {
                     i++;
                 }
@@ -122,9 +144,22 @@ internal static class SampleSqlTokenizer
                 var upper = sql[start..i].ToUpperInvariant();
 
                 // Oracle alternative quoting: q'[...]', nq'{...}' and so on.
-                if (!sqlServer && upper is "Q" or "NQ" && i + 1 < n && sql[i] == '\'')
+                if (oracle && upper is "Q" or "NQ" && i + 1 < n && sql[i] == '\'')
                 {
                     i = SkipAlternativeQuote(sql, i);
+                    if (i < 0)
+                    {
+                        return null;
+                    }
+
+                    tokens.Add(new SampleToken(SampleTokenKind.Text, start, i, depth, string.Empty));
+                    continue;
+                }
+
+                // PostgreSQL escape string: E'...', where a backslash escapes the next character.
+                if (postgres && upper == "E" && i < n && sql[i] == '\'')
+                {
+                    i = SkipEscapeString(sql, i);
                     if (i < 0)
                     {
                         return null;
@@ -212,8 +247,41 @@ internal static class SampleSqlTokenizer
     private static bool IsWordStart(char c, bool sqlServer) =>
         char.IsLetter(c) || c == '_' || (sqlServer && (c == '@' || c == '#'));
 
-    private static bool IsWordChar(char c, bool sqlServer) =>
-        char.IsLetterOrDigit(c) || c == '_' || c == '$' || c == '#' || (sqlServer && c == '@');
+    /// <summary>'#' is part of a name in T-SQL and Oracle, but an operator in PostgreSQL.</summary>
+    private static bool IsWordChar(char c, bool sqlServer, bool postgres) =>
+        char.IsLetterOrDigit(c) || c == '_' || c == '$' || (c == '#' && !postgres) || (sqlServer && c == '@');
+
+    /// <summary>
+    /// Skips a PostgreSQL E'...' string from its opening quote: a backslash escapes the next character and a doubled
+    /// quote is one quote. Returns the index after it, or -1.
+    /// </summary>
+    private static int SkipEscapeString(string sql, int quote)
+    {
+        var i = quote + 1;
+        while (i < sql.Length)
+        {
+            if (sql[i] == '\\')
+            {
+                i += 2;
+                continue;
+            }
+
+            if (sql[i] == '\'')
+            {
+                if (i + 1 < sql.Length && sql[i + 1] == '\'')
+                {
+                    i += 2;
+                    continue;
+                }
+
+                return i + 1;
+            }
+
+            i++;
+        }
+
+        return -1;
+    }
 
     /// <summary>Skips a run whose closing character is doubled to escape it. Returns the index after it, or -1.</summary>
     private static int SkipQuoted(string sql, int index, char close)

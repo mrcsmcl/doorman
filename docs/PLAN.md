@@ -219,9 +219,13 @@ Regras de execução:
   (antes) e, no UPDATE, como ficarão (depois), com a mesma máscara de colunas e de conteúdo dos resultados. SQL
   Server: `OUTPUT deleted.*, inserted.*` (DELETE: `deleted.*`) acrescentado à instrução; Oracle: só UPDATE/DELETE de
   uma tabela, lê os `ROWID` das linhas-alvo (com a condição do WHERE) antes e relê essas linhas depois, na mesma
-  transação. Volta para **só a contagem** em INSERT, MERGE, lotes, tabela com trigger ativa no SQL Server
-  (`OUTPUT` sem `INTO` falha) ou `XACT_ABORT` ligado, instrução que já tem `OUTPUT`/`RETURNING`, dblink, partição,
-  subconsulta como alvo, ou qualquer forma que o Doorman não saiba tratar com segurança, e também se a leitura
+  transação; PostgreSQL: só UPDATE/DELETE de uma tabela comum (sem view, partição-mãe, herança nem regra), lê as
+  linhas-alvo com a condição do WHERE antes e, no UPDATE, relê pela chave primária depois (o UPDATE grava uma nova
+  versão da linha, com outro `ctid`, e o `RETURNING` mudaria a instrução); cada leitura roda num savepoint que é
+  sempre desfeito, porque um erro aborta a transação inteira. Volta para **só a contagem** em INSERT, MERGE,
+  lotes, tabela com trigger ativa no SQL Server (`OUTPUT` sem `INTO` falha) ou `XACT_ABORT` ligado, instrução que
+  já tem `OUTPUT`/`RETURNING`, dblink, partição, subconsulta como alvo, `WITH`, `ONLY`, `UPDATE ... FROM`/`DELETE
+  ... USING`, UPDATE sem chave primária ou que altera a chave (PostgreSQL), ou qualquer forma que o Doorman não saiba tratar com segurança, e também se a leitura
   da amostra falhar ou se o SQL Server recusar o `OUTPUT` antes de alterar qualquer linha (coluna calculada com
   função, usuário sem SELECT: volta a um savepoint e roda a instrução como sempre). A amostra nunca muda o efeito,
   a contagem, o limite de linhas afetadas nem o desfazer; não vai para a IA, para o histórico, para o log nem para

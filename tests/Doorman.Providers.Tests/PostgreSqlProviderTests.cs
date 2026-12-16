@@ -239,10 +239,10 @@ public sealed class PostgreSqlProviderTests
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(
             () => provider.ExplainAsync(Profile(), "x", statement, -1, CancellationToken.None));
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => provider.ExecuteAsync(
             Profile(),
             "x",
-            new ExecutionRequest { Statements = [statement], SampleRows = 5 },
+            new ExecutionRequest { Statements = [statement], SampleRows = -1 },
             CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(() => provider.ExecuteWithConfirmationAsync(
             Profile(),

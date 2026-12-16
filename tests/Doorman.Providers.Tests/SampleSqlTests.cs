@@ -16,6 +16,11 @@ public sealed class SampleSqlTests
     private static OracleSamplePlan? Oracle(StatementKind kind, string text) =>
         OracleSampleSql.Plan(Statement(kind, text));
 
+    private static PostgreSqlSamplePlan? Postgres(StatementKind kind, string text) =>
+        PostgreSqlSampleSql.Plan(Statement(kind, text));
+
+    private static readonly PostgreSqlKeyColumn[] IdKey = [new("id", "integer")];
+
     [Theory]
     [InlineData(
         "UPDATE ITEMS SET NAME = N'z' WHERE ID = 1",
@@ -222,4 +227,208 @@ public sealed class SampleSqlTests
     [Fact]
     public void Oracle_after_query_needs_at_least_one_rowid() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => new OracleSamplePlan("T", null, null, true).AfterQuery(0));
+
+    // ---- PostgreSQL ----
+
+    [Fact]
+    public void Postgres_update_reads_its_condition_and_rereads_by_primary_key()
+    {
+        var plan = Postgres(StatementKind.Update, "UPDATE clientes SET ativo = false WHERE id = @id");
+
+        Assert.NotNull(plan);
+        Assert.Equal("clientes", plan.Target);
+        Assert.Null(plan.Alias);
+        Assert.Equal("id = @id", plan.Condition);
+        Assert.True(plan.HasAfter);
+        Assert.Equal(["ativo"], plan.SetColumns);
+        Assert.Equal(
+            "SELECT clientes.\"id\"::text, clientes.* FROM clientes WHERE (id = @id\n) LIMIT 5",
+            plan.BeforeQuery(5, IdKey));
+        Assert.Equal(
+            "SELECT clientes.\"id\"::text, clientes.* FROM clientes " +
+            "WHERE clientes.\"id\" IN (CAST($1 AS integer), CAST($2 AS integer))",
+            plan.AfterQuery(2, IdKey));
+    }
+
+    [Fact]
+    public void Postgres_composite_key_is_matched_as_a_row()
+    {
+        var plan = Postgres(StatementKind.Update, "UPDATE app.\"Pedidos\" AS p SET total = 0 WHERE p.total < 0");
+        PostgreSqlKeyColumn[] keys = [new("loja", "integer"), new("Numero", "\"char\"")];
+
+        Assert.NotNull(plan);
+        Assert.Equal(
+            "SELECT p.\"loja\"::text, p.\"Numero\"::text, p.* FROM app.\"Pedidos\" AS p WHERE (p.total < 0\n) LIMIT 3",
+            plan.BeforeQuery(3, keys));
+        Assert.Equal(
+            "SELECT p.\"loja\"::text, p.\"Numero\"::text, p.* FROM app.\"Pedidos\" AS p " +
+            "WHERE (p.\"loja\", p.\"Numero\") IN ((CAST($1 AS integer), CAST($2 AS \"char\")), " +
+            "(CAST($3 AS integer), CAST($4 AS \"char\")))",
+            plan.AfterQuery(2, keys));
+    }
+
+    [Theory]
+    [InlineData(
+        "UPDATE clientes c SET ativo = false WHERE c.id = 1",
+        "SELECT c.* FROM clientes AS c WHERE (c.id = 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE public.clientes SET ativo = false",
+        "SELECT public.clientes.* FROM public.clientes LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET nome = E'a\\' WHERE id = 2 --' WHERE id = 1",
+        "SELECT clientes.* FROM clientes WHERE (id = 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET nome = 'a WHERE b', extra = x::text WHERE id = 1 -- one row",
+        "SELECT clientes.* FROM clientes WHERE (id = 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET nome = (SELECT max(nome) FROM outros o WHERE o.id = clientes.id) WHERE id = 1",
+        "SELECT clientes.* FROM clientes WHERE (id = 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET ativo = a IS DISTINCT FROM b WHERE id IS NOT DISTINCT FROM 1",
+        "SELECT clientes.* FROM clientes WHERE (id IS NOT DISTINCT FROM 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET tags = ARRAY['a', 'b'], x = $1 WHERE id = 1 /* c */",
+        "SELECT clientes.* FROM clientes WHERE (id = 1\n) LIMIT 5")]
+    [InlineData(
+        "UPDATE clientes SET nome = 'x' WHERE dados #>> '{a}' = 'b'",
+        "SELECT clientes.* FROM clientes WHERE (dados #>> '{a}' = 'b'\n) LIMIT 5")]
+    public void Postgres_update_keeps_table_alias_and_condition_as_written(string text, string expected)
+    {
+        var plan = Postgres(StatementKind.Update, text);
+
+        Assert.NotNull(plan);
+        Assert.True(plan.HasAfter);
+        Assert.Equal(expected, plan.BeforeQuery(5, []));
+    }
+
+    [Theory]
+    [InlineData("UPDATE clientes SET nome = 'x' WHERE id = 1", new[] { "nome" })]
+    [InlineData("UPDATE clientes SET \"Nome\" = 'x', ID = ID + 1", new[] { "Nome", "id" })]
+    [InlineData("UPDATE clientes SET (a, \"B\") = (1, 2), c = DEFAULT", new[] { "a", "B", "c" })]
+    [InlineData("UPDATE clientes SET (a, b) = (SELECT 1, 2), c = f(1, 2)", new[] { "a", "b", "c" })]
+    [InlineData("UPDATE clientes SET tags[1] = 'x', ponto.x = 1, d = ARRAY[1, 2]", new[] { "tags", "ponto", "d" })]
+    [InlineData("UPDATE clientes SET a = b IS DISTINCT FROM c, id = 2", new[] { "a", "id" })]
+    public void Postgres_update_knows_the_columns_it_assigns(string text, string[] expected)
+    {
+        var plan = Postgres(StatementKind.Update, text);
+
+        Assert.NotNull(plan);
+        Assert.Equal(expected, plan.SetColumns);
+    }
+
+    [Fact]
+    public void Postgres_update_that_assigns_the_key_cannot_be_reread()
+    {
+        PostgreSqlKeyColumn[] keys = [new("loja", "integer"), new("id", "integer")];
+
+        Assert.True(Postgres(StatementKind.Update, "UPDATE t SET ID = ID + 1")!.AssignsAny(keys));
+        Assert.True(Postgres(StatementKind.Update, "UPDATE t SET (nome, loja) = ('x', 2)")!.AssignsAny(keys));
+        Assert.False(Postgres(StatementKind.Update, "UPDATE t SET \"ID\" = 1, nome = id::text")!.AssignsAny(keys));
+    }
+
+    [Theory]
+    [InlineData("DELETE FROM clientes WHERE id = 1", "SELECT clientes.* FROM clientes WHERE (id = 1\n) LIMIT 3")]
+    [InlineData("DELETE FROM clientes AS c WHERE c.id = 1", "SELECT c.* FROM clientes AS c WHERE (c.id = 1\n) LIMIT 3")]
+    [InlineData("delete from vendas.clientes", "SELECT vendas.clientes.* FROM vendas.clientes LIMIT 3")]
+    [InlineData(
+        "DELETE FROM clientes WHERE id = @id -- first\n   OR id = 2",
+        "SELECT clientes.* FROM clientes WHERE (id = @id -- first\n   OR id = 2\n) LIMIT 3")]
+    public void Postgres_delete_reads_the_rows_it_removes(string text, string expected)
+    {
+        var plan = Postgres(StatementKind.Delete, text);
+
+        Assert.NotNull(plan);
+        Assert.False(plan.HasAfter);
+        Assert.Empty(plan.SetColumns);
+        Assert.Equal(expected, plan.BeforeQuery(3, []));
+    }
+
+    [Theory]
+    [InlineData(StatementKind.Insert, "INSERT INTO clientes (id) VALUES (1)")]
+    [InlineData(StatementKind.Insert, "INSERT INTO clientes (id) VALUES (1) ON CONFLICT (id) DO UPDATE SET nome = 'x'")]
+    [InlineData(StatementKind.Merge, "MERGE INTO clientes c USING outros o ON c.id = o.id WHEN MATCHED THEN DELETE")]
+    [InlineData(StatementKind.Update, "WITH x AS (DELETE FROM outros RETURNING id) UPDATE clientes SET a = 1 WHERE id IN (SELECT id FROM x)")]
+    [InlineData(StatementKind.Delete, "WITH x AS (SELECT 1) DELETE FROM clientes")]
+    [InlineData(StatementKind.Update, "UPDATE ONLY clientes SET a = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes * SET a = 1")]
+    [InlineData(StatementKind.Delete, "DELETE FROM ONLY clientes WHERE id = 1")]
+    [InlineData(StatementKind.Delete, "DELETE FROM clientes * WHERE id = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes c SET a = o.a FROM outros o WHERE o.id = c.id")]
+    [InlineData(StatementKind.Delete, "DELETE FROM clientes c USING outros o WHERE o.id = c.id")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 1 WHERE id = 1 RETURNING *")]
+    [InlineData(StatementKind.Delete, "DELETE FROM clientes WHERE id = 1 RETURNING id")]
+    [InlineData(StatementKind.Delete, "DELETE FROM clientes RETURNING id")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 1 WHERE CURRENT OF cur")]
+    [InlineData(StatementKind.Update, "UPDATE db.app.clientes SET a = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 1 WHERE")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 1;")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = $$x WHERE id = 1$$ WHERE id = 2")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = $tag$x$tag$ WHERE id = 2")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 1 /* a /* nested */ WHERE id = 2 */ WHERE id = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = E'unterminated\\' WHERE id = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = 'x WHERE id = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET U&\"a\" = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a + 1 = 2")]
+    [InlineData(StatementKind.Update, "UPDATE clientes SET a = ARRAY[1, 2 WHERE id = 1")]
+    [InlineData(StatementKind.Update, "UPDATE clientes AS SET a = 1")]
+    [InlineData(StatementKind.Update, "UPDATE f(1) SET a = 1")]
+    [InlineData(StatementKind.Delete, "DELETE clientes WHERE id = 1")]
+    [InlineData(StatementKind.Delete, "UPDATE clientes SET a = 1")]
+    public void Postgres_gives_no_plan_when_unsure(StatementKind kind, string text) =>
+        Assert.Null(Postgres(kind, text));
+
+    [Fact]
+    public void Postgres_queries_need_rows_and_a_key()
+    {
+        var plan = new PostgreSqlSamplePlan("t", null, null, true, []);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => plan.BeforeQuery(0, IdKey));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plan.AfterQuery(0, IdKey));
+        Assert.Throws<ArgumentOutOfRangeException>(() => plan.AfterQuery(1, []));
+    }
+
+    [Fact]
+    public void Postgres_table_query_binds_the_target_and_keeps_the_type_modifier()
+    {
+        Assert.Contains("to_regclass($1)", PostgreSqlSamplePlan.TableQuery, StringComparison.Ordinal);
+        Assert.Contains("format_type(a.atttypid, a.atttypmod)", PostgreSqlSamplePlan.TableQuery, StringComparison.Ordinal);
+    }
+
+    // ---- tokenizer ----
+
+    [Theory]
+    [InlineData("a = E'x\\'y' b", 4)]
+    [InlineData("a = e'x''y\\\\' b", 4)]
+    [InlineData("a = $1 + $22", 5)]
+    [InlineData("a #> b", 4)]
+    [InlineData("x::text", 4)]
+    public void Tokenizer_reads_postgresql_strings_parameters_and_operators(string sql, int count)
+    {
+        var tokens = SampleSqlTokenizer.Tokenize(sql, DatabaseKind.PostgreSql);
+
+        Assert.NotNull(tokens);
+        Assert.Equal(count, tokens.Count);
+    }
+
+    [Theory]
+    [InlineData("a = $$x$$")]
+    [InlineData("a = $f$x$f$")]
+    [InlineData("a = $")]
+    [InlineData("/* a /* b */ c */")]
+    [InlineData("E'abc")]
+    [InlineData("E'abc\\'")]
+    public void Tokenizer_gives_up_on_what_postgresql_reads_differently(string sql) =>
+        Assert.Null(SampleSqlTokenizer.Tokenize(sql, DatabaseKind.PostgreSql));
+
+    [Fact]
+    public void Tokenizer_keeps_oracle_quoting_out_of_postgresql()
+    {
+        // q'[...]' is an Oracle string; in PostgreSQL it is a name followed by an ordinary string.
+        var postgres = SampleSqlTokenizer.Tokenize("q'[a]'", DatabaseKind.PostgreSql);
+        var oracle = SampleSqlTokenizer.Tokenize("q'[a]'", DatabaseKind.Oracle);
+
+        Assert.Equal(2, postgres!.Count);
+        Assert.Single(oracle!);
+    }
 }

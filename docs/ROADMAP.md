@@ -495,7 +495,8 @@ Commit: `Aprovação para consultas com muitas linhas estimadas`.
   com aspas; `DO` e funções = código; `COPY` e `SET ROLE`/`SET SESSION AUTHORIZATION` bloqueados;
   `FOR UPDATE/SHARE` = trava; `SELECT INTO` cria tabela; `dblink`/FDW = outro banco.
 - Leitura: `SET TRANSACTION READ ONLY`. Plano: `EXPLAIN (FORMAT TEXT)`. Metadados por `information_schema` e
-  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`; estimativa pelo plano; amostra por `RETURNING`.
+  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`; estimativa pelo plano; amostra lida antes com o
+  WHERE e relida pela chave primária depois (`PostgreSqlWriteSampler`, leituras em savepoint).
 - Editor: host, porta, banco; SSL por `ExtraOptions`. Formatos e colar string (URI `postgresql://`).
 - Testes de integração pulados sem servidor; na CI, verificar se a imagem Windows tem PostgreSQL instalado e
   subir o serviço, senão pular.
