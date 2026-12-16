@@ -470,6 +470,26 @@ Fonte de SQL: Cascadia Mono.
    espaços e quebras (cláusulas em linhas próprias, subconsultas recuadas), confere os tokens e desiste se mudar
    algo. **Salvar como consulta** abre o editor de consultas salvas preenchido; nas consultas salvas, **Abrir no
    Console** abre uma aba com o SQL e a conexão.
+   **Grade (4.2)**: a grade edita quando o resultado vem de uma tabela só — `SelectSourceReader` (SqlAnalysis) exige
+   um SELECT sem JOIN, vírgula no FROM, subconsulta/função no FROM, objeto remoto, WITH, GROUP BY/HAVING, DISTINCT,
+   UNION/INTERSECT/EXCEPT/MINUS, agregação ou função de janela — e `ConsoleService.PrepareEditAsync` confere, como
+   usuário principal e sem registrar no histórico, que é tabela (não view), tem chave primária e a chave inteira está
+   nas colunas (pelo nome, com `*` expandido; apelido de outra coluna ou expressão não conta), sem máscara e de tipo
+   exato. Fora disso a grade fica somente leitura com o motivo curto. Não editáveis: LOB/texto longo, binário,
+   rowversion, calculadas, identidade (o banco preenche no INSERT), tipos sem mapeamento e colunas mascaradas
+   (identidade e calculadas vêm de `sys.columns`/`all_tab_cols`/`pg_attribute`). Alterar célula, **Incluir linha**
+   e **Excluir linha** ficam pendentes e marcados; Enter/F2/digitar edita, **Definir NULL** (Ctrl+0) grava NULL
+   explícito; números e datas em pt-BR, conferidos antes de salvar (o erro marca a célula). **Revisar e salvar**
+   mostra o SQL (`DELETE`, depois `UPDATE` só das colunas alteradas, depois `INSERT` só das preenchidas; `WHERE` pela
+   chave; nomes entre `[]`/`""`; valores sempre parâmetros, chaves tiradas do resultado guardado no app, nunca da
+   página); **Descartar** limpa. Salvar roda numa transação pelo `ConsoleService`, com o usuário de escrita se
+   houver, depois da confirmação de produção (4.0); cada instrução tem de afetar exatamente 1 linha, senão tudo volta
+   e a linha é marcada. Depois de salvar, a mesma leitura roda de novo (mesmos parâmetros, ao menos as linhas que
+   havia), para mostrar identidade, padrões e gatilhos. **Revelar** (cabeçalho da coluna mascarada) pede confirmação,
+   registra pelo `RecordReveal` e relê com a coluna aberta naquela aba; a chave mascarada só edita depois. **Copiar
+   como INSERT** (seleção ou tudo) usa literais, sem colunas geradas, mascaradas, LOB ou binárias. Mensagens da
+   ponte: `result-edit`, `edit-invalid`, `edit-saved` (app → página); `edit-save` (em partes, com token), `reveal`,
+   `copy-insert` (página → app).
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).

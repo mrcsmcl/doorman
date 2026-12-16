@@ -7,6 +7,7 @@
   --stroke: #e5e5e5;
   --accent: #005fb8;
   --selected: #cce4f7;
+  --changed: #fff4ce;
   --error: #c42b1c;
   --dev: #0f7b0f;
   --staging: #9d5d00;
@@ -22,6 +23,7 @@
   --stroke: #3d3d3d;
   --accent: #60cdff;
   --selected: #264f78;
+  --changed: #4a3f12;
   --error: #ff99a4;
   --dev: #6ccb5f;
   --staging: #fce100;
@@ -245,4 +247,114 @@ body {
   background: var(--stroke);
   font-weight: 400;
   font-size: 11px;
+}
+
+.results-edit {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+.results-edit.has-pending {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.results-group {
+  display: inline-flex;
+  gap: 8px;
+  padding-right: 8px;
+  border-right: 1px solid var(--stroke);
+}
+
+.results-bar button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.grid-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grid-head-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid-key .grid-head-name {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.grid-locked {
+  color: var(--text-secondary);
+}
+
+.grid-reveal {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--accent);
+  font: 400 11px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.grid-reveal:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.grid-focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.grid-changed {
+  background: var(--changed);
+}
+
+.grid-default {
+  background: var(--surface-alt);
+}
+
+.grid-inserted .grid-number {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.grid-deleted .grid-cell:not(.grid-number) {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.grid-deleted .grid-number {
+  color: var(--error);
+}
+
+.grid-invalid,
+.grid-row-invalid .grid-number {
+  outline: 2px solid var(--error);
+  outline-offset: -2px;
+}
+
+.grid-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  margin: 1px 0;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  outline: none;
 }

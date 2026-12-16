@@ -151,6 +151,86 @@ public sealed class ConsoleBridgeTests
     }
 
     [Fact]
+    public void Edit_save_carries_the_changes()
+    {
+        const string json = """{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":2,"changes":[{"op":"update","row":3,"cells":[[1,"ação"],[2,null]]},{"op":"delete","row":4,"cells":[]},{"op":"insert","row":0,"cells":[[0,"7"]]}]}}""";
+
+        Assert.True(ConsoleBridge.TryParse(json, out var message, out var error, out _), error);
+
+        var save = Assert.IsType<ConsolePageEditSave>(message);
+        Assert.Equal(("t1", "r1", "e1", 0, 2), (save.Tab, save.Result, save.Token, save.Part, save.Parts));
+        Assert.Equal(ConsoleChangeKind.Update, save.Changes[0].Kind);
+        Assert.Equal(3, save.Changes[0].Row);
+        Assert.Equal([new ConsoleCellChange(1, "ação"), new ConsoleCellChange(2, null)], save.Changes[0].Cells);
+        Assert.Equal(ConsoleChangeKind.Delete, save.Changes[1].Kind);
+        Assert.Empty(save.Changes[1].Cells);
+        Assert.Equal(ConsoleChangeKind.Insert, save.Changes[2].Kind);
+    }
+
+    [Fact]
+    public void Reveal_and_copy_insert_are_accepted()
+    {
+        Assert.True(ConsoleBridge.TryParse("""{"v":1,"type":"reveal","payload":{"tab":"t1","result":"r1","column":2}}""", out var message, out _, out _));
+        Assert.Equal(new ConsolePageReveal(null, "t1", "r1", 2), message);
+        Assert.True(ConsoleBridge.TryParse("""{"v":1,"type":"copy-insert","payload":{"tab":"t1","result":"r1","from":0,"to":9}}""", out message, out _, out _));
+        Assert.Equal(new ConsolePageCopyInsert(null, "t1", "r1", 0, 9), message);
+    }
+
+    [Theory]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":1,"parts":1,"changes":[{"op":"delete","row":0,"cells":[]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e 1","part":0,"parts":1,"changes":[{"op":"delete","row":0,"cells":[]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"merge","row":0,"cells":[]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"delete","row":0,"cells":[[1,"x"]]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":-1,"cells":[[1,"x"]]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":0,"cells":[[1,2]]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":0,"cells":[[-1,"x"]]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":0,"cells":[[1,"x","y"]]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":0,"cells":[{"column":1}]}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","token":"e1","part":0,"parts":1,"changes":[{"op":"update","row":0,"cells":[],"sql":"DROP"}]}}""")]
+    [InlineData("""{"v":1,"type":"edit-save","payload":{"tab":"t1","result":"r1","part":0,"parts":1,"changes":[{"op":"delete","row":0,"cells":[]}]}}""")]
+    [InlineData("""{"v":1,"type":"reveal","payload":{"tab":"t1","result":"r1","column":"NOME"}}""")]
+    [InlineData("""{"v":1,"type":"reveal","payload":{"tab":"t1","result":"r1","column":-1}}""")]
+    [InlineData("""{"v":1,"type":"copy-insert","payload":{"tab":"t1","result":"r1","from":5,"to":4}}""")]
+    [InlineData("""{"v":1,"type":"copy-insert","payload":{"tab":"t1","result":"r1","from":0}}""")]
+    public void Invalid_edit_messages_are_refused(string json)
+    {
+        Assert.False(ConsoleBridge.TryParse(json, out var message, out _, out _));
+        Assert.Null(message);
+    }
+
+    [Fact]
+    public void A_value_longer_than_the_limit_is_refused()
+    {
+        var json = "{\"v\":1,\"type\":\"edit-save\",\"payload\":{\"tab\":\"t1\",\"result\":\"r1\",\"token\":\"e1\",\"part\":0,\"parts\":1,\"changes\":[{\"op\":\"update\",\"row\":0,\"cells\":[[1,\""
+            + new string('a', ConsoleEditSql.MaxValueLength + 1) + "\"]]}]}}";
+
+        Assert.False(ConsoleBridge.TryParse(json, out _, out _, out _));
+    }
+
+    [Fact]
+    public void Edit_host_messages_have_the_documented_shapes()
+    {
+        Assert.Equal(
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e1","editable":true,"reason":"","insert":true,"columns":["integer","masked"],"keys":[0]}}""",
+            ConsoleBridge.Serialize(new ConsoleHostResultEdit(null, "t1", "r1", "e1", true, "", true, ["integer", "masked"], [0])));
+        Assert.Equal(
+            """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":2,"column":-1,"text":"Linha n\u00E3o encontrada."}}""",
+            ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", 2, -1, "Linha não encontrada.")));
+        Assert.Equal(
+            """{"v":1,"type":"edit-saved","payload":{"tab":"t1","result":"r1"}}""",
+            ConsoleBridge.Serialize(new ConsoleHostEditSaved(null, "t1", "r1")));
+    }
+
+    [Fact]
+    public void Edit_host_messages_with_unknown_codes_or_keys_are_not_sent()
+    {
+        Assert.Throws<ArgumentException>(() => ConsoleBridge.Serialize(new ConsoleHostResultEdit(null, "t1", "r1", "e1", true, "", false, ["html"], [])));
+        Assert.Throws<ArgumentException>(() => ConsoleBridge.Serialize(new ConsoleHostResultEdit(null, "t1", "r1", "e1", true, "", false, ["integer"], [1])));
+        Assert.Throws<ArgumentException>(() => ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", -1, 0, "x")));
+    }
+
+    [Fact]
     public void Host_message_with_an_invalid_id_is_not_sent()
     {
         Assert.Throws<ArgumentException>(() => ConsoleBridge.Serialize(new ConsoleHostEcho("bad id", "x")));

@@ -595,6 +595,181 @@ public sealed class ConsoleServiceTests
         Assert.True(fx.Service.IsWrite("not sql", DatabaseKind.Oracle));
     }
 
+    private static readonly TableDescription Clientes = new()
+    {
+        Schema = "VENDAS",
+        Name = "CLIENTES",
+        Type = "TABLE",
+        Columns =
+        [
+            new ColumnDescription { Name = "ID", DataType = "NUMBER", Scale = 0 },
+            new ColumnDescription { Name = "NOME", DataType = "VARCHAR2", Length = 60 },
+        ],
+        PrimaryKey = ["ID"],
+    };
+
+    private static readonly QueryResult ClientesRows = new()
+    {
+        Columns = [new ColumnInfo("ID", "NUMBER"), new ColumnInfo("NOME", "VARCHAR2")],
+        Rows = [[1m, "Ana"], [2m, "Bia"]],
+    };
+
+    private static async Task<(ConsoleEditPlan Plan, ConsoleEditBatch Batch)> PrepareTwoUpdates(Fixture fx, ConnectionProfile profile)
+    {
+        fx.Provider.Description = Clientes;
+        var plan = await fx.Service.PrepareEditAsync(
+            profile.Id, new ConsoleEditSource("CLIENTES", [ConsoleEditSourceItem.Star]), ClientesRows, default);
+        Assert.True(plan.CanEdit, plan.Refusal.ToString());
+        var build = ConsoleEditSql.Build(
+            plan,
+            ClientesRows,
+            [
+                new ConsoleRowChange(ConsoleChangeKind.Update, 0, [new(1, "Valor secreto A")]),
+                new ConsoleRowChange(ConsoleChangeKind.Update, 1, [new(1, "Valor secreto B")]),
+            ],
+            System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+        fx.Provider.Calls.Clear();
+        fx.Provider.Requests.Clear();
+        fx.History.Clear();
+        return (plan, build.Batch!);
+    }
+
+    private static ExecutionResult Affected(params int[] rows) => new()
+    {
+        Statements = rows.Select((count, index) => new StatementResult { Index = index, Kind = StatementKind.Update, AffectedRows = count }).ToArray(),
+    };
+
+    [Fact]
+    public async Task Prepare_edit_describes_as_the_main_user_and_records_nothing()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        fx.Provider.Description = Clientes;
+
+        var plan = await fx.Service.PrepareEditAsync(
+            profile.Id, new ConsoleEditSource("CLIENTES", [ConsoleEditSourceItem.Star]), ClientesRows, default);
+
+        Assert.True(plan.CanEdit);
+        Assert.Equal([0], plan.Key);
+        Assert.Equal(["CLIENTES"], fx.Provider.DescribeCalls);
+        Assert.All(fx.Provider.Calls, call => Assert.Equal(MainUser, call.Profile.Username));
+        Assert.All(fx.Provider.Requests, request => Assert.True(request.ReadOnly));
+        Assert.Empty(fx.History.Entries);
+    }
+
+    [Fact]
+    public async Task Prepare_edit_refuses_when_locked_unknown_or_missing()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var source = new ConsoleEditSource("CLIENTES", [ConsoleEditSourceItem.Star]);
+
+        Assert.Equal(ConsoleEditRefusal.UnknownConnection, (await fx.Service.PrepareEditAsync(Guid.NewGuid(), source, ClientesRows, default)).Refusal);
+        Assert.Equal(ConsoleEditRefusal.TableNotFound, (await fx.Service.PrepareEditAsync(profile.Id, source, ClientesRows, default)).Refusal);
+        fx.Vault.State = VaultState.Locked;
+        Assert.Equal(ConsoleEditRefusal.VaultLocked, (await fx.Service.PrepareEditAsync(profile.Id, source, ClientesRows, default)).Refusal);
+    }
+
+    [Fact]
+    public async Task Saving_edits_runs_one_transaction_as_the_write_user_and_keeps_no_values()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var (plan, batch) = await PrepareTwoUpdates(fx, profile);
+        fx.Provider.Result = Affected(1, 1);
+
+        var result = await fx.Service.SaveEditsAsync(plan, batch, default);
+
+        Assert.True(result.IsSuccess);
+        var call = Assert.Single(fx.Provider.Calls, call => call.Method == nameof(FakeProvider.ExecuteWithConfirmationAsync));
+        Assert.Equal(WriteUser, call.Profile.Username);
+        Assert.Equal(WritePassword, call.Password);
+        var request = Assert.Single(fx.Provider.Requests);
+        Assert.False(request.ReadOnly);
+        Assert.Equal(batch.Statements, request.Statements);
+        Assert.Equal("Valor secreto A", request.Parameters["p1"]);
+        Assert.True(fx.Provider.LastConfirmation);
+
+        var entry = Assert.Single(fx.History.Entries);
+        Assert.Equal(RequestOrigin.Console, entry.Origin);
+        Assert.Equal(RequestOutcome.Executed, entry.Outcome);
+        Assert.Equal(2, entry.AffectedRows);
+        Assert.DoesNotContain("secreto", EveryText(entry), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    public async Task A_statement_that_does_not_touch_exactly_one_row_rolls_everything_back(int rows)
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var (plan, batch) = await PrepareTwoUpdates(fx, profile);
+        fx.Provider.Result = Affected(1, rows);
+
+        var result = await fx.Service.SaveEditsAsync(plan, batch, default);
+
+        Assert.False(result.IsSuccess);
+        Assert.False(fx.Provider.LastConfirmation);
+        Assert.Equal(1, result.FailedChange);
+        Assert.Equal(rows, result.FailedRows);
+        Assert.Equal(RequestOutcome.Failed, Assert.Single(fx.History.Entries).Outcome);
+    }
+
+    [Fact]
+    public async Task The_failed_row_is_the_change_sent_not_the_statement_run()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var (plan, _) = await PrepareTwoUpdates(fx, profile);
+
+        // Sent as [insert, update]; run as [update, insert].
+        var batch = ConsoleEditSql.Build(
+            plan,
+            ClientesRows,
+            [
+                new ConsoleRowChange(ConsoleChangeKind.Insert, 0, [new(0, "3"), new(1, "Caio")]),
+                new ConsoleRowChange(ConsoleChangeKind.Update, 0, [new(1, "Ana Maria")]),
+            ],
+            System.Globalization.CultureInfo.GetCultureInfo("pt-BR")).Batch!;
+        Assert.Equal([1, 0], batch.Changes);
+        fx.Provider.Result = Affected(1, 0);
+
+        var result = await fx.Service.SaveEditsAsync(plan, batch, default);
+
+        Assert.Equal(0, result.FailedChange);
+        Assert.Equal(0, result.FailedRows);
+    }
+
+    [Fact]
+    public async Task Production_edits_denied_run_nothing()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection(EnvironmentKind.Production);
+        var (plan, batch) = await PrepareTwoUpdates(fx, profile);
+        fx.Confirmer.Answer = false;
+
+        var result = await fx.Service.SaveEditsAsync(plan, batch, default);
+
+        Assert.Equal(BlockReason.ApprovalDenied, result.Reason);
+        Assert.Equal(batch.Sql, Assert.Single(fx.Confirmer.Asked).Sql);
+        Assert.Empty(fx.Provider.Calls);
+        Assert.Equal(RequestOutcome.Denied, Assert.Single(fx.History.Entries).Outcome);
+    }
+
+    [Fact]
+    public async Task A_refused_plan_saves_nothing()
+    {
+        var fx = new Fixture();
+        var profile = fx.AddConnection();
+        var (plan, batch) = await PrepareTwoUpdates(fx, profile);
+
+        var result = await fx.Service.SaveEditsAsync(plan with { Refusal = ConsoleEditRefusal.NoPrimaryKey }, batch, default);
+
+        Assert.Equal(BlockReason.StatementNotAllowed, result.Reason);
+        Assert.Empty(fx.Provider.Calls);
+    }
+
     private static string? Decrypt(byte[]? data) =>
         data is null ? null : Encoding.UTF8.GetString(data, 4, data.Length - 4);
 
