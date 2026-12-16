@@ -109,4 +109,6 @@ internal sealed class JsonSettingsDto
     public DateTimeOffset? LastAutoBackupAt { get; set; }
     public int? GrantMinutes { get; set; }
     public string? Language { get; set; }
+    public int? ConsoleMaxRows { get; set; }
+    public int? ConsoleTimeoutSeconds { get; set; }
 }

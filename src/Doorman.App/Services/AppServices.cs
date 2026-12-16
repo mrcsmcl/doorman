@@ -109,6 +109,11 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IQueryGateway, QueryGateway>();
         services.AddSingleton<IMcpServer, DoormanMcpServer>();
 
+        // SQL Console: owner-only, in the app, never over MCP
+        services.AddSingleton<IConsoleWriteConfirmer, ConsoleWriteConfirmer>();
+        services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
+        services.AddSingleton<ConsoleService>();
+
         // Backup: full file (collect and restore) and the daily copy of the database
         services.AddSingleton<BackupManager>();
         services.AddSingleton<AutoBackupService>();
@@ -138,6 +143,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<PermissionsViewModel>();
         services.AddTransient<ClientsViewModel>();
         services.AddTransient<SavedQueriesViewModel>();
+        services.AddTransient<ConsoleViewModel>();
         services.AddTransient<ActivityViewModel>();
         services.AddTransient<HistoryViewModel>();
         services.AddTransient<SettingsViewModel>();

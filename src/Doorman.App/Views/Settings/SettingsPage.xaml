@@ -165,6 +165,27 @@
             IsOn="{x:Bind ViewModel.NotifyBlockedRequests, Mode=TwoWay}" />
       </toolkit:SettingsCard>
 
+      <!-- Console -->
+      <TextBlock x:Uid="/Settings/SectionConsole" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/ConsoleMaxRows">
+        <ComboBox
+            Width="200"
+            ItemsSource="{x:Bind ViewModel.ConsoleMaxRowsChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.ConsoleMaxRows, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/ConsoleTimeout">
+        <ComboBox
+            Width="200"
+            ItemsSource="{x:Bind ViewModel.ConsoleTimeoutChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.ConsoleTimeoutSeconds, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
       <!-- Histórico -->
       <TextBlock x:Uid="/Settings/SectionHistory" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
 

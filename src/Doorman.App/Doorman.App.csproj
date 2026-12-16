@@ -37,6 +37,8 @@
 
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Console page (WebView2, mapped to https://console.doorman/): copied to the output and the publish folder, so the MSI harvest takes it. -->
+    <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

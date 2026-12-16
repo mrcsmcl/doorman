@@ -11,10 +11,15 @@ internal static class ColumnMasker
     /// <summary>
     /// Returns a masked copy of <paramref name="result"/>, with <see cref="QueryResult.MaskedColumns"/> filled:
     /// columns masked by name, then (when <paramref name="valueKinds"/> is set) values masked by their content
-    /// in the remaining columns. Columns where some value was masked by content are listed too.
+    /// in the remaining columns. Columns where some value was masked by content are listed too. Columns named in
+    /// <paramref name="revealed"/> (compared with the set's own comparer; the Console's "Revelar") are left as they are,
+    /// by name and by content; the AI path never passes it.
     /// </summary>
     public static QueryResult Apply(
-        QueryResult result, IReadOnlyList<string> patterns, SensitiveValueKind valueKinds = SensitiveValueKind.None)
+        QueryResult result,
+        IReadOnlyList<string> patterns,
+        SensitiveValueKind valueKinds = SensitiveValueKind.None,
+        IReadOnlySet<string>? revealed = null)
     {
         var maskedIndexes = new List<int>();
         var maskedNames = new List<string>();
@@ -22,6 +27,13 @@ internal static class ColumnMasker
         for (var i = 0; i < result.Columns.Count; i++)
         {
             var name = result.Columns[i].Name;
+            if (revealed is not null && revealed.Contains(name))
+            {
+                // Treated like a column masked by name, so content masking skips it too, but nothing is replaced.
+                isByName[i] = true;
+                continue;
+            }
+
             if (IsMasked(name, patterns))
             {
                 isByName[i] = true;

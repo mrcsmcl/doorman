@@ -11,9 +11,10 @@ public sealed class SchemaV3Tests : IDisposable
 
     public void Dispose() => _test.Dispose();
 
-    /// <summary>Removes everything migration 3 added, turning the file into a version 2 database.</summary>
+    /// <summary>Removes everything migrations 3 and later added, turning the file into a version 2 database.</summary>
     internal static void DropVersion3(TestDatabase test)
     {
+        SchemaV4Tests.DropVersion4(test);
         test.Execute("ALTER TABLE connections DROP COLUMN tns_alias");
         test.Execute("ALTER TABLE connections DROP COLUMN write_username");
         test.Execute("ALTER TABLE connections DROP COLUMN write_password");
@@ -25,9 +26,9 @@ public sealed class SchemaV3Tests : IDisposable
     }
 
     [Fact]
-    public void FreshDatabase_IsAtVersionThree()
+    public void FreshDatabase_IsAtCurrentVersion()
     {
-        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(4L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Fact]
@@ -250,7 +251,7 @@ public sealed class SchemaV3Tests : IDisposable
         var reopened = new DoormanDatabase(_test.Database.Path);
         reopened.Initialize();
 
-        Assert.Equal(3L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(4L, _test.Scalar("SELECT version FROM schema_version"));
         var loadedProfile = new SqliteConnectionRepository(reopened).GetById(profile.Id)!;
         Assert.Equal("VENDAS Dev", loadedProfile.Name);
         Assert.Equal(profile.DataSource, loadedProfile.DataSource);

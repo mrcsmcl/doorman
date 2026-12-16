@@ -79,6 +79,24 @@
   <data name="NotifyBlocked.Header" xml:space="preserve">
     <value>Avisar quando um pedido for bloqueado</value>
   </data>
+  <data name="SectionConsole.Text" xml:space="preserve">
+    <value>Console</value>
+  </data>
+  <data name="ConsoleMaxRows.Header" xml:space="preserve">
+    <value>Máximo de linhas por resultado</value>
+  </data>
+  <data name="ConsoleMaxRows.Description" xml:space="preserve">
+    <value>Só no Console; as IAs seguem o limite de cada conexão.</value>
+  </data>
+  <data name="ConsoleTimeout.Header" xml:space="preserve">
+    <value>Tempo máximo de execução</value>
+  </data>
+  <data name="ConsoleRowsCount" xml:space="preserve">
+    <value>{0} linhas</value>
+  </data>
+  <data name="SecondsCount" xml:space="preserve">
+    <value>{0} segundos</value>
+  </data>
   <data name="SectionHistory.Text" xml:space="preserve">
     <value>Histórico</value>
   </data>
