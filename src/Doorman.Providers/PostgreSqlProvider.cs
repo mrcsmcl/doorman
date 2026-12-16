@@ -29,7 +29,8 @@ public sealed partial class PostgreSqlProvider : IDatabaseProvider
         ReadOnlyStatement: "SET TRANSACTION READ ONLY",
         ReadCell: PostgreSqlValues.ReadCell,
         ProcedureResultSets: true,
-        CancelTruncatedReads: false);
+        CancelTruncatedReads: false,
+        Sampler: PostgreSqlWriteSampler.Instance);
 
     /// <summary>Options with their own field: the address (DataSource is "host[:port]") and the credentials.</summary>
     internal static readonly HashSet<string> OwnFields = new(StringComparer.OrdinalIgnoreCase)
