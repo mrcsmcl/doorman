@@ -19,6 +19,22 @@ internal static class ReferenceCollector
         "OPENQUERY", "OPENROWSET", "OPENDATASOURCE",
     };
 
+    /// <summary>PostgreSQL words between INTO and the new table's name (SELECT ... INTO TEMP TABLE t).</summary>
+    private static readonly HashSet<string> PostgreSqlIntoOptions = new(StringComparer.Ordinal)
+    {
+        "TEMP", "TEMPORARY", "UNLOGGED", "TABLE",
+    };
+
+    /// <summary>PostgreSQL object kinds after ON in DDL (GRANT ... ON TABLE t, COMMENT ON COLUMN t.c): not names.</summary>
+    private static readonly HashSet<string> PostgreSqlObjectKinds = new(StringComparer.Ordinal)
+    {
+        "ALL", "TABLE", "TABLES", "VIEW", "MATERIALIZED", "FOREIGN", "SEQUENCE", "SEQUENCES", "SCHEMA", "FUNCTION",
+        "FUNCTIONS", "PROCEDURE", "PROCEDURES", "ROUTINE", "ROUTINES", "COLUMN", "TYPE", "TYPES", "DOMAIN", "DATABASE",
+        "LARGE", "INDEX", "TRIGGER", "CONSTRAINT", "POLICY", "RULE", "EXTENSION", "ROLE", "LANGUAGE", "TABLESPACE",
+        "SERVER", "AGGREGATE", "OPERATOR", "COLLATION", "CONVERSION", "EVENT", "PUBLICATION", "SUBSCRIPTION",
+        "STATISTICS", "TEXT", "TRANSFORM", "CAST", "ACCESS",
+    };
+
     /// <summary>
     /// Collects names that follow FROM, JOIN, APPLY, INTO, USING, UPDATE, DELETE, MERGE, TABLE, VIEW and
     /// (for DDL) ON / RENAME ... TO, plus comma-separated tables in a FROM list. Distinct, in order of
@@ -60,6 +76,29 @@ internal static class ReferenceCollector
                     CollectFromList(t, i + 1, end, dialect, Add);
                     break;
 
+                case "INTO" when dialect == DatabaseKind.PostgreSql:
+                    int target = i + 1;
+                    while (target < end && t[target].Kind == TokenKind.Word && PostgreSqlIntoOptions.Contains(t[target].Upper))
+                    {
+                        target++;
+                    }
+
+                    Add(ParseName(t, target, end, dialect, out _));
+                    break;
+
+                case "USING" when dialect == DatabaseKind.PostgreSql:
+                    // DELETE ... USING a, b and MERGE ... USING s are table lists; in DDL USING names a method.
+                    if (!isDdl)
+                    {
+                        CollectFromList(t, i + 1, end, dialect, Add);
+                    }
+
+                    break;
+
+                case "TRUNCATE" when dialect == DatabaseKind.PostgreSql && i == first:
+                    CollectNameList(t, WordAt(t, i + 1, end, "TABLE") ? i + 2 : i + 1, end, dialect, Add);
+                    break;
+
                 case "JOIN":
                 case "APPLY":
                 case "INTO":
@@ -91,13 +130,20 @@ internal static class ReferenceCollector
 
                     break;
 
+                case "TABLE" when dialect == DatabaseKind.PostgreSql:
+                case "VIEW" when dialect == DatabaseKind.PostgreSql:
+                    // DROP TABLE a, b and TRUNCATE TABLE a, b name several tables.
+                    CollectNameList(t, SkipIfExists(t, i + 1, end), end, dialect, Add);
+                    break;
+
                 case "TABLE":
                 case "VIEW":
                     Add(ParseName(t, SkipIfExists(t, i + 1, end), end, dialect, out _));
                     break;
 
                 case "ON":
-                    if (isDdl)
+                    if (isDdl && !(dialect == DatabaseKind.PostgreSql && i + 1 < end && t[i + 1].Kind == TokenKind.Word
+                        && PostgreSqlObjectKinds.Contains(t[i + 1].Upper)))
                     {
                         Add(ParseName(t, i + 1, end, dialect, out _));
                     }
@@ -125,13 +171,58 @@ internal static class ReferenceCollector
         return result;
     }
 
-    /// <summary>Normalizes an identifier token: quotes and brackets removed, Oracle unquoted names upper-cased.</summary>
+    /// <summary>
+    /// Normalizes an identifier token: quotes and brackets removed, Oracle unquoted names upper-cased, PostgreSQL
+    /// unquoted names lower-cased (ASCII letters only, as the server folds them).
+    /// </summary>
     public static string NormalizeIdentifier(Token token, DatabaseKind dialect) => token.Kind switch
     {
         TokenKind.QuotedIdentifier => token.Value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal),
         TokenKind.BracketIdentifier => token.Value[1..^1].Replace("]]", "]", StringComparison.Ordinal),
-        _ => dialect == DatabaseKind.Oracle ? token.Upper : token.Value,
+        _ => dialect switch
+        {
+            DatabaseKind.Oracle => token.Upper,
+            DatabaseKind.PostgreSql => AsciiLower(token.Value),
+            _ => token.Value,
+        },
     };
+
+    private static string AsciiLower(string value) =>
+        string.Create(value.Length, value, static (span, source) =>
+        {
+            for (int k = 0; k < source.Length; k++)
+            {
+                span[k] = char.IsAsciiLetterUpper(source[k]) ? (char)(source[k] + 32) : source[k];
+            }
+        });
+
+    /// <summary>Names separated by commas: "a, b, c".</summary>
+    private static void CollectNameList(IReadOnlyList<Token> t, int start, int end, DatabaseKind dialect, Action<string?> add)
+    {
+        int j = start;
+        while (true)
+        {
+            string? name = ParseName(t, j, end, dialect, out j);
+            if (name is null)
+            {
+                return;
+            }
+
+            add(name);
+            if (j < end && t[j].IsPunctuation('*'))
+            {
+                j++; // PostgreSQL "name *" (descendant tables)
+            }
+
+            if (j + 1 < end && t[j].IsPunctuation(','))
+            {
+                j++;
+                continue;
+            }
+
+            return;
+        }
+    }
 
     private static void CollectFromList(IReadOnlyList<Token> t, int start, int end, DatabaseKind dialect, Action<string?> add)
     {
@@ -187,6 +278,11 @@ internal static class ReferenceCollector
     private static string? ParseName(IReadOnlyList<Token> t, int start, int end, DatabaseKind dialect, out int next)
     {
         next = start;
+        if (dialect == DatabaseKind.PostgreSql && start < end && t[start].IsWord("ONLY"))
+        {
+            start++; // FROM ONLY t, UPDATE ONLY t: ONLY excludes the child tables
+        }
+
         if (start >= end || !t[start].IsIdentifier)
         {
             return null;

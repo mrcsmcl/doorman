@@ -18,7 +18,10 @@ internal readonly record struct Chunk(int FirstToken, int EndToken, int TextStar
     public bool IsEmpty => EndToken <= FirstToken;
 }
 
-/// <summary>Separates statements: ';' at depth 0, Oracle '/' lines and blocks, SQL Server GO batches.</summary>
+/// <summary>
+/// Separates statements: ';' at depth 0, Oracle '/' lines and blocks, SQL Server GO batches. PostgreSQL has only
+/// ';' (code bodies are dollar-quoted strings, so their ';' are inside one token).
+/// </summary>
 internal static class StatementSplitter
 {
     private static readonly HashSet<string> ProceduralBatchWords = new(StringComparer.Ordinal)
@@ -26,8 +29,32 @@ internal static class StatementSplitter
         "DECLARE", "IF", "WHILE", "PRINT", "THROW", "RAISERROR",
     };
 
-    public static List<Chunk> Split(string sql, IReadOnlyList<Token> tokens, DatabaseKind dialect) =>
-        dialect == DatabaseKind.Oracle ? SplitOracle(sql, tokens) : SplitSqlServer(sql, tokens);
+    public static List<Chunk> Split(string sql, IReadOnlyList<Token> tokens, DatabaseKind dialect) => dialect switch
+    {
+        DatabaseKind.Oracle => SplitOracle(sql, tokens),
+        DatabaseKind.PostgreSql => SplitOnSemicolons(sql, tokens),
+        _ => SplitSqlServer(sql, tokens),
+    };
+
+    /// <summary>Plain statements separated by ';' at depth 0.</summary>
+    private static List<Chunk> SplitOnSemicolons(string sql, IReadOnlyList<Token> t)
+    {
+        var chunks = new List<Chunk>();
+        int first = 0;
+        int textStart = 0;
+        for (int k = 0; k < t.Count; k++)
+        {
+            if (t[k].Kind == TokenKind.Semicolon && t[k].Depth == 0)
+            {
+                chunks.Add(new Chunk(first, k, textStart, t[k].Start, ChunkKind.Plain));
+                textStart = t[k].End;
+                first = k + 1;
+            }
+        }
+
+        chunks.Add(new Chunk(first, t.Count, textStart, sql.Length, ChunkKind.Plain));
+        return chunks;
+    }
 
     private static List<Chunk> SplitOracle(string sql, IReadOnlyList<Token> t)
     {

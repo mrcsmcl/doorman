@@ -19,9 +19,14 @@ internal static class ConnectionOptions
 
     /// <summary>
     /// Copies the options into <paramref name="target"/>. Throws <see cref="InvalidOperationException"/> naming the
-    /// key (never the value) when one is refused or not known to the builder.
+    /// key (never the value) when one is refused or not known to the builder. <paramref name="ownFields"/> and
+    /// <paramref name="notAllowed"/> are the provider's own refusals, by the builder's canonical key name.
     /// </summary>
-    public static void Apply<TBuilder>(TBuilder target, string? options)
+    public static void Apply<TBuilder>(
+        TBuilder target,
+        string? options,
+        IReadOnlySet<string>? ownFields = null,
+        IReadOnlySet<string>? notAllowed = null)
         where TBuilder : DbConnectionStringBuilder, new()
     {
         if (string.IsNullOrWhiteSpace(options))
@@ -42,9 +47,14 @@ internal static class ConnectionOptions
         var provided = new DbConnectionStringBuilder { ConnectionString = parsed.ConnectionString };
         foreach (string key in provided.Keys)
         {
-            if (Refused.Contains(key))
+            if (Refused.Contains(key) || ownFields?.Contains(key) == true)
             {
                 throw new InvalidOperationException($"The extra connection option '{key}' has its own field.");
+            }
+
+            if (notAllowed?.Contains(key) == true)
+            {
+                throw new InvalidOperationException($"The extra connection option '{key}' is not allowed.");
             }
 
             try
@@ -59,28 +69,51 @@ internal static class ConnectionOptions
     }
 
     /// <summary>
-    /// Keeps the options the builder accepts and returns them in its canonical "key=value;..." form. Keys it does
-    /// not know, or that have their own field, go to <paramref name="ignored"/> (names only).
+    /// Keeps the options the builder accepts and returns them in its canonical "key=value;..." form. Keys that have
+    /// their own field are skipped; keys it does not know, and <paramref name="notAllowed"/> ones, go to
+    /// <paramref name="ignored"/> (names only).
     /// </summary>
-    public static string Filter<TBuilder>(IEnumerable<KeyValuePair<string, string>> candidates, List<string> ignored)
+    public static string Filter<TBuilder>(
+        IEnumerable<KeyValuePair<string, string>> candidates,
+        List<string> ignored,
+        IReadOnlySet<string>? ownFields = null,
+        IReadOnlySet<string>? notAllowed = null)
         where TBuilder : DbConnectionStringBuilder, new()
     {
         var accepted = new TBuilder();
         foreach (var (key, value) in candidates)
         {
-            if (Refused.Contains(key))
+            if (Refused.Contains(key) || ownFields?.Contains(key) == true)
             {
                 continue;
             }
 
+            string canonical;
             try
             {
-                accepted[key] = value;
+                var probe = new TBuilder();
+                probe[key] = value;
+                canonical = new DbConnectionStringBuilder { ConnectionString = probe.ConnectionString }.Keys
+                    .Cast<string>().FirstOrDefault() ?? key;
             }
-            catch (Exception ex) when (ex is ArgumentException or DbException)
+            catch (Exception ex) when (ex is ArgumentException or DbException or FormatException)
             {
                 ignored.Add(key);
+                continue;
             }
+
+            if (Refused.Contains(canonical) || ownFields?.Contains(canonical) == true)
+            {
+                continue;
+            }
+
+            if (notAllowed?.Contains(canonical) == true || notAllowed?.Contains(key) == true)
+            {
+                ignored.Add(key);
+                continue;
+            }
+
+            accepted[key] = value;
         }
 
         return accepted.ConnectionString;

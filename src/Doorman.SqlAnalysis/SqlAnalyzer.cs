@@ -5,7 +5,7 @@ using SqlAnalysisResult = Doorman.Core.SqlAnalysis;
 namespace Doorman.SqlAnalysis;
 
 /// <summary>
-/// Splits and classifies SQL text for Oracle and SQL Server, and maps it to the permissions it needs.
+/// Splits and classifies SQL text for Oracle, SQL Server and PostgreSQL, and maps it to the permissions it needs.
 /// Best effort: the database user's own privileges remain the real barrier. Never throws for bad input.
 /// </summary>
 public sealed class SqlAnalyzer : ISqlAnalyzer
@@ -13,7 +13,7 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
     /// <inheritdoc/>
     public SqlAnalysisResult Analyze(string sql, DatabaseKind dialect)
     {
-        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer))
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
         {
             return Invalid($"SQL analysis is not supported for {dialect} yet.", BlockReason.ParseError);
         }
@@ -39,6 +39,7 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
         var chunks = StatementSplitter.Split(sql, tokens, dialect);
 
         var statements = new List<SqlStatement>();
+        var permissions = new HashSet<SqlPermission>();
         string? rejection = null;
         foreach (var chunk in chunks)
         {
@@ -50,17 +51,16 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
             var classified = StatementClassifier.Classify(ChunkText(sql, chunk, dialect), tokens, chunk, dialect);
             statements.Add(classified.Statement);
             rejection ??= classified.Rejection;
+            AddPermissions(classified.Statement, permissions);
+            if (classified.ExtraPermissions is { } extra)
+            {
+                permissions.UnionWith(extra);
+            }
         }
 
         if (statements.Count == 0)
         {
             return Invalid("No SQL statement found.", BlockReason.ParseError);
-        }
-
-        var permissions = new HashSet<SqlPermission>();
-        foreach (var statement in statements)
-        {
-            AddPermissions(statement, permissions);
         }
 
         if (statements.Count > 1)

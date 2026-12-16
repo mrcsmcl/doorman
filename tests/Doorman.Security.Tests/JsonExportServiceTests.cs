@@ -338,7 +338,6 @@ public sealed class JsonExportServiceTests
     }
 
     [Theory]
-    [InlineData("PostgreSql")]
     [InlineData("MySql")]
     [InlineData("Db2")]
     public void Kinds_without_a_provider_are_refused_with_a_clear_message(string kind)

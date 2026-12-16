@@ -34,7 +34,8 @@ public sealed class ConnectionPackageService : IConnectionPackageService
     /// Kinds this version can import: the ones with a registered provider. Files with other kinds are refused with
     /// a clear message instead of creating connections that no screen can edit or run.
     /// </summary>
-    private static readonly DatabaseKind[] ImportableKinds = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+    private static readonly DatabaseKind[] ImportableKinds =
+        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql];
 
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 

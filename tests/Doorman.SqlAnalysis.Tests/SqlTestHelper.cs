@@ -13,6 +13,8 @@ internal static class SqlTestHelper
 
     public static SqlResult SqlServer(string sql) => Analyzer.Analyze(sql, DatabaseKind.SqlServer);
 
+    public static SqlResult Postgres(string sql) => Analyzer.Analyze(sql, DatabaseKind.PostgreSql);
+
     public static StatementKind[] Kinds(SqlResult result) =>
         result.Statements.Select(s => s.Kind).ToArray();
 

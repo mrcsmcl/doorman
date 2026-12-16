@@ -295,6 +295,9 @@
   <data name="DataSourcePlaceholderSqlServer" xml:space="preserve">
     <value>servidor\instância ou servidor,porta</value>
   </data>
+  <data name="DataSourcePlaceholderPostgreSql" xml:space="preserve">
+    <value>servidor ou servidor:5432</value>
+  </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Não foi possível salvar: {0}</value>
   </data>

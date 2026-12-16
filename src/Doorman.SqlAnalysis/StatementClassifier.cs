@@ -2,8 +2,12 @@ using Doorman.Core;
 
 namespace Doorman.SqlAnalysis;
 
-/// <summary>A classified statement and, when it must be refused, the message for the AI.</summary>
-internal sealed record ClassifiedStatement(SqlStatement Statement, string? Rejection);
+/// <summary>
+/// A classified statement and, when it must be refused, the message for the AI. <paramref name="ExtraPermissions"/>
+/// are needed on top of what the statement's kind and flags imply (PostgreSQL: data-modifying WITH, function calls).
+/// </summary>
+internal sealed record ClassifiedStatement(
+    SqlStatement Statement, string? Rejection, IReadOnlyCollection<SqlPermission>? ExtraPermissions = null);
 
 /// <summary>Kind of a statement, index of its main keyword, and the refusal message if it is not allowed.</summary>
 internal readonly record struct Verdict(StatementKind Kind, int MainIndex, string? Rejection);
@@ -42,6 +46,11 @@ internal static class StatementClassifier
 
     public static ClassifiedStatement Classify(string text, IReadOnlyList<Token> tokens, Chunk chunk, DatabaseKind dialect)
     {
+        if (dialect == DatabaseKind.PostgreSql)
+        {
+            return PostgreSqlClassifier.Classify(text, tokens, chunk);
+        }
+
         int first = chunk.FirstToken;
         int end = chunk.EndToken;
         var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -341,9 +350,9 @@ internal static class StatementClassifier
         return false;
     }
 
-    private static Verdict Accept(StatementKind kind, int mainIndex) => new(kind, mainIndex, null);
+    internal static Verdict Accept(StatementKind kind, int mainIndex) => new(kind, mainIndex, null);
 
-    private static Verdict Reject(IReadOnlyList<Token> t, int first, int end, bool transaction)
+    internal static Verdict Reject(IReadOnlyList<Token> t, int first, int end, bool transaction)
     {
         string keyword = Describe(t, first, end);
         return transaction

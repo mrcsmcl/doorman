@@ -35,7 +35,8 @@ public sealed class BackupService : IBackupService
     private const int MaximumItems = 10_000;
 
     /// <summary>Kinds this version can restore: the ones with a registered provider.</summary>
-    private static readonly DatabaseKind[] RestorableKinds = [DatabaseKind.Oracle, DatabaseKind.SqlServer];
+    private static readonly DatabaseKind[] RestorableKinds =
+        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql];
 
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 

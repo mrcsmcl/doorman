@@ -200,11 +200,23 @@ public sealed class BackupServiceTests
         var twice = Backup([
             new ConnectionPackageItem(Profile("VENDAS_DEV"), null, null),
             new ConnectionPackageItem(Profile("vendas_dev"), null, null)]);
-        var postgres = Backup([new ConnectionPackageItem(Profile("PG") with { Kind = DatabaseKind.PostgreSql }, null, null)]);
+        var mySql = Backup([new ConnectionPackageItem(Profile("MY") with { Kind = DatabaseKind.MySql }, null, null)]);
 
         Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(twice, FilePassword), FilePassword));
-        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(postgres, FilePassword), FilePassword));
+        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(mySql, FilePassword), FilePassword));
         Assert.Contains("does not support yet", error.Message);
+    }
+
+    [Fact]
+    public void PostgreSql_connections_round_trip()
+    {
+        var postgres = Profile("PG") with { Kind = DatabaseKind.PostgreSql, DataSource = "db.local:5432", Database = "sales" };
+
+        var read = Service.Read(Service.Create(Backup([new ConnectionPackageItem(postgres, null, null)]), FilePassword), FilePassword);
+
+        var profile = Assert.Single(read.Connections).Profile;
+        Assert.Equal(DatabaseKind.PostgreSql, profile.Kind);
+        Assert.Equal("sales", profile.Database);
     }
 
     [Fact]

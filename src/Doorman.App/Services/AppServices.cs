@@ -98,6 +98,7 @@ internal sealed class AppServices : IAsyncDisposable
         // Databases
         services.AddSingleton<OracleProvider>();
         services.AddSingleton<SqlServerProvider>();
+        services.AddSingleton<PostgreSqlProvider>();
         services.AddSingleton<IDatabaseProviderFactory, DatabaseProviderFactory>();
 
         // Gateway and MCP

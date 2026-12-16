@@ -3,9 +3,9 @@ using Doorman.Core;
 namespace Doorman.Providers;
 
 /// <summary>
-/// Finds the named parameters a statement refers to (<c>:name</c> on Oracle, <c>@name</c> on SQL Server),
-/// skipping string literals, quoted identifiers and comments. Used to bind only the parameters a statement
-/// uses (Oracle refuses a bound parameter the statement does not have) and to check a saved query.
+/// Finds the named parameters a statement refers to (<c>:name</c> on Oracle, <c>@name</c> on SQL Server and
+/// PostgreSQL), skipping string literals, quoted identifiers and comments. Used to bind only the parameters a
+/// statement uses (Oracle refuses a bound parameter the statement does not have) and to check a saved query.
 /// </summary>
 public static class SqlParameterScanner
 {
@@ -13,6 +13,21 @@ public static class SqlParameterScanner
     public static IReadOnlyList<string> FindReferenced(string sql, DatabaseKind kind)
     {
         ArgumentNullException.ThrowIfNull(sql);
+
+        if (kind == DatabaseKind.PostgreSql)
+        {
+            var names = new List<string>();
+            var unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var occurrence in FindPostgreSqlOccurrences(sql))
+            {
+                if (unique.Add(occurrence.Name))
+                {
+                    names.Add(occurrence.Name);
+                }
+            }
+
+            return names;
+        }
 
         var prefix = kind == DatabaseKind.SqlServer ? '@' : ':';
         var found = new List<string>();
@@ -81,6 +96,220 @@ public static class SqlParameterScanner
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Every <c>@name</c> of a PostgreSQL statement, with its position, read with the server's lexical rules:
+    /// nested block comments, line comments that end at CR or LF, E'' strings with backslash escapes (and their
+    /// continuation on a later line), dollar-quoted strings and quoted identifiers. Text the server would refuse
+    /// (an unterminated literal) ends the scan.
+    /// </summary>
+    internal static List<(int Start, int End, string Name)> FindPostgreSqlOccurrences(string sql)
+    {
+        var found = new List<(int Start, int End, string Name)>();
+        var n = sql.Length;
+        var i = 0;
+
+        while (i < n)
+        {
+            var c = sql[i];
+
+            if (c == '-' && i + 1 < n && sql[i + 1] == '-')
+            {
+                while (i < n && sql[i] is not ('\n' or '\r'))
+                {
+                    i++;
+                }
+            }
+            else if (c == '/' && i + 1 < n && sql[i + 1] == '*')
+            {
+                i = SkipNestedComment(sql, i);
+            }
+            else if (c == '\'')
+            {
+                i = SkipQuoted(sql, i, '\'');
+            }
+            else if (c == '"')
+            {
+                i = SkipQuoted(sql, i, '"');
+            }
+            else if (c == '$')
+            {
+                i = SkipDollar(sql, i);
+            }
+            else if (c == '@' && IsPostgreSqlParameterStart(sql, i))
+            {
+                var start = i + 1;
+                var end = start;
+                while (end < n && IsPostgreSqlNameChar(sql[end]))
+                {
+                    end++;
+                }
+
+                found.Add((i, end, sql[start..end]));
+                i = end;
+            }
+            else if (IsPostgreSqlNameChar(c))
+            {
+                var start = i;
+                while (i < n && IsPostgreSqlNameChar(sql[i]))
+                {
+                    i++;
+                }
+
+                if (i - start == 1 && sql[start] is 'E' or 'e' && i < n && sql[i] == '\'')
+                {
+                    i = SkipEscapeString(sql, i + 1);
+                }
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return found;
+    }
+
+    private static bool IsPostgreSqlParameterStart(string sql, int index) =>
+        index + 1 < sql.Length
+        && (char.IsAsciiLetter(sql[index + 1]) || sql[index + 1] == '_')
+        && (index == 0 || !(IsPostgreSqlNameChar(sql[index - 1]) || sql[index - 1] == '@'));
+
+    private static bool IsPostgreSqlNameChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$' || c > '\x7F';
+
+    private static int SkipNestedComment(string sql, int index)
+    {
+        var level = 0;
+        var i = index;
+        while (i < sql.Length)
+        {
+            if (sql[i] == '/' && i + 1 < sql.Length && sql[i + 1] == '*')
+            {
+                level++;
+                i += 2;
+            }
+            else if (sql[i] == '*' && i + 1 < sql.Length && sql[i + 1] == '/')
+            {
+                level--;
+                i += 2;
+                if (level == 0)
+                {
+                    return i;
+                }
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return sql.Length;
+    }
+
+    /// <summary>Body of an E'...' string (backslash escapes the next character), with its continuations.</summary>
+    private static int SkipEscapeString(string sql, int from)
+    {
+        var i = from;
+        while (i < sql.Length)
+        {
+            if (sql[i] == '\\')
+            {
+                i += 2;
+            }
+            else if (sql[i] == '\'')
+            {
+                if (i + 1 < sql.Length && sql[i + 1] == '\'')
+                {
+                    i += 2;
+                    continue;
+                }
+
+                var next = ContinuationQuote(sql, i + 1);
+                if (next < 0)
+                {
+                    return i + 1;
+                }
+
+                i = next + 1;
+            }
+            else
+            {
+                i++;
+            }
+        }
+
+        return sql.Length;
+    }
+
+    /// <summary>After a closing quote: blanks and "--" comments with a line break, then a quote that continues the string.</summary>
+    private static int ContinuationQuote(string sql, int from)
+    {
+        var i = from;
+        var newline = false;
+        while (i < sql.Length)
+        {
+            var c = sql[i];
+            if (c is '\n' or '\r')
+            {
+                newline = true;
+                i++;
+            }
+            else if (c is ' ' or '\t' or '\f' or '\v')
+            {
+                i++;
+            }
+            else if (c == '-' && i + 1 < sql.Length && sql[i + 1] == '-')
+            {
+                while (i < sql.Length && sql[i] is not ('\n' or '\r'))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                return newline && c == '\'' ? i : -1;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>A $n parameter, or a dollar-quoted string ($$...$$, $tag$...$tag$). Returns the index after it.</summary>
+    private static int SkipDollar(string sql, int index)
+    {
+        var i = index + 1;
+        if (i < sql.Length && char.IsAsciiDigit(sql[i]))
+        {
+            while (i < sql.Length && char.IsAsciiDigit(sql[i]))
+            {
+                i++;
+            }
+
+            return i;
+        }
+
+        if (i < sql.Length && sql[i] != '$')
+        {
+            if (!(char.IsAsciiLetter(sql[i]) || sql[i] == '_' || sql[i] > '\x7F'))
+            {
+                return index + 1;
+            }
+
+            while (i < sql.Length && (char.IsAsciiLetterOrDigit(sql[i]) || sql[i] == '_' || sql[i] > '\x7F'))
+            {
+                i++;
+            }
+        }
+
+        if (i >= sql.Length || sql[i] != '$')
+        {
+            return index + 1;
+        }
+
+        var delimiter = sql.Substring(index, i - index + 1);
+        var close = sql.IndexOf(delimiter, i + 1, StringComparison.Ordinal);
+        return close < 0 ? sql.Length : close + delimiter.Length;
     }
 
     private static bool IsParameterStart(string sql, int index, char prefix)

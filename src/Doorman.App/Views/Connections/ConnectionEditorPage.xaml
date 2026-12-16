@@ -155,7 +155,7 @@
 
         <toolkit:SettingsCard
             x:Uid="/Connections/Database"
-            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSqlServer), Mode=OneWay}">
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowDatabase), Mode=OneWay}">
           <TextBox
               x:Uid="/Connections/DatabaseBox"
               Width="240"
