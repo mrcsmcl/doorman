@@ -115,8 +115,13 @@ internal static class SchemaMigrator
         );
         """;
 
+    /// <summary>SQL Console: who started each history entry (AI or Console).</summary>
+    private const string Migration4 = """
+        ALTER TABLE history ADD COLUMN origin TEXT NOT NULL DEFAULT 'Ai';
+        """;
+
     private static readonly (int Version, string Sql)[] Migrations =
-        [(1, Migration1), (2, Migration2), (3, Migration3)];
+        [(1, Migration1), (2, Migration2), (3, Migration3), (4, Migration4)];
 
     /// <summary>Runs every migration newer than the recorded version, each in its own immediate transaction.</summary>
     public static void Apply(SqliteConnection connection)

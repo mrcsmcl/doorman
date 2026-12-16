@@ -14,15 +14,15 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
     private const string ColumnList =
         "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
         "encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error, " +
-        "estimated_rows, via_grant";
+        "estimated_rows, via_grant, origin";
 
     private const string InsertSql = """
         INSERT INTO history (timestamp, client_id, client_name, connection_id, connection_name, tool, operations,
             encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error,
-            estimated_rows, via_grant)
+            estimated_rows, via_grant, origin)
         VALUES (@timestamp, @clientId, @clientName, @connectionId, @connectionName, @tool, @operations,
             @encryptedSql, @durationMs, @rowCount, @affectedRows, @outcome, @reason, @reasonDetail,
-            @encryptedError, @estimatedRows, @viaGrant)
+            @encryptedError, @estimatedRows, @viaGrant, @origin)
         """;
 
     // Same columns as ColumnList, but the encrypted SQL and error are never read: the slowest list needs only
@@ -30,7 +30,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
     private const string SlowestColumnList =
         "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
         "NULL, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, NULL, " +
-        "estimated_rows, via_grant";
+        "estimated_rows, via_grant, origin";
 
     private const int SlowestCount = 5;
 
@@ -76,7 +76,8 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
                     .WithParameter("@reasonDetail", entry.ReasonDetail)
                     .WithParameter("@encryptedError", entry.EncryptedError)
                     .WithParameter("@estimatedRows", entry.EstimatedRows)
-                    .WithParameter("@viaGrant", SqliteValues.FormatBool(entry.ViaGrant));
+                    .WithParameter("@viaGrant", SqliteValues.FormatBool(entry.ViaGrant))
+                    .WithParameter("@origin", SqliteValues.FormatEnum(entry.Origin));
                 command.ExecuteNonQuery();
             }
 
@@ -336,5 +337,6 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         EncryptedError = reader.GetBytesOrNull(15),
         EstimatedRows = reader.GetInt64OrNull(16),
         ViaGrant = reader.GetInt64(17) != 0,
+        Origin = SqliteValues.ParseEnum<RequestOrigin>(reader.GetString(18)),
     };
 }

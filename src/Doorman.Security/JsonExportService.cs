@@ -268,6 +268,8 @@ public sealed class JsonExportService : IJsonExportService
         LastAutoBackupAt = settings.LastAutoBackupAt,
         GrantMinutes = settings.GrantMinutes,
         Language = settings.Language.ToString(),
+        ConsoleMaxRows = settings.ConsoleMaxRows,
+        ConsoleTimeoutSeconds = settings.ConsoleTimeoutSeconds,
     };
 
     /// <summary>The same entry in the ".doorman" shape, so both imports share one validation.</summary>
@@ -420,6 +422,8 @@ public sealed class JsonExportService : IJsonExportService
             LastAutoBackupAt = dto.LastAutoBackupAt?.ToUniversalTime() ?? defaults.LastAutoBackupAt,
             GrantMinutes = dto.GrantMinutes ?? defaults.GrantMinutes,
             Language = EnumOrDefault(dto.Language, defaults.Language),
+            ConsoleMaxRows = dto.ConsoleMaxRows is int rows and > 0 ? rows : defaults.ConsoleMaxRows,
+            ConsoleTimeoutSeconds = dto.ConsoleTimeoutSeconds is int seconds and > 0 ? seconds : defaults.ConsoleTimeoutSeconds,
         };
     }
 
