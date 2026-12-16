@@ -1,4 +1,4 @@
-# Doorman — Roteiro da versão 0.3
+# Doorman — Roteiro das versões 0.3 e 0.4
 
 > Documento de execução. Quem implementar (pessoa ou modelo) lê antes o [AGENTS.md](../AGENTS.md) e o
 > [PLAN.md](PLAN.md). Cada fase diz o que fazer, em que branch, o que toca, como verificar e com que mensagem
@@ -9,16 +9,24 @@
 | Tema | Decisão |
 |---|---|
 | Repositório | **Público** no GitHub. Nada interno no código, nos testes, nos dados de exemplo, nos prints ou nos docs. |
-| Versão | Cada fase com entrega sai numa **0.2.X**, na ordem em que fica pronta; a última sai como **0.3.0**. A 3.0 e a 3.1 saem juntas como 0.2.1. |
+| Versão | Até a 0.2.2, uma 0.2.X por fase. **Desde 15/12, o resto da 0.3 sai junto na 0.3.0** (a 0.2.3 ficou só na `development`, sem PR). |
 | Branches | `development` = integração; trabalho em `feature/<nome>` a partir dela. **`main` nunca recebe commit**: só o merge da `development`. |
 | Lançamento | **O merge `development` → `main` lança a versão**: o workflow lê a versão do `Directory.Build.props`, cria a tag `vX.Y.Z` e a release. Ninguém cria tag à mão (fase 3.1). |
 | Merge | `feature/*` → `development` com `--no-ff` depois da revisão. `development` → `main` por PR, só com merge commit (nada de squash ou rebase). |
 | Commits | Quem implementa **não commita**: deixa as mudanças no worktree e lista os arquivos. O revisor confere e commita. Mensagem em pt-BR, **uma linha, sem corpo, sem coautor**. |
 | Push e PR | A cada fase o revisor envia a `development` e abre o PR `development` → `main` (autorizado pelo dono). Título `Versão 0.2.X: <fase>`; corpo curto em pt-BR (o que muda e o que testar), sem atribuição. O merge do PR é do dono, salvo decisão em contrário. |
-| Uma release por vez | Com um PR de release aberto, **nada mais entra na `development`** (o PR se atualiza sozinho e levaria duas fases numa versão). Agentes podem terminar nos worktrees; o merge deles espera. |
+| Uma release por vez (até a 0.2.2) | Com um PR de release aberto, **nada mais entra na `development`** (o PR se atualiza sozinho e levaria duas fases numa versão). Agentes podem terminar nos worktrees; o merge deles espera. |
 | Contratos | Só a fase 3.0 muda `Doorman.Core` e as migrações. Ajuste de contrato depois disso: só o revisor, num commit próprio. |
 | Assinatura | **Sem assinatura de código** (decisão do dono). O README mantém o aviso do SmartScreen e a conferência do SHA-256. |
 | Senhas em texto aberto | Existe, a pedido do dono, com as travas da fase 3.4. Só pela interface; nunca por MCP, linha de comando ou argumento. |
+
+## Escopo da 0.3.0 (decisão de 16/12)
+
+- **Entram**: 3.0–3.12, 3.14 (com a amostra na prévia do PostgreSQL), 3.17, a correção do alvo de gravação no
+  SQL Server e o **Console SQL até a 4.2** (base, editor com execução, grade com edição).
+- **Ficam para a 0.4**: 3.13 (trava de custo), 3.15 (MySQL), 3.16 (inglês) e o Console da 4.3 em diante
+  (transações manuais, autocomplete, assistente de IA).
+- Correções continuam entrando na 0.3.
 
 ## Pendente de decisão do dono
 
@@ -71,12 +79,16 @@ memória só o tempo necessário.
 | 3.10 | Usuário separado para gravações | `feature/usuario-escrita` | Gateway, Providers (privilégios), editor, formatos | 3.4, 3.8, 3.9 |
 | 3.11 | Aprovar parecidas por um tempo | `feature/aprovar-parecidas` | Gateway (aprovação), App (aprovação, notificação, Em uso) | 3.10 |
 | 3.12 | Prévia com amostra do antes e depois | `feature/previa-amostra` | Providers, Gateway, App (aprovação) | 3.11 |
-| 3.13 | Trava de custo | `feature/trava-custo` | Providers (estimativa), Gateway, App (Permissões) | 3.12 |
+| 3.13 | Trava de custo **(0.4)** | `feature/trava-custo` | Providers (estimativa), Gateway, App (Permissões) | 3.12 |
 | 3.14 | PostgreSQL | `feature/postgresql` | SqlAnalysis, Providers, editor, formatos | 3.10 |
-| 3.15 | MySQL | `feature/mysql` | SqlAnalysis, Providers, editor, formatos | 3.14 |
-| 3.16 | Interface em inglês | `feature/ingles` | App (todos os `.resw`, Configurações), AGENTS.md, README | 3.2–3.15 |
+| 3.15 | MySQL **(0.4)** | `feature/mysql` | SqlAnalysis, Providers, editor, formatos | 3.14 |
+| 3.16 | Interface em inglês **(0.4)** | `feature/ingles` | App (todos os `.resw`, Configurações), AGENTS.md, README | 3.2–3.15 |
 | 3.17 | winget | `feature/winget` | `installer/winget/`, release.yml | 3.1 |
-| 3.18 | Lançamento 0.3.0 | merge para `main` | — | todas |
+| 3.19 | Correção: alvo de gravação escondido (SQL Server) | `fix/sqlserver-alvo-gravacao` | SqlAnalysis, GrantScope | 3.14 |
+| 4.0 | Console: base e regras | `feature/console-base` | Core (contrato), Gateway (serviço do Console), Storage, App (página, WebView2) | 3.19 |
+| 4.1 | Console: editor e execução | `feature/console-editor` | App (Console, recursos web), Providers | 4.0 |
+| 4.2 | Console: grade e edição de dados | `feature/console-grade` | App (grade), Gateway (gravação por chave), Providers (metadados) | 4.1 |
+| 3.18 | Lançamento 0.3.0 | merge para `main` | — | as da 0.3 |
 
 **Ordem e paralelismo** (cada agente no seu worktree):
 
@@ -495,7 +507,8 @@ Commit: `Aprovação para consultas com muitas linhas estimadas`.
   com aspas; `DO` e funções = código; `COPY` e `SET ROLE`/`SET SESSION AUTHORIZATION` bloqueados;
   `FOR UPDATE/SHARE` = trava; `SELECT INTO` cria tabela; `dblink`/FDW = outro banco.
 - Leitura: `SET TRANSACTION READ ONLY`. Plano: `EXPLAIN (FORMAT TEXT)`. Metadados por `information_schema` e
-  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`; estimativa pelo plano; amostra por `RETURNING`.
+  `pg_catalog`; código por `pg_get_viewdef`/`pg_get_functiondef`; estimativa pelo plano; amostra lida antes com o
+  WHERE e relida pela chave primária depois (`PostgreSqlWriteSampler`, leituras em savepoint).
 - Editor: host, porta, banco; SSL por `ExtraOptions`. Formatos e colar string (URI `postgresql://`).
 - Testes de integração pulados sem servidor; na CI, verificar se a imagem Windows tem PostgreSQL instalado e
   subir o serviço, senão pular.
@@ -558,9 +571,131 @@ A última fase a entrar (normalmente a 3.16) sai como **0.3.0**, com a revisão 
 2. `Version` 0.3.0 no `Directory.Build.props` (commit na `development`).
 3. PR `development` → `main`; no merge, o workflow confere a guarda, cria a tag `v0.3.0` e a release.
 
+Na 0.3.0 os prints são só no idioma pt-BR (o inglês é da 0.4).
+
 **O dono testa**: importar do tnsnames real; configurar o Claude Code real; backup e restauração do cofre real;
-exportação com senhas; bandeja; consultas salvas, máscara, usuário de escrita, amostra e estimativa no Oracle;
-PostgreSQL e MySQL reais; idioma; winget.
+exportação com senhas; bandeja; consultas salvas, máscara, usuário de escrita e amostra no Oracle; PostgreSQL
+real; Console (consulta, edição e gravação numa base de desenvolvimento); winget.
+
+---
+
+## 3.19 — Correção: alvo de gravação escondido (SQL Server)
+
+No SQL Server, `INSERT B ...` sem `INTO` e as formas com `TOP` (`UPDATE TOP (n) X ... FROM B`,
+`DELETE TOP (n) X FROM B`) não listavam a tabela gravada nos objetos citados, então tabelas bloqueadas e
+esquemas permitidos não barravam essas gravações. Todas as formas de alvo (INSERT, UPDATE, DELETE, MERGE, com
+alias, CTE, hints, `OUTPUT ... INTO`) passam a listar a tabela real; quando o alvo não dá para saber com
+certeza, a instrução recebe o tratamento mais restritivo. Oracle e PostgreSQL conferidos pela mesma classe de
+problema. A regra das liberações (3.11) continua valendo: UPDATE/DELETE com um único objeto cita a tabela gravada.
+
+Commit: `Tabela gravada sempre entre os objetos citados`.
+
+---
+
+# Console SQL (0.3: 4.0–4.2; 0.4: 4.3–4.7)
+
+Uma página **Console** no Doorman, no estilo de SSMS/DBeaver: o dono escolhe a conexão, escreve SQL, roda, vê o
+resultado numa grade, edita e grava. Na 0.4 ganha transações manuais, autocomplete e um assistente de IA
+configurável (revisar, gerar e completar enquanto digita).
+
+## Decisões do Console
+
+| Tema | Decisão |
+|---|---|
+| Quem usa | Só o dono, na interface. O Console **não** é exposto por MCP e não muda nada do caminho das IAs. |
+| Regras | O Console **não** segue as permissões dadas às IAs (a senha é do dono), mas tem proteções próprias: gravação em conexão de **produção** pede confirmação mostrando o SQL; gravações usam o usuário de gravação (3.10) quando houver; o cofre precisa estar desbloqueado (a pausa das IAs não afeta o Console). |
+| Histórico | Tudo que o Console roda entra no Histórico como cliente **"Você (Console)"**, sem valores, como o resto. |
+| Máscara | Colunas mascaradas aparecem mascaradas também no Console; **Revelar** (por coluna, na aba) pede confirmação e fica no Histórico. Coluna mascarada não é editável enquanto não for revelada. *(Padrão adotado; o dono pode trocar.)* |
+| Editor | **Monaco** (o editor do VS Code, licença MIT) num **WebView2**, empacotado no MSI, sem internet: pasta local mapeada por `SetVirtualHostNameToFolderMapping`, CSP sem rede, dados do WebView2 dentro da pasta de dados do Doorman. Barra, abas e seletor de conexão continuam WinUI. |
+| Grade | Na mesma página web, com rolagem virtual (100 mil linhas sem travar), seleção, cópia e edição por célula. Sem framework pesado; dependência nova só MIT e listada nos avisos de terceiros. |
+| Ponte | Mensagens JSON tipadas entre C# e a página (`postMessage`), validadas dos dois lados. A página nunca recebe senha nem token e não acessa nada fora da ponte. |
+| Assistente (0.4) | Provedores **Anthropic** e **compatível com OpenAI** (cobre OpenAI, Azure, Ollama, LM Studio). Chave da API no cofre. Padrão: Claude Sonnet 5.5 para revisar e gerar; Claude Haiku 5.5 para a sugestão enquanto digita. *(Padrão adotado; o dono pode trocar.)* |
+
+## 4.0 — Console: base e regras
+
+- **Contrato** (revisor, commit próprio): origem da execução (`Ai` / `Console`) no histórico; configurações do
+  Console (limite de linhas, tempo máximo); migração se precisar guardar abas.
+- **`ConsoleService`** no Gateway: resolve a conexão e a senha no cofre, roda pelo provedor (leituras com o
+  usuário principal em transação somente leitura quando o pedido é só leitura; gravações numa transação, com o
+  usuário de gravação se houver), classifica com o analisador para saber se grava, aplica a máscara e registra
+  no Histórico. Gravação em produção chama um confirmador injetado (a interface mostra o SQL).
+- **Página Console** vazia de conteúdo mas funcional: item no menu lateral, seletor de conexão com o selo de
+  ambiente (faixa vermelha em produção), WebView2 carregando uma página local de teste pela ponte.
+- **Testes**: serviço com provedores falsos (leitura, gravação, produção confirmada e negada, cofre bloqueado,
+  histórico sem valores, máscara); ponte (mensagem inválida recusada).
+
+Commit: `Console: base e regras`.
+
+## 4.1 — Console: editor e execução
+
+- Monaco empacotado (só o necessário para SQL), tema claro/escuro seguindo o app, realce por dialeto
+  (Oracle, SQL Server, PostgreSQL).
+- **Abas** com arquivos `.sql` (Novo, Abrir, Salvar, Salvar como), reabertas ao voltar ao Console; aviso de
+  alteração não salva.
+- **Rodar**: F5 roda tudo; Ctrl+Enter roda a instrução do cursor ou a seleção; **Cancelar** de verdade
+  (cancela o comando no banco).
+- **Resultado**: um conjunto por instrução; aba **Mensagens** (tempo, linhas afetadas, erros do banco com a
+  linha marcada no editor); aba **Plano** (o `explain` que já existe).
+- **Parâmetros** `:nome`/`@nome` (o leitor das consultas salvas): uma caixa pede os valores; sempre ligados,
+  nunca concatenados.
+- Limite de linhas (padrão 1.000) com **Buscar mais**; exportar CSV e JSON; copiar como texto.
+- **Consultas salvas**: "Abrir no Console" e "Salvar como consulta". Formatar SQL.
+- **Testes**: divisão em instruções e "instrução do cursor" por dialeto; parâmetros; cancelamento; LocalDB
+  ponta a ponta.
+
+Commit: `Console: editor e execução`.
+
+## 4.2 — Console: grade e edição de dados
+
+- Edição só quando o resultado vem de **uma tabela** (um objeto, sem JOIN, GROUP BY, DISTINCT, UNION ou
+  agregação), a **chave primária inteira** está nas colunas e a conexão permite. Senão a grade é somente
+  leitura e diz por quê.
+- Editar célula, **incluir** e **excluir** linha deixam alterações pendentes marcadas. **Revisar e salvar** mostra
+  o SQL gerado (`UPDATE/INSERT/DELETE ... WHERE <chave> = <parâmetro>`), com nomes citados pelo dialeto e
+  valores sempre como parâmetros.
+- Gravação numa transação; cada comando precisa afetar **exatamente 1 linha** — senão desfaz tudo e aponta a
+  linha. Em produção, a confirmação da 4.0.
+- Tipos que não se edita pela grade: LOB/binário, calculadas, `rowversion`; identidade fica para o banco no INSERT.
+- NULL explícito, datas e números no formato pt-BR, validação de tipo antes de gravar.
+- "Copiar como INSERT".
+- **Testes**: geração do SQL por dialeto (chave composta, aspas, NULL, tipos); recusa nos casos sem chave ou com
+  JOIN; LocalDB: UPDATE/INSERT/DELETE, linha alterada por outro antes de salvar (0 linhas → desfaz).
+
+Commit: `Console: grade e edição de dados`.
+
+## 4.3 — Transações manuais (0.4)
+
+Modo **Automático** (cada execução grava) ou **Manual** (Commit/Rollback na barra, como no SSMS). Aviso de
+transação aberta há muito tempo; ao trocar de conexão, bloquear o cofre ou fechar o app com transação aberta:
+pergunta, e na falta de resposta faz Rollback.
+
+## 4.4 — Autocomplete (0.4)
+
+Cache por conexão de tabelas, colunas, views e procedures (metadados que o Doorman já lê), atualizado em segundo
+plano, com **Recarregar**. Sugestão pelo contexto: tabelas depois de `FROM`/`JOIN`, colunas por alias,
+`JOIN ... ON` pelas chaves estrangeiras, palavras-chave e funções do dialeto, trechos (`sel`, `upd`). O
+analisador sublinha erro de sintaxe e tabela inexistente.
+
+## 4.5 — Assistente de IA: configuração (0.4)
+
+Configurações → **Assistente**: provedor, endereço (compatível com OpenAI), modelo principal e modelo rápido,
+chave no cofre. **O que vai para a IA**: por padrão só o SQL, o dialeto e a estrutura das tabelas citadas;
+amostra de resultados só se ligada (desligada por padrão, respeita a máscara); por conexão, "Assistente
+permitido" (ligado em DEV, desligado em produção). Limite de chamadas por dia e contador. O Histórico registra
+provedor, modelo, tamanho e custo estimado — nunca o conteúdo.
+
+## 4.6 — Revisar, Gerar, Corrigir e Explicar (0.4)
+
+**Revisar**: problemas sublinhados no editor (UPDATE sem WHERE, JOIN que multiplica linhas, comparação com
+NULL, filtro sem índice) e **Aplicar** mostra a diferença antes de trocar. **Gerar** (Ctrl+K): descrição em
+português → SQL como diferença para aceitar. **Corrigir com IA** quando a execução falha (leva a mensagem do
+banco). **Explicar** o SQL ou o plano. Nada roda sozinho.
+
+## 4.7 — Sugestão enquanto digita (0.4)
+
+Texto cinza depois de ~300 ms de pausa (inline completions do Monaco); Tab aceita, Esc descarta, continuar
+digitando cancela o pedido. Contexto: texto em volta do cursor e resumo do esquema. Atalho liga/desliga;
+indicador na barra.
 
 ---
 

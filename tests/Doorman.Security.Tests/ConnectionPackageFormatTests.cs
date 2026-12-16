@@ -95,7 +95,6 @@ public sealed class ConnectionPackageFormatTests
     }
 
     [Theory]
-    [InlineData("PostgreSql")]
     [InlineData("MySql")]
     public void Importing_a_kind_without_a_provider_fails_with_a_clear_message(string kind)
     {
@@ -108,6 +107,23 @@ public sealed class ConnectionPackageFormatTests
 
         Assert.Contains("does not support yet", error.Message);
         Assert.Contains(kind, error.Message);
+    }
+
+    [Fact]
+    public void PostgreSql_connections_are_imported()
+    {
+        var service = new ConnectionPackageService(new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations), iterations: TestIterations);
+        const string content =
+            "{\"format\": \"doorman-connections\", \"version\": 1, \"protection\": null, " +
+            "\"connections\": [{\"name\": \"PG\", \"kind\": \"PostgreSql\", \"dataSource\": \"db.local:5432\", " +
+            "\"database\": \"sales\", \"extraOptions\": \"SSL Mode=Require\"}]}";
+
+        var profile = Assert.Single(service.Read(content, null).Items).Profile;
+
+        Assert.Equal(DatabaseKind.PostgreSql, profile.Kind);
+        Assert.Equal("db.local:5432", profile.DataSource);
+        Assert.Equal("sales", profile.Database);
+        Assert.Equal("SSL Mode=Require", profile.ExtraOptions);
     }
 
     [Fact]

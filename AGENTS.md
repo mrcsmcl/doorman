@@ -6,7 +6,7 @@ e `docs/ROADMAP.md` (fases em andamento).
 ## Projeto
 
 App de Windows (WinUI 3, Windows App SDK, .NET 10, C#, sem pacote MSIX) que guarda credenciais de bancos
-Oracle e SQL Server e deixa IAs consultarem pelo MCP sem ver as credenciais. Projetos em `src/`, testes em
+Oracle, SQL Server e PostgreSQL e deixa IAs consultarem pelo MCP sem ver as credenciais. Projetos em `src/`, testes em
 `tests/` (xUnit), ferramentas em `tools/`.
 
 ## Comandos
@@ -18,7 +18,7 @@ git config core.hooksPath .githooks   # uma vez por clone: recusa commit na main
 powershell -File tools\capture-window.ps1 -ExePath "src\Doorman.App\bin\Debug\net10.0-windows10.0.19041.0\win-x64\Doorman.exe" -OutFile <png> -WaitSeconds 20 -Arguments @('--data-dir','C:\Temp\doorman-<algo>','--dev-seed','--port','7499','--open','<Tela>')
 ```
 
-Telas para `--open`: `Dashboard`, `Connections`, `Permissions`, `Clients`, `Activity`, `History`, `Settings`.
+Telas para `--open`: `Dashboard`, `Connections`, `Permissions`, `Clients`, `Activity`, `SavedQueries`, `Console`, `History`, `Settings`.
 
 ## Regras que não se discutem
 

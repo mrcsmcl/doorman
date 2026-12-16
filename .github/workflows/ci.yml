@@ -42,6 +42,26 @@ jobs:
           sqllocaldb info
           sqllocaldb start MSSQLLocalDB
 
+      # The Windows image ships PostgreSQL stopped (user postgres, password root). Its integration tests run only
+      # when it starts here and DOORMAN_TEST_POSTGRES is set; otherwise they skip themselves.
+      - name: Start PostgreSQL
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $service = Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($null -eq $service) {
+            Write-Host 'PostgreSQL is not installed on this image: its integration tests will be skipped.'
+            exit 0
+          }
+          Set-Service -Name $service.Name -StartupType Manual
+          Start-Service -Name $service.Name
+          & (Join-Path $env:PGBIN 'pg_isready.exe') -h localhost -p 5432 -t 60
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host 'PostgreSQL did not start: its integration tests will be skipped.'
+            exit 0
+          }
+          Add-Content -Path $env:GITHUB_ENV -Value 'DOORMAN_TEST_POSTGRES=Host=localhost;Port=5432;Username=postgres;Password=root;Database=postgres'
+
       - name: Test
         shell: pwsh
         run: |
@@ -51,6 +71,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed = $true }
           }
           if ($failed) { exit 1 }
+
+      # Failed tests become annotations, so the run page says which test failed and why without opening the logs.
+      - name: Report failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem "$env:GITHUB_WORKSPACE/TestResults" -Recurse -Filter *.trx -ErrorAction SilentlyContinue) {
+            [xml]$trx = Get-Content $file.FullName -Raw
+            foreach ($result in $trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' }) {
+              $message = ($result.Output.ErrorInfo.Message -replace '\r?\n', ' ')
+              if ($message.Length -gt 900) { $message = $message.Substring(0, 900) }
+              Write-Host "::error title=$($result.testName)::$message"
+            }
+          }
 
       - name: Upload test results
         if: always()

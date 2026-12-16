@@ -8,7 +8,8 @@ internal sealed record TableName(string? Schema, string Name);
 
 /// <summary>
 /// Parses "TABLE" or "SCHEMA.TABLE" as written by the AI. Quotes ("...") and brackets ([...]) are removed;
-/// unquoted Oracle names are upper-cased, quoted ones keep their case.
+/// unquoted Oracle names are upper-cased and unquoted PostgreSQL names lower-cased (as each server folds them),
+/// quoted ones keep their case.
 /// </summary>
 internal static class TableNameParser
 {
@@ -46,7 +47,9 @@ internal static class TableNameParser
     }
 
     private static string Normalize(NamePart part, DatabaseKind kind) =>
-        part.Quoted || kind == DatabaseKind.SqlServer ? part.Text : part.Text.ToUpperInvariant();
+        part.Quoted || kind == DatabaseKind.SqlServer ? part.Text
+        : kind == DatabaseKind.PostgreSql ? PostgreSqlNames.Fold(part.Text)
+        : part.Text.ToUpperInvariant();
 
     private static NamePart ReadPart(string input, ref int position)
     {

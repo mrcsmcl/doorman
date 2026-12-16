@@ -76,10 +76,22 @@ public sealed class DoormanDatabase
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
 
         using var source = OpenConnection();
-        using var destination = new SqliteConnection(
-            CreateConnectionString(destinationPath, SqliteOpenMode.ReadWriteCreate));
+
+        // No pooling: the copy must not stay open after this method, or it cannot be renamed or deleted on Windows.
+        var destinationString = new SqliteConnectionStringBuilder
+        {
+            DataSource = destinationPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        }.ToString();
+        using var destination = new SqliteConnection(destinationString);
         destination.Open();
         source.BackupDatabase(destination);
+
+        // The page copy carries the WAL flag of the source; switch the copy to a single self-contained file.
+        using var journal = destination.CreateCommand();
+        journal.CommandText = "PRAGMA journal_mode=DELETE;";
+        journal.ExecuteScalar();
     }
 
     private static string CreateConnectionString(string path, SqliteOpenMode mode) =>

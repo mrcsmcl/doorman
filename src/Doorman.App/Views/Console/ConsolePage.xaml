@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Doorman.App.Views.ConsolePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Doorman.App.Views"
+    xmlns:vm="using:Doorman.App.ViewModels"
+    Background="Transparent">
+
+  <Page.KeyboardAccelerators>
+    <KeyboardAccelerator Key="F5" Invoked="RunAll_Invoked" />
+    <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="RunCurrent_Invoked" />
+    <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="Save_Invoked" />
+    <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="New_Invoked" />
+    <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="Open_Invoked" />
+  </Page.KeyboardAccelerators>
+
+  <Grid Padding="{StaticResource PageContentPadding}" RowSpacing="8">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <!-- Connection picker: name, engine and environment badge -->
+    <StackPanel Orientation="Horizontal" Spacing="12">
+      <ComboBox
+          x:Uid="/Console/ConnectionPicker"
+          MinWidth="320"
+          ItemsSource="{x:Bind ViewModel.Connections}"
+          SelectedItem="{x:Bind ViewModel.SelectedConnection, Mode=TwoWay}"
+          IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}">
+        <ComboBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:ConsoleConnectionItem">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="{x:Bind Name}" FontFamily="Cascadia Mono" VerticalAlignment="Center" />
+              <Border Style="{StaticResource StatusBadgeBorderStyle}" Background="{x:Bind EnvironmentBackground}">
+                <TextBlock
+                    Text="{x:Bind EnvironmentText}"
+                    Foreground="{x:Bind EnvironmentForeground}"
+                    Style="{StaticResource CaptionTextBlockStyle}" />
+              </Border>
+              <TextBlock
+                  Text="{x:Bind KindText}"
+                  Style="{StaticResource CaptionTextBlockStyle}"
+                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                  VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock
+          x:Uid="/Console/NoConnections"
+          VerticalAlignment="Bottom"
+          Margin="0,0,0,6"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.NoConnections), Mode=OneWay}" />
+    </StackPanel>
+
+    <!-- Production: writes ask before running -->
+    <InfoBar
+        x:Uid="/Console/ProductionBanner"
+        Grid.Row="1"
+        Severity="Error"
+        IsClosable="False"
+        IsOpen="{x:Bind ViewModel.IsProduction, Mode=OneWay}" />
+
+    <!-- Files, run and tools. The editor's own shortcuts (F5, Ctrl+Enter, Ctrl+S, Shift+Alt+F) do the same. -->
+    <CommandBar
+        Grid.Row="2"
+        HorizontalAlignment="Left"
+        DefaultLabelPosition="Right"
+        IsDynamicOverflowEnabled="True"
+        Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}">
+      <AppBarButton x:Uid="/Console/CommandNew" Icon="Add" Command="{x:Bind ViewModel.NewTabCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandOpen" Icon="OpenFile" Command="{x:Bind ViewModel.OpenCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandSave" Icon="Save" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarSeparator />
+      <AppBarButton x:Uid="/Console/CommandRun" Icon="Play" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandRunCurrent" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run-current" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
+        <AppBarButton.Icon>
+          <FontIcon Glyph="&#xE768;" />
+        </AppBarButton.Icon>
+      </AppBarButton>
+      <AppBarButton x:Uid="/Console/CommandCancel" Icon="Stop" Command="{x:Bind ViewModel.CancelRunCommand}" IsEnabled="{x:Bind ViewModel.IsRunning, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandPlan" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="explain" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
+        <AppBarButton.Icon>
+          <FontIcon Glyph="&#xE9D9;" />
+        </AppBarButton.Icon>
+      </AppBarButton>
+      <CommandBar.SecondaryCommands>
+        <AppBarButton x:Uid="/Console/CommandSaveAs" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-as" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarButton x:Uid="/Console/CommandFormat" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="format" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarButton x:Uid="/Console/CommandSaveQuery" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-query" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      </CommandBar.SecondaryCommands>
+    </CommandBar>
+
+    <!-- Editor tabs: the text lives in the page's editor; "•" marks changes not saved -->
+    <TabView
+        Grid.Row="3"
+        x:Uid="/Console/Tabs"
+        TabItemsSource="{x:Bind ViewModel.Tabs}"
+        SelectedItem="{x:Bind ViewModel.SelectedTab, Mode=TwoWay}"
+        IsAddTabButtonVisible="False"
+        CanReorderTabs="False"
+        CanDragTabs="False"
+        TabWidthMode="SizeToContent"
+        TabCloseRequested="Tabs_TabCloseRequested"
+        Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}">
+      <TabView.TabItemTemplate>
+        <DataTemplate x:DataType="vm:ConsoleTabItem">
+          <TabViewItem Header="{x:Bind Header, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Location, Mode=OneWay}">
+            <TabViewItem.IconSource>
+              <FontIconSource Glyph="&#xE8A5;" />
+            </TabViewItem.IconSource>
+          </TabViewItem>
+        </DataTemplate>
+      </TabView.TabItemTemplate>
+    </TabView>
+
+    <Border
+        Grid.Row="4"
+        CornerRadius="{StaticResource CardCornerRadius}"
+        BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+        BorderThickness="1"
+        Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+      <Grid>
+        <WebView2
+            x:Name="Browser"
+            DefaultBackgroundColor="Transparent"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}" />
+
+        <StackPanel
+            Spacing="8"
+            MaxWidth="480"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsRuntimeMissing), Mode=OneWay}">
+          <FontIcon Glyph="&#xE7BA;" FontSize="28" />
+          <TextBlock x:Uid="/Console/RuntimeMissingTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+          <TextBlock x:Uid="/Console/RuntimeMissingText" TextWrapping="Wrap" TextAlignment="Center" />
+          <HyperlinkButton x:Uid="/Console/RuntimeMissingLink" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <StackPanel
+            Spacing="8"
+            MaxWidth="480"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasBrowserError), Mode=OneWay}">
+          <FontIcon Glyph="&#xE783;" FontSize="28" />
+          <TextBlock x:Uid="/Console/BrowserFailed" TextWrapping="Wrap" TextAlignment="Center" />
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Page>

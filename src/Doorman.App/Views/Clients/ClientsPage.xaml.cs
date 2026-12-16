@@ -17,6 +17,8 @@ public sealed partial class ClientsPage : Page
         ViewModel.EditRequested += (_, item) => _ = EditAsync(item);
         ViewModel.ShowConfigRequested += (_, item) => _ = ShowConfigAsync(item);
         ViewModel.RegenerateRequested += (_, item) => _ = RegenerateAsync(item);
+        ViewModel.ConfigureRequested += (_, item) => _ = ConfigureAsync(item);
+        ViewModel.ConfigureRequested += (_, item) => _ = ConfigureAsync(item);
         ViewModel.DeleteRequested += (_, item) => _ = DeleteAsync(item);
         InitializeComponent();
     }
@@ -48,7 +50,7 @@ public sealed partial class ClientsPage : Page
         }
 
         var (client, token) = ViewModel.Create(result.Name, result.Kind, result.ConnectionIds, result.ReadOnly);
-        await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), client.Kind, token.Token);
+        await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), client.Id, client.Kind, token.Token);
     }
 
     private async Task EditAsync(ClientItemViewModel item)
@@ -97,7 +99,24 @@ public sealed partial class ClientsPage : Page
         }
 
         var token = ViewModel.Regenerate(item);
-        await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), item.Kind, token.Token);
+        await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), item.Id, item.Kind, token.Token);
+    }
+
+    /// <summary>The token is only known when it is made, so configuring from the menu makes a new one.</summary>
+    private async Task ConfigureAsync(ClientItemViewModel item)
+    {
+        var confirmed = await ConfirmDialogs.ConfirmAsync(
+            XamlRoot,
+            Loc.Get("Clients", "ConfigureTitle"),
+            Loc.Get("Clients", "ConfigureText"),
+            Loc.Get("Clients", "ConfigureConfirm"));
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var token = ViewModel.Regenerate(item);
+        await ShowTokenAsync(Loc.Get("Clients", "TokenTitle"), item.Id, item.Kind, token.Token);
     }
 
     private async Task DeleteAsync(ClientItemViewModel item)
@@ -113,9 +132,10 @@ public sealed partial class ClientsPage : Page
         }
     }
 
-    private async Task ShowTokenAsync(string title, AiClientKind kind, string token)
+    private async Task ShowTokenAsync(string title, Guid clientId, AiClientKind kind, string token)
     {
-        var dialog = new ClientTokenDialog(title, kind, ViewModel.Port, token) { XamlRoot = XamlRoot };
+        var configure = ViewModel.BeginConfigure(clientId, kind, token);
+        var dialog = new ClientTokenDialog(title, kind, ViewModel.Port, token, configure) { XamlRoot = XamlRoot };
         await dialog.ShowThemedAsync();
     }
 

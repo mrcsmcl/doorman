@@ -6,17 +6,6 @@ namespace Doorman.Providers;
 public sealed partial class OracleProvider
 {
     /// <inheritdoc />
-    public Task<IReadOnlyList<ColumnMatch>> FindColumnsAsync(
-        ConnectionProfile profile, string? password, string pattern, string? schema, int limit,
-        CancellationToken cancellationToken) =>
-        throw new NotSupportedException("Column search is not supported yet.");
-
-    /// <inheritdoc />
-    public Task<ObjectSource?> GetSourceAsync(
-        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken) =>
-        throw new NotSupportedException("Reading object source is not supported yet.");
-
-    /// <inheritdoc />
     public Task<long?> EstimateRowsAsync(
         ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
         CancellationToken cancellationToken) =>

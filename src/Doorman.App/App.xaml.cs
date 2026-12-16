@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Gateway;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
@@ -46,7 +47,15 @@ public partial class App : Application
             return;
         }
 
-        Services = AppServices.Create(dataDirectory, DataDirectory.GetPort(commandLine));
+        if (DataDirectory.GetValue(commandLine, "--tns-root") is { Length: > 0 } tnsRoot)
+        {
+            Doorman.Providers.TnsCatalog.RootOverride = Path.GetFullPath(tnsRoot);
+        }
+
+        Services = AppServices.Create(
+            dataDirectory,
+            DataDirectory.GetPort(commandLine),
+            DataDirectory.GetValue(commandLine, "--client-config-root"));
         if (DataDirectory.HasArgument(commandLine, "--dev-seed"))
         {
             DevSeeder.SeedIfEmpty(Services);
@@ -54,6 +63,9 @@ public partial class App : Application
 
         StartPage = DataDirectory.GetValue(commandLine, "--open");
         Services.Get<AppEventWiring>().Start();
+
+        // Grants end when the vault locks or Doorman pauses.
+        Services.Get<GrantKeeper>().Start();
 
         var vault = Services.Get<IVault>();
         if (vault.State == VaultState.Locked && vault.UnlocksWithWindows)
@@ -78,6 +90,7 @@ public partial class App : Application
 
         Services.Get<IdleLockMonitor>().Start();
         Services.Get<HistoryJanitor>().Start();
+        Services.Get<AutoBackupScheduler>().Start();
         Services.Get<UpdateService>().Start();
 
         // A second Doorman.exe redirects its activation here (see Program.cs): show the window.
@@ -112,6 +125,8 @@ public partial class App : Application
         _shuttingDown = true;
         try
         {
+            // Grants live in memory only and end with the app.
+            Services.Get<GrantKeeper>().RevokeAll();
             await Services.Get<IMcpServer>().StopAsync();
             await Services.DisposeAsync();
         }

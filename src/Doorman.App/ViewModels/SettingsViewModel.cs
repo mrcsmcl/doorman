@@ -1,9 +1,11 @@
 ﻿using System.Diagnostics;
 using System.Reflection;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
+using Doorman.Storage;
 using Doorman.Updates;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
@@ -25,6 +27,24 @@ public interface ISettingsPrompts
 
     /// <summary>Null when the person cancels.</summary>
     Task<MasterPasswordChange?> ChangeMasterPasswordAsync(bool requireCurrent, string title, string confirmText);
+
+    /// <summary>The password for a new backup file, typed twice (8 characters or more). Null when the person cancels.</summary>
+    Task<string?> AskNewBackupPasswordAsync();
+
+    /// <summary>The password of a backup file; <paramref name="error"/> is shown when the last one was wrong. Null on cancel.</summary>
+    Task<string?> AskBackupFilePasswordAsync(string error);
+
+    /// <summary>Asks for a typed confirmation before everything is replaced. True only when the person confirms.</summary>
+    Task<bool> ConfirmReplaceAsync(int connections, int clients, int savedQueries);
+
+    /// <summary>Save picker for a backup file. Null on cancel.</summary>
+    Task<string?> PickBackupSavePathAsync(string suggestedName);
+
+    /// <summary>Open picker for a backup file. Null on cancel.</summary>
+    Task<string?> PickBackupOpenPathAsync();
+
+    /// <summary>Folder picker. Null on cancel.</summary>
+    Task<string?> PickFolderAsync();
 }
 
 /// <summary>
@@ -47,8 +67,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IEventLog _events;
     private readonly ThemeService _theme;
     private readonly UpdateService _updates;
+    private readonly BackupManager _backups;
+    private readonly IBackupService _backupFiles;
+    private readonly AutoBackupService _autoBackup;
+    private readonly TimeProvider _time;
     private readonly DispatcherQueue _dispatcher;
     private readonly EventHandler _serverChanged;
+    private readonly EventHandler _autoBackupAttempted;
     private bool _loading;
     private int _savedPort;
 
@@ -59,7 +84,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         IHistoryRepository history,
         IEventLog events,
         ThemeService theme,
-        UpdateService updates)
+        UpdateService updates,
+        BackupManager backups,
+        IBackupService backupFiles,
+        AutoBackupService autoBackup,
+        TimeProvider time)
     {
         _settings = settings;
         _vault = vault;
@@ -68,9 +97,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _events = events;
         _theme = theme;
         _updates = updates;
+        _backups = backups;
+        _backupFiles = backupFiles;
+        _autoBackup = autoBackup;
+        _time = time;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _serverChanged = (_, _) => _dispatcher.TryEnqueue(RefreshServer);
         _server.StateChanged += _serverChanged;
+        _autoBackupAttempted = (_, _) => _dispatcher.TryEnqueue(RefreshAutoBackup);
+        _autoBackup.Attempted += _autoBackupAttempted;
 
         // Explicit arrays: collection expressions typed as IReadOnlyList are flagged by CsWinRT (CsWinRT1032).
         AutoLockChoices = new SettingChoice[]
@@ -96,6 +131,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new(0, Loc.Get("Settings", "ChoiceForever")),
         };
 
+        var console = _settings.Load();
+        ConsoleMaxRowsChoices = new[] { 100, 500, 1000, 5000, 10000 }.Append(console.ConsoleMaxRows)
+            .Where(value => value > 0).Distinct().Order()
+            .Select(value => new SettingChoice(value, Loc.Format("Settings", "ConsoleRowsCount", value.ToString("N0", Formatting.Culture))))
+            .ToArray();
+        ConsoleTimeoutChoices = new[] { 30, 60, 120, 300, 600 }.Append(console.ConsoleTimeoutSeconds)
+            .Where(value => value > 0).Distinct().Order()
+            .Select(value => new SettingChoice(value, value % 60 == 0 ? Minutes(value / 60) : Loc.Format("Settings", "SecondsCount", value)))
+            .ToArray();
+
+        var keep = _settings.Load().AutoBackupKeep;
+        var keepValues = new[] { 3, 7, 14, 30 }.Append(keep).Where(value => value > 0).Distinct().Order();
+        AutoBackupKeepChoices = keepValues.Select(value => new SettingChoice(value, Loc.Format("Settings", "BackupCopies", value))).ToArray();
+
         Load();
     }
 
@@ -107,6 +156,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public IReadOnlyList<SettingChoice> ApprovalTimeoutChoices { get; }
 
     public IReadOnlyList<SettingChoice> RetentionChoices { get; }
+
+    public IReadOnlyList<SettingChoice> AutoBackupKeepChoices { get; }
+
+    public IReadOnlyList<SettingChoice> ConsoleMaxRowsChoices { get; }
+
+    public IReadOnlyList<SettingChoice> ConsoleTimeoutChoices { get; }
 
     // ---- Message bar at the top of the screen ----
 
@@ -197,10 +252,48 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool NotifyBlockedRequests { get; set; }
 
+    // ---- Console ----
+
+    [ObservableProperty]
+    public partial int ConsoleMaxRows { get; set; }
+
+    [ObservableProperty]
+    public partial int ConsoleTimeoutSeconds { get; set; }
+
     // ---- Histórico ----
 
     [ObservableProperty]
     public partial int HistoryRetentionDays { get; set; }
+
+    // ---- Backup ----
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsBackupIdle))]
+    public partial bool IsBackupBusy { get; set; }
+
+    public bool IsBackupIdle => !IsBackupBusy;
+
+    /// <summary>Changed through <see cref="ChangeAutoBackupEnabledAsync"/>, because turning it on may need a folder.</summary>
+    [ObservableProperty]
+    public partial bool AutoBackupEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial int AutoBackupKeep { get; set; }
+
+    /// <summary>The chosen folder, or "Nenhuma pasta escolhida".</summary>
+    [ObservableProperty]
+    public partial string AutoBackupFolderText { get; set; } = "";
+
+    /// <summary>"Último backup: ..." or "Nenhum backup automático feito ainda".</summary>
+    [ObservableProperty]
+    public partial string AutoBackupStatusText { get; set; } = "";
+
+    /// <summary>Technical reason (English) of the last failed automatic backup. Empty when the last one worked.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAutoBackupError))]
+    public partial string AutoBackupError { get; set; } = "";
+
+    public bool HasAutoBackupError => AutoBackupError.Length > 0;
 
     // ---- Aparência: 0 = Sistema, 1 = Claro, 2 = Escuro (order of the Segmented items) ----
 
@@ -438,6 +531,198 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>"Fazer backup completo": file password, then where to save it.</summary>
+    [RelayCommand]
+    private async Task CreateBackupAsync()
+    {
+        if (Prompts is null || IsBackupBusy || _vault.State != VaultState.Unlocked)
+        {
+            return;
+        }
+
+        var password = await Prompts.AskNewBackupPasswordAsync();
+        if (password is null)
+        {
+            return;
+        }
+
+        var path = await Prompts.PickBackupSavePathAsync($"doorman-backup-{_time.GetLocalNow():yyyyMMdd}");
+        if (path is null)
+        {
+            return;
+        }
+
+        IsBackupBusy = true;
+        try
+        {
+            // Reading the vault and PBKDF2 take a moment: keep them off the UI thread.
+            var content = await Task.Run(() => _backupFiles.Create(_backups.Collect(_time.GetUtcNow()), password));
+            await File.WriteAllTextAsync(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            _events.Add(AppEventType.BackupExported, Loc.Format("Settings", "BackupEventSubject", Path.GetFileName(path)));
+            ShowSuccess(Loc.Get("Settings", "BackupCreated"));
+        }
+        catch (Exception ex)
+        {
+            ShowError(Loc.Get("Settings", "BackupCreateFailed"), ex.Message);
+        }
+        finally
+        {
+            IsBackupBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// "Substituir tudo por um backup": file, its password (asked again after each wrong one), a typed confirmation, then
+    /// the replacement. Nothing is changed before the confirmation.
+    /// </summary>
+    [RelayCommand]
+    private async Task RestoreBackupAsync()
+    {
+        if (Prompts is null || IsBackupBusy || _vault.State != VaultState.Unlocked)
+        {
+            return;
+        }
+
+        var path = await Prompts.PickBackupOpenPathAsync();
+        if (path is null)
+        {
+            return;
+        }
+
+        IsBackupBusy = true;
+        try
+        {
+            var content = await File.ReadAllTextAsync(path);
+            var backup = await ReadBackupAsync(content);
+            if (backup is null)
+            {
+                return;
+            }
+
+            if (!await Prompts.ConfirmReplaceAsync(backup.Connections.Count, backup.Clients.Count, backup.SavedQueries.Count))
+            {
+                return;
+            }
+
+            await Task.Run(() => _backups.Restore(backup));
+            _events.Add(AppEventType.BackupImported, Loc.Format("Settings", "BackupEventSubject", Path.GetFileName(path)));
+
+            // The restored settings are now the saved ones: show them, apply the theme and restart the server on them.
+            Load();
+            _theme.Apply(_settings.Load().Theme);
+            await RestoreServerAsync();
+            ShowSuccess(Loc.Get("Settings", "BackupRestored"));
+        }
+        catch (InvalidDataException ex)
+        {
+            ShowError(Loc.Get("Settings", "BackupInvalid"), ex.Message);
+        }
+        catch (Exception ex)
+        {
+            ShowError(Loc.Get("Settings", "BackupRestoreFailed"), ex.Message);
+        }
+        finally
+        {
+            IsBackupBusy = false;
+        }
+    }
+
+    /// <summary>Asks for the file password until it is right. Null when the person cancels.</summary>
+    private async Task<FullBackup?> ReadBackupAsync(string content)
+    {
+        var error = "";
+        while (true)
+        {
+            var password = await Prompts!.AskBackupFilePasswordAsync(error);
+            if (password is null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return await Task.Run(() => _backupFiles.Read(content, password));
+            }
+            catch (PackagePasswordException)
+            {
+                error = Loc.Get("Settings", "BackupPasswordWrong");
+            }
+        }
+    }
+
+    private async Task RestoreServerAsync()
+    {
+        try
+        {
+            await _server.StopAsync();
+            if (_settings.Load().StartServerWithApp)
+            {
+                await _server.StartAsync();
+            }
+        }
+        catch (Exception)
+        {
+            // The server state shown on the screen tells the story; the restore itself already succeeded.
+        }
+        finally
+        {
+            RefreshServer();
+        }
+    }
+
+    /// <summary>Called when the "Backup automático" switch is pressed. Turning it on asks for a folder first, when none was chosen.</summary>
+    public async Task ChangeAutoBackupEnabledAsync(bool enabled)
+    {
+        if (_loading || enabled == AutoBackupEnabled)
+        {
+            return;
+        }
+
+        if (enabled && string.IsNullOrWhiteSpace(_settings.Load().AutoBackupFolder))
+        {
+            var folder = Prompts is null ? null : await Prompts.PickFolderAsync();
+            if (folder is null)
+            {
+                // Puts the switch back: the binding reads the unchanged value again.
+                OnPropertyChanged(nameof(AutoBackupEnabled));
+                return;
+            }
+
+            SaveSetting("AutoBackupFolder", s => s with { AutoBackupFolder = folder });
+        }
+
+        AutoBackupEnabled = enabled;
+        SaveSetting(nameof(AutoBackupEnabled), s => s with { AutoBackupEnabled = enabled });
+        RefreshAutoBackup();
+        if (enabled)
+        {
+            await RunAutoBackupIfDueAsync();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ChooseAutoBackupFolderAsync()
+    {
+        var folder = Prompts is null ? null : await Prompts.PickFolderAsync();
+        if (folder is null)
+        {
+            return;
+        }
+
+        SaveSetting("AutoBackupFolder", s => s with { AutoBackupFolder = folder });
+        RefreshAutoBackup();
+        if (AutoBackupEnabled)
+        {
+            await RunAutoBackupIfDueAsync();
+        }
+    }
+
+    private async Task RunAutoBackupIfDueAsync()
+    {
+        await Task.Run(_autoBackup.RunIfDue);
+        RefreshAutoBackup();
+    }
+
     [RelayCommand]
     private void LockNow()
     {
@@ -488,7 +773,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         OpenFolder(LogDirectoryPath);
     }
 
-    public void Dispose() => _server.StateChanged -= _serverChanged;
+    public void Dispose()
+    {
+        _server.StateChanged -= _serverChanged;
+        _autoBackup.Attempted -= _autoBackupAttempted;
+    }
 
     // ---- Automatic saves (not while Load runs) ----
 
@@ -507,8 +796,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnNotifyBlockedRequestsChanged(bool value) =>
         SaveSetting(nameof(NotifyBlockedRequests), s => s with { NotifyBlockedRequests = value });
 
+    partial void OnConsoleMaxRowsChanged(int value) =>
+        SaveSetting(nameof(ConsoleMaxRows), s => s with { ConsoleMaxRows = value });
+
+    partial void OnConsoleTimeoutSecondsChanged(int value) =>
+        SaveSetting(nameof(ConsoleTimeoutSeconds), s => s with { ConsoleTimeoutSeconds = value });
+
     partial void OnHistoryRetentionDaysChanged(int value) =>
         SaveSetting(nameof(HistoryRetentionDays), s => s with { HistoryRetentionDays = value });
+
+    partial void OnAutoBackupKeepChanged(int value) =>
+        SaveSetting(nameof(AutoBackupKeep), s => s with { AutoBackupKeep = value });
 
     partial void OnThemeIndexChanged(int value)
     {
@@ -577,6 +875,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ApprovalTimeoutSeconds = settings.ApprovalTimeoutSeconds;
             NotifyBlockedRequests = settings.NotifyBlockedRequests;
             HistoryRetentionDays = settings.HistoryRetentionDays;
+            ConsoleMaxRows = settings.ConsoleMaxRows;
+            ConsoleTimeoutSeconds = settings.ConsoleTimeoutSeconds;
             ThemeIndex = settings.Theme switch
             {
                 AppTheme.Light => 1,
@@ -586,6 +886,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             StartMinimized = settings.StartMinimized;
             CloseToTray = settings.CloseToTray;
             CheckForUpdates = settings.CheckForUpdates;
+            AutoBackupEnabled = settings.AutoBackupEnabled;
+            AutoBackupKeep = settings.AutoBackupKeep;
 
             // The registry is the truth for "Iniciar com o Windows": keep the saved flag in step with it.
             var registered = IsRunAtStartupRegistered();
@@ -602,7 +904,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         RefreshServer();
         RefreshSecurity();
+        RefreshAutoBackup();
         UpdateStatusText = InitialUpdateStatus();
+    }
+
+    private void RefreshAutoBackup()
+    {
+        var settings = _settings.Load();
+        AutoBackupFolderText = string.IsNullOrWhiteSpace(settings.AutoBackupFolder)
+            ? Loc.Get("Settings", "AutoBackupNoFolder")
+            : settings.AutoBackupFolder;
+        AutoBackupStatusText = settings.LastAutoBackupAt is { } last
+            ? Loc.Format("Settings", "AutoBackupLast", Formatting.ShortDateTime(last))
+            : Loc.Get("Settings", "AutoBackupNever");
+        AutoBackupError = _autoBackup.LastError ?? "";
     }
 
     private string InitialUpdateStatus() =>

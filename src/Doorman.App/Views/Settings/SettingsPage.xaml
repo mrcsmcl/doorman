@@ -165,6 +165,27 @@
             IsOn="{x:Bind ViewModel.NotifyBlockedRequests, Mode=TwoWay}" />
       </toolkit:SettingsCard>
 
+      <!-- Console -->
+      <TextBlock x:Uid="/Settings/SectionConsole" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/ConsoleMaxRows">
+        <ComboBox
+            Width="200"
+            ItemsSource="{x:Bind ViewModel.ConsoleMaxRowsChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.ConsoleMaxRows, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/ConsoleTimeout">
+        <ComboBox
+            Width="200"
+            ItemsSource="{x:Bind ViewModel.ConsoleTimeoutChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.ConsoleTimeoutSeconds, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
       <!-- Histórico -->
       <TextBlock x:Uid="/Settings/SectionHistory" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
 
@@ -243,6 +264,79 @@
         </StackPanel>
       </toolkit:SettingsCard>
 
+      <!-- Backup -->
+      <TextBlock x:Uid="/Settings/SectionBackup" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/FullBackup">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ProgressRing
+              IsActive="{x:Bind ViewModel.IsBackupBusy, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsBackupBusy), Mode=OneWay}"
+              Width="16"
+              Height="16" />
+          <Button
+              x:Uid="/Settings/FullBackupButton"
+              IsEnabled="{x:Bind ViewModel.IsBackupIdle, Mode=OneWay}"
+              Command="{x:Bind ViewModel.CreateBackupCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/RestoreBackup">
+        <Button
+            x:Uid="/Settings/RestoreBackupButton"
+            IsEnabled="{x:Bind ViewModel.IsBackupIdle, Mode=OneWay}"
+            Command="{x:Bind ViewModel.RestoreBackupCommand}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AutoBackup">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.AutoBackupEnabled, Mode=OneWay}"
+            Toggled="AutoBackup_Toggled" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AutoBackupFolder">
+        <StackPanel Spacing="8" HorizontalAlignment="Right" MaxWidth="460">
+          <TextBlock
+              Text="{x:Bind ViewModel.AutoBackupFolderText, Mode=OneWay}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              FontFamily="Cascadia Mono"
+              TextWrapping="Wrap"
+              TextAlignment="Right"
+              IsTextSelectionEnabled="True" />
+          <Button
+              x:Uid="/Settings/AutoBackupFolderButton"
+              HorizontalAlignment="Right"
+              Command="{x:Bind ViewModel.ChooseAutoBackupFolderCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AutoBackupKeep">
+        <ComboBox
+            Width="200"
+            ItemsSource="{x:Bind ViewModel.AutoBackupKeepChoices, Mode=OneWay}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.AutoBackupKeep, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <TextBlock
+          Text="{x:Bind ViewModel.AutoBackupStatusText, Mode=OneWay}"
+          Style="{StaticResource CaptionTextBlockStyle}"
+          Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+      <InfoBar
+          x:Uid="/Settings/AutoBackupFailedBar"
+          Severity="Error"
+          IsClosable="False"
+          IsOpen="True"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasAutoBackupError), Mode=OneWay}"
+          Message="{x:Bind ViewModel.AutoBackupError, Mode=OneWay}" />
+      <InfoBar
+          x:Uid="/Settings/BackupNote"
+          Severity="Informational"
+          IsClosable="False"
+          IsOpen="True" />
+
       <!-- Sobre -->
       <TextBlock x:Uid="/Settings/SectionAbout" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
 
@@ -265,12 +359,6 @@
               Command="{x:Bind ViewModel.OpenDataFolderCommand}" />
         </StackPanel>
       </toolkit:SettingsCard>
-
-      <InfoBar
-          x:Uid="/Settings/BackupReminder"
-          Severity="Informational"
-          IsClosable="False"
-          IsOpen="True" />
 
       <toolkit:SettingsCard x:Uid="/Settings/LogFolder">
         <Button

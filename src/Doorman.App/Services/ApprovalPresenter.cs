@@ -96,7 +96,7 @@ internal sealed class ApprovalPresenter
     /// <summary>Asks the person. Sets <see cref="_dialog"/> before its first await, so the queue sees it as open.</summary>
     private async Task ShowDialogAsync(ApprovalRequest request)
     {
-        var item = new ApprovalItemViewModel(request, decide: null);
+        var item = new ApprovalItemViewModel(request, decide: null, _decisions.GrantMinutesFor(request));
         var dialog = new ApprovalDialog(item, _window!.Content.XamlRoot, _time);
         _dialog = dialog;
         _dialogRequestId = request.Id;
@@ -120,6 +120,13 @@ internal sealed class ApprovalPresenter
         }
 
         ClearDialog();
+        if (dialog.ApprovedSimilar)
+        {
+            _decisions.Decide(request.Id, approved: true, grantSimilar: true);
+            ShowNextDialog();
+            return;
+        }
+
         switch (result)
         {
             case ContentDialogResult.Primary:

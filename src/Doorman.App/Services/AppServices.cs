@@ -1,4 +1,5 @@
 using Doorman.App.ViewModels;
+using Doorman.ClientConfig;
 using Doorman.Core;
 using Doorman.Gateway;
 using Doorman.Mcp;
@@ -9,6 +10,7 @@ using Doorman.Storage;
 using Doorman.Updates;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.UI.Dispatching;
 using Serilog;
 
 namespace Doorman.App.Services;
@@ -34,7 +36,9 @@ internal sealed class AppServices : IAsyncDisposable
 
     /// <param name="dataDirectory">Folder of doorman.db and the logs.</param>
     /// <param name="portOverride">"--port": MCP port for this run only, never saved.</param>
-    public static AppServices Create(string dataDirectory, int? portOverride = null)
+    /// <param name="clientConfigRoot">"--client-config-root": fake user folder for the AI tools' config files; no CLI is called.</param>
+    /// <remarks>Called on the UI thread (the clipboard is bound to its dispatcher).</remarks>
+    public static AppServices Create(string dataDirectory, int? portOverride = null, string? clientConfigRoot = null)
     {
         var database = new DoormanDatabase(Path.Combine(dataDirectory, Services.DataDirectory.DatabaseFileName));
         database.Initialize();
@@ -54,33 +58,68 @@ internal sealed class AppServices : IAsyncDisposable
 
         // Storage
         services.AddSingleton<IVaultKeyStore, SqliteVaultKeyStore>();
-        services.AddSingleton<IConnectionRepository, SqliteConnectionRepository>();
-        services.AddSingleton<IClientRepository, SqliteClientRepository>();
+        services.AddSingleton<SqliteConnectionRepository>();
+        services.AddSingleton<IConnectionRepository>(provider => provider.GetRequiredService<SqliteConnectionRepository>());
+        services.AddSingleton<SqliteClientRepository>();
+        services.AddSingleton<IClientRepository>(provider => provider.GetRequiredService<SqliteClientRepository>());
         services.AddSingleton<IHistoryRepository, SqliteHistoryRepository>();
-        services.AddSingleton<ISavedQueryRepository, SqliteSavedQueryRepository>();
+        services.AddSingleton<SqliteSavedQueryRepository>();
+        services.AddSingleton<ISavedQueryRepository>(provider => provider.GetRequiredService<SqliteSavedQueryRepository>());
         services.AddSingleton<IEventLog, SqliteEventLog>();
         services.AddSingleton<SqliteSettingsStore>();
         services.AddSingleton<ISettingsStore>(provider => portOverride is { } port
             ? new PortOverrideSettingsStore(provider.GetRequiredService<SqliteSettingsStore>(), port)
             : provider.GetRequiredService<SqliteSettingsStore>());
 
+        // AI tool configuration files (a fake root keeps every path, and every CLI call, out of the real ones)
+        services.AddSingleton(new ClientConfigService(
+            clientConfigRoot is null
+                ? ClientConfigEnvironment.ForCurrentUser()
+                : ClientConfigEnvironment.ForRoot(clientConfigRoot),
+            Path.Combine(AppContext.BaseDirectory, "Doorman.Bridge.exe"),
+            TimeProvider.System));
+
         // Security and analysis
         services.AddSingleton<IVault, Vault>();
         services.AddSingleton<IClientTokenService, ClientTokenService>();
         services.AddSingleton<IConnectionPackageService, ConnectionPackageService>();
+        services.AddSingleton<IBackupService, BackupService>();
+        services.AddSingleton<JsonExportService>();
+        services.AddSingleton<IJsonExportService>(provider => provider.GetRequiredService<JsonExportService>());
+        services.AddSingleton<JsonExporter>();
         services.AddSingleton<ISqlAnalyzer, SqlAnalyzer>();
+
+        // Plain-text passwords (JSON export, "Copiar senha"): only through the interface, after re-authentication.
+        // The clipboard clear outlives the Conexões screen, so it is a singleton.
+        services.AddSingleton<PlaintextAccessGuard>();
+        services.AddSingleton<ISecretClipboard>(new WindowsSecretClipboard(DispatcherQueue.GetForCurrentThread()));
+        services.AddSingleton<PasswordClipboard>();
 
         // Databases
         services.AddSingleton<OracleProvider>();
         services.AddSingleton<SqlServerProvider>();
+        services.AddSingleton<PostgreSqlProvider>();
         services.AddSingleton<IDatabaseProviderFactory, DatabaseProviderFactory>();
 
         // Gateway and MCP
         services.AddSingleton<IGatewayControl, GatewayControl>();
         services.AddSingleton<IApprovalBroker, ApprovalBroker>();
+        services.AddSingleton<GrantKeeper>();
         services.AddSingleton<IActivityMonitor, ActivityMonitor>();
         services.AddSingleton<IQueryGateway, QueryGateway>();
         services.AddSingleton<IMcpServer, DoormanMcpServer>();
+
+        // SQL Console: owner-only, in the app, never over MCP
+        services.AddSingleton<IConsoleWriteConfirmer, ConsoleWriteConfirmer>();
+        services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
+        services.AddSingleton<ConsoleService>();
+        services.AddSingleton(provider => new ConsoleWorkspace(
+            Path.Combine(dataDirectory, "console"), provider.GetRequiredService<ILogger<ConsoleWorkspace>>()));
+
+        // Backup: full file (collect and restore) and the daily copy of the database
+        services.AddSingleton<BackupManager>();
+        services.AddSingleton<AutoBackupService>();
+        services.AddSingleton<AutoBackupScheduler>();
 
         // App background services
         services.AddSingleton<IdleLockMonitor>();
@@ -92,6 +131,7 @@ internal sealed class AppServices : IAsyncDisposable
         // UI: shared state (created once), then screens (new instance per page)
         services.AddSingleton<ThemeService>();
         services.AddSingleton<AppStatusViewModel>();
+        services.AddSingleton<ConnectionActivator>();
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<ApprovalDecisions>();
         services.AddSingleton<ApprovalNotifier>();
@@ -104,11 +144,15 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<ConnectionEditorViewModel>();
         services.AddTransient<PermissionsViewModel>();
         services.AddTransient<ClientsViewModel>();
+        services.AddTransient<SavedQueriesViewModel>();
+        services.AddTransient<ConsoleViewModel>();
         services.AddTransient<ActivityViewModel>();
         services.AddTransient<HistoryViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<ConnectionExportViewModel>();
+        services.AddTransient<JsonExportViewModel>();
         services.AddTransient<ConnectionImportViewModel>();
+        services.AddTransient<TnsImportViewModel>();
 
         var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true });
         Current = new AppServices(provider, dataDirectory);

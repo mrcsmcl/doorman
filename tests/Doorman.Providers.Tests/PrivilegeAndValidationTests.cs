@@ -68,40 +68,66 @@ public sealed class PrivilegeAndValidationTests
     }
 
     [Fact]
-    public void Validate_RejectsBoundParametersUntilTheyAreSupported()
+    public void Validate_AcceptsBoundParameters()
     {
         var request = Request(StatementKind.Select) with
         {
-            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
+            Parameters = new Dictionary<string, object?> { ["id"] = 1, ["NOME_2"] = null },
         };
 
-        Assert.Throws<NotSupportedException>(() => ExecutionRunner.Validate(request));
+        ExecutionRunner.Validate(request);
     }
 
-    [Fact]
-    public void Validate_RejectsSampleRowsUntilTheyAreSupported()
+    [Theory]
+    [InlineData("")]
+    [InlineData("1id")]
+    [InlineData("a b")]
+    [InlineData("a;DROP")]
+    [InlineData("@id")]
+    [InlineData(":id")]
+    public void Validate_RejectsParameterNamesThatAreNotPlainIdentifiers(string name)
     {
-        var request = Request(StatementKind.Update) with { SampleRows = 5 };
+        var request = Request(StatementKind.Select) with
+        {
+            Parameters = new Dictionary<string, object?> { [name] = 1 },
+        };
 
-        Assert.Throws<NotSupportedException>(() => ExecutionRunner.ValidateWriteOnly(request));
+        Assert.Throws<ArgumentException>(() => ExecutionRunner.Validate(request));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(5)]
+    [InlineData(ExecutionRunner.MaxSampleRows)]
+    public void Validate_AcceptsSampleRowsUpToTheLimit(int sampleRows)
+    {
+        var request = Request(StatementKind.Update) with { SampleRows = sampleRows };
+
+        ExecutionRunner.ValidateWriteOnly(request);
+        ExecutionRunner.Validate(request);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(ExecutionRunner.MaxSampleRows + 1)]
+    public void Validate_RejectsSampleRowsOutOfRange(int sampleRows)
+    {
+        var request = Request(StatementKind.Update) with { SampleRows = sampleRows };
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => ExecutionRunner.ValidateWriteOnly(request));
     }
 
     public static TheoryData<IDatabaseProvider> Providers => new() { new OracleProvider(), new SqlServerProvider() };
 
     [Theory]
     [MemberData(nameof(Providers))]
-    public async Task Providers_refuse_parameters_and_samples_before_connecting(IDatabaseProvider provider)
+    public async Task Providers_refuse_an_out_of_range_sample_before_connecting(IDatabaseProvider provider)
     {
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
-        var withParameters = Request(StatementKind.Select) with
-        {
-            Parameters = new Dictionary<string, object?> { ["id"] = 1 },
-        };
-        var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = 3 };
+        var withSample = Request(StatementKind.Update) with { ReadOnly = false, SampleRows = -1 };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withParameters, default));
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.ExecuteAsync(profile, null, withSample, default));
-        await Assert.ThrowsAsync<NotSupportedException>(() =>
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => provider.ExecuteAsync(profile, null, withSample, default));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             provider.ExecuteWithConfirmationAsync(profile, null, withSample, (_, _) => Task.FromResult(true), default));
     }
 
@@ -112,8 +138,6 @@ public sealed class PrivilegeAndValidationTests
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
         var statement = new SqlStatement { Text = "SELECT 1", Kind = StatementKind.Select };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.FindColumnsAsync(profile, null, "%ID", null, 10, default));
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.GetSourceAsync(profile, null, "P", default));
         await Assert.ThrowsAsync<NotSupportedException>(() => provider.EstimateRowsAsync(profile, null, statement, 5, default));
     }
 

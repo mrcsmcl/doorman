@@ -14,6 +14,18 @@ public sealed class LocalDbFactAttribute : FactAttribute
     }
 }
 
+/// <summary>A theory that needs SQL Server LocalDB; skipped (not failed) when it is unavailable.</summary>
+public sealed class LocalDbTheoryAttribute : TheoryAttribute
+{
+    public LocalDbTheoryAttribute()
+    {
+        if (!LocalDb.IsAvailable)
+        {
+            Skip = "SQL Server LocalDB (MSSQLLocalDB) is not available.";
+        }
+    }
+}
+
 internal static class LocalDb
 {
     public const string Instance = @"(localdb)\MSSQLLocalDB";
@@ -64,6 +76,9 @@ internal sealed class TempDatabase : IAsyncDisposable
         return db;
     }
 
+    /// <summary>Runs one batch on this database (for example a CREATE VIEW).</summary>
+    public Task RunAsync(string sql) => RunOnAsync(Name, sql);
+
     public async Task<long> CountAsync()
     {
         await using var connection = new SqlConnection(ConnectionString(Name));
@@ -80,6 +95,27 @@ internal sealed class TempDatabase : IAsyncDisposable
         await using var command = new SqlCommand("SELECT NAME FROM ITEMS WHERE ID = @id", connection);
         command.Parameters.AddWithValue("@id", id);
         return (string?)await command.ExecuteScalarAsync();
+    }
+
+    /// <summary>
+    /// Rows of <paramref name="sql"/>, read by a separate connection (committed data only), each row as its values
+    /// joined by '|'.
+    /// </summary>
+    public async Task<List<string>> RowsAsync(string sql)
+    {
+        await using var connection = new SqlConnection(ConnectionString(Name));
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync();
+        var rows = new List<string>();
+        while (await reader.ReadAsync())
+        {
+            var values = new object[reader.FieldCount];
+            reader.GetValues(values);
+            rows.Add(string.Join("|", values.Select(value => value is DBNull ? "NULL" : Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture))));
+        }
+
+        return rows;
     }
 
     /// <summary>
@@ -114,7 +150,7 @@ internal sealed class TempDatabase : IAsyncDisposable
     private static string ConnectionString(string database) =>
         new SqlConnectionStringBuilder(LocalDb.MasterConnectionString) { InitialCatalog = database }.ConnectionString;
 
-    private static async Task RunOnAsync(string database, string sql)
+    internal static async Task RunOnAsync(string database, string sql)
     {
         await using var connection = new SqlConnection(ConnectionString(database));
         await connection.OpenAsync();

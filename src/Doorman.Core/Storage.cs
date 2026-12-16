@@ -95,6 +95,12 @@ public sealed record AppSettings
     public int GrantMinutes { get; init; } = 10;
 
     public AppLanguage Language { get; init; } = AppLanguage.System;
+
+    /// <summary>Maximum rows per result set in the SQL Console (separate from the AI limits of each connection).</summary>
+    public int ConsoleMaxRows { get; init; } = 1000;
+
+    /// <summary>Statement timeout, in seconds, in the SQL Console.</summary>
+    public int ConsoleTimeoutSeconds { get; init; } = 60;
 }
 
 public interface ISettingsStore

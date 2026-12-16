@@ -53,7 +53,10 @@ internal sealed class ApprovalNotifier : IDisposable
         AppNotificationManager.Default.Register();
     }
 
-    /// <summary>Shows a notification with Aprovar and Negar buttons for a request that is waiting.</summary>
+    /// <summary>
+    /// Shows a notification with Aprovar and Negar buttons for a request that is waiting, plus "Liberar parecidas"
+    /// when the request can be granted.
+    /// </summary>
     public void ShowApproval(ApprovalRequest request)
     {
         var operations = Formatting.OperationList(request.Operations).ToLower(Formatting.Culture);
@@ -67,13 +70,21 @@ internal sealed class ApprovalNotifier : IDisposable
             builder.AddText(preview);
         }
 
-        var notification = builder
+        builder
             .AddButton(new AppNotificationButton(Loc.Get("Approvals", "ApproveButton"))
                 .AddArgument(ActionKey, "approve")
                 .AddArgument(IdKey, id))
             .AddButton(new AppNotificationButton(Loc.Get("Approvals", "DenyButton"))
                 .AddArgument(ActionKey, "deny")
-                .AddArgument(IdKey, id))
+                .AddArgument(IdKey, id));
+        if (_decisions.GrantMinutesFor(request) is > 0 and var minutes)
+        {
+            builder.AddButton(new AppNotificationButton(Loc.Format("Approvals", "NotificationApproveSimilar", minutes))
+                .AddArgument(ActionKey, "approve-similar")
+                .AddArgument(IdKey, id));
+        }
+
+        var notification = builder
             .AddArgument(IdKey, id)
             .SetTag(id)
             .SetGroup(ApprovalGroup)
@@ -128,7 +139,8 @@ internal sealed class ApprovalNotifier : IDisposable
 
     private void ShowBlocked(HistoryEntry entry)
     {
-        if (entry.Outcome != RequestOutcome.Blocked || !_settings.Load().NotifyBlockedRequests)
+        // The owner sees Console refusals on the Console page itself.
+        if (entry.Outcome != RequestOutcome.Blocked || entry.Origin == RequestOrigin.Console || !_settings.Load().NotifyBlockedRequests)
         {
             return;
         }
@@ -153,9 +165,9 @@ internal sealed class ApprovalNotifier : IDisposable
 
     private void Handle(string? action, Guid? id)
     {
-        if (id is { } requestId && action is "approve" or "deny")
+        if (id is { } requestId && action is "approve" or "deny" or "approve-similar")
         {
-            _decisions.Decide(requestId, action == "approve");
+            _decisions.Decide(requestId, action != "deny", grantSimilar: action == "approve-similar");
             return;
         }
 

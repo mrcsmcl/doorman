@@ -1,0 +1,360 @@
+:root {
+  color-scheme: light;
+  --text: #1a1a1a;
+  --text-secondary: #5f5f5f;
+  --surface: #ffffff;
+  --surface-alt: #f7f7f7;
+  --stroke: #e5e5e5;
+  --accent: #005fb8;
+  --selected: #cce4f7;
+  --changed: #fff4ce;
+  --error: #c42b1c;
+  --dev: #0f7b0f;
+  --staging: #9d5d00;
+  --production: #c42b1c;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #ffffff;
+  --text-secondary: #c5c5c5;
+  --surface: #1e1e1e;
+  --surface-alt: #252526;
+  --stroke: #3d3d3d;
+  --accent: #60cdff;
+  --selected: #264f78;
+  --changed: #4a3f12;
+  --error: #ff99a4;
+  --dev: #6ccb5f;
+  --staging: #fce100;
+  --production: #ff99a4;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.console {
+  display: grid;
+  grid-template-rows: 55% 6px 1fr;
+  height: 100%;
+}
+
+.editor {
+  min-height: 0;
+  border-left: 4px solid transparent;
+}
+
+:root[data-environment="Development"] .editor { border-left-color: var(--dev); }
+:root[data-environment="Staging"] .editor { border-left-color: var(--staging); }
+:root[data-environment="Production"] .editor { border-left-color: var(--production); }
+
+.splitter {
+  cursor: row-resize;
+  background: var(--stroke);
+  touch-action: none;
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  user-select: none;
+}
+
+.results-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 4px 8px 0;
+  border-bottom: 1px solid var(--stroke);
+  overflow-x: auto;
+}
+
+.results-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.results-tab[aria-selected="true"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.results-tab.has-error {
+  color: var(--error);
+}
+
+.results-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.results-info {
+  flex: 1;
+  color: var(--text-secondary);
+}
+
+.results-bar button {
+  padding: 4px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.results-bar button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.results-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.results-grid,
+.results-log,
+.results-empty {
+  position: absolute;
+  inset: 0;
+}
+
+.results-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+}
+
+.results-running {
+  position: absolute;
+  top: 8px;
+  right: 16px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.results-log {
+  overflow: auto;
+  padding: 6px 8px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  user-select: text;
+}
+
+.log-line {
+  display: flex;
+  gap: 12px;
+  padding: 2px 0;
+  white-space: pre-wrap;
+}
+
+.log-time {
+  color: var(--text-secondary);
+}
+
+.log-error .log-text {
+  color: var(--error);
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  outline: none;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.grid-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--stroke);
+  font-weight: 600;
+}
+
+.grid-body {
+  position: relative;
+}
+
+.grid-row {
+  position: absolute;
+  left: 0;
+  display: flex;
+  height: 24px;
+}
+
+.grid-selected {
+  background: var(--selected);
+}
+
+.grid-cell {
+  flex: none;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  line-height: 24px;
+  border-right: 1px solid var(--stroke);
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.grid-number {
+  color: var(--text-secondary);
+  text-align: right;
+  background: var(--surface-alt);
+}
+
+.grid-numeric {
+  text-align: right;
+}
+
+.grid-null {
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.grid-masked {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--stroke);
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.results-edit {
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+.results-edit.has-pending {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.results-group {
+  display: inline-flex;
+  gap: 8px;
+  padding-right: 8px;
+  border-right: 1px solid var(--stroke);
+}
+
+.results-bar button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.grid-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grid-head-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.grid-key .grid-head-name {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.grid-locked {
+  color: var(--text-secondary);
+}
+
+.grid-reveal {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--accent);
+  font: 400 11px "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.grid-reveal:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.grid-focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.grid-changed {
+  background: var(--changed);
+}
+
+.grid-default {
+  background: var(--surface-alt);
+}
+
+.grid-inserted .grid-number {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.grid-deleted .grid-cell:not(.grid-number) {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+
+.grid-deleted .grid-number {
+  color: var(--error);
+}
+
+.grid-invalid,
+.grid-row-invalid .grid-number {
+  outline: 2px solid var(--error);
+  outline-offset: -2px;
+}
+
+.grid-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  margin: 1px 0;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+}

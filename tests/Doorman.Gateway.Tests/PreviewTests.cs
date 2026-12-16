@@ -11,6 +11,7 @@ public sealed class PreviewTests
     private const string BlockSql = "BEGIN NULL; END;";
     private const string MixedSql = "UPDATE T SET A = 1; SELECT * FROM T";
     private const string ReadSql = "SELECT * FROM T";
+    private const string TwoUpdatesSql = "UPDATE T SET A = 1; UPDATE T SET B = 2";
 
     private static ExecutionResult Updated(int rows) =>
         new() { Statements = [new StatementResult { Index = 0, Kind = StatementKind.Update, AffectedRows = rows }] };
@@ -32,6 +33,41 @@ public sealed class PreviewTests
 
     private static Task<GatewayResult<ExecutionResult>> Execute(GatewayFixture fx, string sql, CancellationToken ct = default) =>
         fx.Gateway.ExecuteSqlAsync(GatewayFixture.NewClient(), "VENDAS_DEV", sql, null, ct);
+
+    /// <summary>One UPDATE of three rows whose sample shows two of them (ID, NOME, EMAIL, OBS).</summary>
+    private static ExecutionResult UpdatedWithSample() => new()
+    {
+        Statements =
+        [
+            new StatementResult
+            {
+                Index = 0,
+                Kind = StatementKind.Update,
+                AffectedRows = 3,
+                Sample = new PreviewSample
+                {
+                    Columns =
+                    [
+                        new ColumnInfo("ID", "NUMBER"),
+                        new ColumnInfo("NOME", "VARCHAR2"),
+                        new ColumnInfo("EMAIL", "VARCHAR2"),
+                        new ColumnInfo("OBS", "VARCHAR2"),
+                    ],
+                    Before =
+                    [
+                        new object?[] { 1L, "Fulano", "fulano@exemplo.test", "ligar para fulano@exemplo.test" },
+                        new object?[] { 2L, "Beltrano", null, "sem contato" },
+                    ],
+                    After =
+                    [
+                        new object?[] { 1L, "Fulano", "fulano@exemplo.test", "inativo, fulano@exemplo.test" },
+                        new object?[] { 2L, "Beltrano", null, "inativo" },
+                    ],
+                    Truncated = true,
+                },
+            },
+        ],
+    };
 
     [Fact]
     public async Task Preview_runs_first_asks_with_the_affected_rows_and_commits_on_approval()
@@ -219,6 +255,37 @@ public sealed class PreviewTests
     }
 
     [Fact]
+    public async Task The_query_is_marked_as_awaiting_approval_during_the_wait_and_running_again_after()
+    {
+        var fx = Arrange();
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+        var states = new List<RunningQueryState>();
+        fx.Activity.Changed += (_, _) =>
+        {
+            foreach (var query in fx.Activity.Running)
+            {
+                if (states.Count == 0 || states[^1] != query.State)
+                {
+                    states.Add(query.State);
+                }
+            }
+        };
+
+        var pending = Execute(fx, UpdateSql);
+        var request = await requested;
+
+        // One entry in the monitor, and it is the one waiting: "Em uso" shows the approval only.
+        Assert.Equal(RunningQueryState.AwaitingApproval, Assert.Single(fx.Activity.Running).State);
+        Assert.Single(fx.Approvals.Pending);
+
+        fx.Approvals.Resolve(request.Id, approved: true);
+        await pending;
+
+        Assert.Equal([RunningQueryState.Running, RunningQueryState.AwaitingApproval, RunningQueryState.Running], states);
+        Assert.Empty(fx.Activity.Running);
+    }
+
+    [Fact]
     public async Task Cancel_from_the_activity_screen_while_waiting_cancels_and_rolls_back()
     {
         var fx = Arrange();
@@ -313,5 +380,138 @@ public sealed class PreviewTests
         await pending;
         Assert.Single(fx.Provider.Requests);
         Assert.Null(fx.Provider.LastConfirmation);
+    }
+
+    [Fact]
+    public async Task Preview_of_one_statement_asks_the_provider_for_a_sample()
+    {
+        var fx = Arrange();
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+
+        var pending = Execute(fx, UpdateSql);
+        fx.Approvals.Resolve((await requested).Id, approved: true);
+        await pending;
+
+        Assert.Equal(QueryGateway.PreviewSampleRows, Assert.Single(fx.Provider.Requests).SampleRows);
+    }
+
+    [Fact]
+    public async Task Preview_of_several_statements_asks_for_the_count_only()
+    {
+        var fx = Arrange(extra: SqlPermission.MultipleStatements);
+        fx.Analyzer.Register(TwoUpdatesSql, Analyses.Of(
+            Analyses.Statement(StatementKind.Update, "UPDATE T SET A = 1", objects: "T"),
+            Analyses.Statement(StatementKind.Update, "UPDATE T SET B = 2", objects: "T")));
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+
+        var pending = Execute(fx, TwoUpdatesSql);
+        var request = await requested;
+        fx.Approvals.Resolve(request.Id, approved: true);
+        await pending;
+
+        Assert.Equal(0, Assert.Single(fx.Provider.Requests).SampleRows);
+        Assert.Null(request.Sample);
+    }
+
+    [Fact]
+    public async Task Writes_outside_the_preview_ask_for_no_sample()
+    {
+        var off = Arrange(new ConnectionRules());
+        var requested = GatewayFixture.WaitForRequest(off.Approvals);
+        var pending = Execute(off, UpdateSql);
+        off.Approvals.Resolve((await requested).Id, approved: true);
+        await pending;
+
+        var withoutApproval = Arrange(requiresApproval: false);
+        await Execute(withoutApproval, UpdateSql);
+
+        Assert.Equal(0, Assert.Single(off.Provider.Requests).SampleRows);
+        Assert.Equal(0, Assert.Single(withoutApproval.Provider.Requests).SampleRows);
+    }
+
+    [Fact]
+    public async Task The_approval_shows_the_sample_masked_by_column_name_and_by_content()
+    {
+        var fx = Arrange(new ConnectionRules
+        {
+            PreviewWritesBeforeApproval = true,
+            MaskedColumnPatterns = ["NOME", "*EMAIL*"],
+            MaskedValueKinds = SensitiveValueKind.Email,
+        });
+        fx.Provider.Result = UpdatedWithSample();
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+
+        var pending = Execute(fx, UpdateSql);
+        var request = await requested;
+        fx.Approvals.Resolve(request.Id, approved: true);
+        await pending;
+
+        var sample = Assert.IsType<PreviewSample>(request.Sample);
+        Assert.Equal(["ID", "NOME", "EMAIL", "OBS"], sample.Columns.Select(column => column.Name));
+        Assert.True(sample.Truncated);
+        Assert.Equal(3, request.PreviewAffectedRows);
+        foreach (var row in sample.Before.Concat(sample.After))
+        {
+            Assert.Equal("***", row[1]);
+            Assert.DoesNotContain("exemplo", (string)row[3]!, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("***", sample.Before[0][2]);
+        Assert.Null(sample.Before[1][2]);
+        Assert.Equal(1L, sample.Before[0][0]);
+        Assert.Equal("sem contato", sample.Before[1][3]);
+        Assert.Equal("inativo", sample.After[1][3]);
+    }
+
+    [Fact]
+    public async Task A_sample_without_rows_is_left_out_of_the_approval()
+    {
+        var fx = Arrange();
+        fx.Provider.Result = new ExecutionResult
+        {
+            Statements =
+            [
+                new StatementResult
+                {
+                    Index = 0,
+                    Kind = StatementKind.Update,
+                    AffectedRows = 0,
+                    Sample = new PreviewSample { Columns = [new ColumnInfo("ID", "NUMBER")], Before = [], After = [] },
+                },
+            ],
+        };
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+
+        var pending = Execute(fx, UpdateSql);
+        var request = await requested;
+        fx.Approvals.Resolve(request.Id, approved: true);
+        await pending;
+
+        Assert.Equal(0, request.PreviewAffectedRows);
+        Assert.Null(request.Sample);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_sample_never_reaches_the_ai_nor_the_history(bool approve)
+    {
+        var fx = Arrange();
+        fx.Provider.Result = UpdatedWithSample();
+        var requested = GatewayFixture.WaitForRequest(fx.Approvals);
+
+        var pending = Execute(fx, UpdateSql);
+        var request = await requested;
+        fx.Approvals.Resolve(request.Id, approved: approve);
+        var result = await pending;
+
+        Assert.NotNull(request.Sample);
+        Assert.All(result.Value?.Statements ?? [], statement => Assert.Null(statement.Sample));
+        var entry = Assert.Single(fx.History.Entries);
+        Assert.Equal(approve ? 3 : null, entry.AffectedRows);
+        Assert.DoesNotContain(
+            "Fulano",
+            string.Join("|", entry.Operations, entry.ReasonDetail, result.Message),
+            StringComparison.Ordinal);
     }
 }

@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="HistoryClientName" xml:space="preserve">
+    <value>Você (Console)</value>
+  </data>
+  <data name="ConnectionPicker.Header" xml:space="preserve">
+    <value>Conexão</value>
+  </data>
+  <data name="ConnectionPicker.PlaceholderText" xml:space="preserve">
+    <value>Escolha a conexão</value>
+  </data>
+  <data name="NoConnections.Text" xml:space="preserve">
+    <value>Cadastre uma conexão em Conexões.</value>
+  </data>
+  <data name="ProductionBanner.Title" xml:space="preserve">
+    <value>Produção</value>
+  </data>
+  <data name="ProductionBanner.Message" xml:space="preserve">
+    <value>Gravações pedem confirmação antes de rodar.</value>
+  </data>
+  <data name="RuntimeMissingTitle.Text" xml:space="preserve">
+    <value>WebView2 não encontrado</value>
+  </data>
+  <data name="RuntimeMissingText.Text" xml:space="preserve">
+    <value>O Console precisa do WebView2 Runtime da Microsoft. Instale e abra o Console de novo.</value>
+  </data>
+  <data name="RuntimeMissingLink.Content" xml:space="preserve">
+    <value>Baixar o WebView2 Runtime</value>
+  </data>
+  <data name="RuntimeMissingLink.NavigateUri" xml:space="preserve">
+    <value>https://developer.microsoft.com/microsoft-edge/webview2/</value>
+  </data>
+  <data name="BrowserFailed.Text" xml:space="preserve">
+    <value>Não foi possível abrir o Console.</value>
+  </data>
+  <data name="ConfirmTitle" xml:space="preserve">
+    <value>Gravar em produção?</value>
+  </data>
+  <data name="ConfirmText" xml:space="preserve">
+    <value>Este SQL altera dados ou estrutura. Confira antes de rodar.</value>
+  </data>
+  <data name="ConfirmRun" xml:space="preserve">
+    <value>Rodar</value>
+  </data>
+  <data name="ConfirmCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CommandNew.Label" xml:space="preserve">
+    <value>Novo</value>
+  </data>
+  <data name="CommandOpen.Label" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="CommandSave.Label" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="CommandSaveAs.Label" xml:space="preserve">
+    <value>Salvar como</value>
+  </data>
+  <data name="CommandRun.Label" xml:space="preserve">
+    <value>Executar (F5)</value>
+  </data>
+  <data name="CommandRunCurrent.Label" xml:space="preserve">
+    <value>Executar instrução (Ctrl+Enter)</value>
+  </data>
+  <data name="CommandCancel.Label" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CommandPlan.Label" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="CommandFormat.Label" xml:space="preserve">
+    <value>Formatar SQL</value>
+  </data>
+  <data name="CommandSaveQuery.Label" xml:space="preserve">
+    <value>Salvar como consulta</value>
+  </data>
+  <data name="Tabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abas do editor</value>
+  </data>
+  <data name="UntitledTitle" xml:space="preserve">
+    <value>Consulta {0}</value>
+  </data>
+  <data name="SqlFileType" xml:space="preserve">
+    <value>Script SQL</value>
+  </data>
+  <data name="CsvFileType" xml:space="preserve">
+    <value>CSV</value>
+  </data>
+  <data name="JsonFileType" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="ExportFileName" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="ResultTitle" xml:space="preserve">
+    <value>Resultado {0}</value>
+  </data>
+  <data name="PlanTitle" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="UnsavedTitle" xml:space="preserve">
+    <value>Alterações não salvas</value>
+  </data>
+  <data name="UnsavedText" xml:space="preserve">
+    <value>Salvar as alterações em {0}?</value>
+  </data>
+  <data name="UnsavedSave" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="UnsavedDiscard" xml:space="preserve">
+    <value>Não salvar</value>
+  </data>
+  <data name="UnsavedCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="MessageClose" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="FileOpenFailedTitle" xml:space="preserve">
+    <value>Não foi possível abrir</value>
+  </data>
+  <data name="FileOpenFailedText" xml:space="preserve">
+    <value>O arquivo não pôde ser lido.</value>
+  </data>
+  <data name="FileTooLargeTitle" xml:space="preserve">
+    <value>Arquivo grande demais</value>
+  </data>
+  <data name="FileTooLargeText" xml:space="preserve">
+    <value>O Console abre arquivos de até 8 milhões de caracteres.</value>
+  </data>
+  <data name="FileSaveFailedTitle" xml:space="preserve">
+    <value>Não foi possível salvar</value>
+  </data>
+  <data name="FileSaveFailedText" xml:space="preserve">
+    <value>O arquivo não pôde ser gravado.</value>
+  </data>
+  <data name="ParametersTitle" xml:space="preserve">
+    <value>Parâmetros</value>
+  </data>
+  <data name="ParametersText" xml:space="preserve">
+    <value>Os valores são enviados ao banco como parâmetros, nunca dentro do SQL. Data: dd/mm/aaaa.</value>
+  </data>
+  <data name="ParametersRun" xml:space="preserve">
+    <value>Executar</value>
+  </data>
+  <data name="ParametersCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="ParameterTypeText" xml:space="preserve">
+    <value>Texto</value>
+  </data>
+  <data name="ParameterTypeNumber" xml:space="preserve">
+    <value>Número</value>
+  </data>
+  <data name="ParameterTypeDate" xml:space="preserve">
+    <value>Data</value>
+  </data>
+  <data name="ParameterNull" xml:space="preserve">
+    <value>Nulo</value>
+  </data>
+  <data name="ParameterBadNumber" xml:space="preserve">
+    <value>{0}: número inválido.</value>
+  </data>
+  <data name="ParameterBadDate" xml:space="preserve">
+    <value>{0}: data inválida (dd/mm/aaaa).</value>
+  </data>
+  <data name="LogNoConnection" xml:space="preserve">
+    <value>Escolha uma conexão.</value>
+  </data>
+  <data name="LogNothingToRun" xml:space="preserve">
+    <value>Nada para executar.</value>
+  </data>
+  <data name="LogBadParameter" xml:space="preserve">
+    <value>O parâmetro {0} tem caracteres não aceitos. Use letras, números e _.</value>
+  </data>
+  <data name="LogRowsOne" xml:space="preserve">
+    <value>Instrução {0}: 1 linha em {2}.</value>
+  </data>
+  <data name="LogRowsMany" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas em {2}.</value>
+  </data>
+  <data name="LogRowsLimited" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas (limite atingido) em {2}.</value>
+  </data>
+  <data name="LogAffectedOne" xml:space="preserve">
+    <value>Instrução {0}: 1 linha afetada em {2}.</value>
+  </data>
+  <data name="LogAffectedMany" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas afetadas em {2}.</value>
+  </data>
+  <data name="LogDone" xml:space="preserve">
+    <value>Instrução {0}: concluída em {1}.</value>
+  </data>
+  <data name="LogCommitted" xml:space="preserve">
+    <value>Alterações gravadas (commit).</value>
+  </data>
+  <data name="LogCancelled" xml:space="preserve">
+    <value>Cancelado. Nada foi gravado.</value>
+  </data>
+  <data name="LogNotConfirmed" xml:space="preserve">
+    <value>Escrita não confirmada. Nada foi executado.</value>
+  </data>
+  <data name="LogPlanDone" xml:space="preserve">
+    <value>Plano gerado.</value>
+  </data>
+  <data name="LogFetched" xml:space="preserve">
+    <value>{0}: {1} linhas.</value>
+  </data>
+  <data name="LogExported" xml:space="preserve">
+    <value>Exportado para {0}.</value>
+  </data>
+  <data name="LogExportFailed" xml:space="preserve">
+    <value>Não foi possível gravar a exportação.</value>
+  </data>
+  <data name="Page_messages" xml:space="preserve">
+    <value>Mensagens</value>
+  </data>
+  <data name="Page_plan" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="Page_more" xml:space="preserve">
+    <value>Buscar mais</value>
+  </data>
+  <data name="Page_exportCsv" xml:space="preserve">
+    <value>Exportar CSV</value>
+  </data>
+  <data name="Page_exportJson" xml:space="preserve">
+    <value>Exportar JSON</value>
+  </data>
+  <data name="Page_copy" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="Page_rows" xml:space="preserve">
+    <value>{0} linhas</value>
+  </data>
+  <data name="Page_rowsTruncated" xml:space="preserve">
+    <value>{0} linhas (limite)</value>
+  </data>
+  <data name="Page_nullValue" xml:space="preserve">
+    <value>NULL</value>
+  </data>
+  <data name="Page_masked" xml:space="preserve">
+    <value>mascarada</value>
+  </data>
+  <data name="Page_noResults" xml:space="preserve">
+    <value>Execute uma consulta para ver os resultados.</value>
+  </data>
+  <data name="Page_noPlan" xml:space="preserve">
+    <value>Use Plano para ver o plano da instrução.</value>
+  </data>
+  <data name="Page_running" xml:space="preserve">
+    <value>Executando…</value>
+  </data>
+  <data name="Page_addRow" xml:space="preserve">
+    <value>Incluir linha</value>
+  </data>
+  <data name="Page_deleteRow" xml:space="preserve">
+    <value>Excluir linha</value>
+  </data>
+  <data name="Page_setNull" xml:space="preserve">
+    <value>Definir NULL</value>
+  </data>
+  <data name="Page_review" xml:space="preserve">
+    <value>Revisar e salvar</value>
+  </data>
+  <data name="Page_discard" xml:space="preserve">
+    <value>Descartar</value>
+  </data>
+  <data name="Page_copyInsert" xml:space="preserve">
+    <value>Copiar como INSERT</value>
+  </data>
+  <data name="Page_reveal" xml:space="preserve">
+    <value>Revelar</value>
+  </data>
+  <data name="Page_readOnly" xml:space="preserve">
+    <value>Somente leitura: {0}</value>
+  </data>
+  <data name="Page_pending" xml:space="preserve">
+    <value>Alterações pendentes: {0}</value>
+  </data>
+  <data name="Page_key" xml:space="preserve">
+    <value>chave primária</value>
+  </data>
+  <data name="Page_lockExpression" xml:space="preserve">
+    <value>não é coluna da tabela</value>
+  </data>
+  <data name="Page_lockDuplicate" xml:space="preserve">
+    <value>coluna repetida</value>
+  </data>
+  <data name="Page_lockMasked" xml:space="preserve">
+    <value>mascarada; revele para editar</value>
+  </data>
+  <data name="Page_lockLob" xml:space="preserve">
+    <value>LOB ou texto longo</value>
+  </data>
+  <data name="Page_lockBinary" xml:space="preserve">
+    <value>binário</value>
+  </data>
+  <data name="Page_lockRowversion" xml:space="preserve">
+    <value>versão da linha</value>
+  </data>
+  <data name="Page_lockComputed" xml:space="preserve">
+    <value>calculada</value>
+  </data>
+  <data name="Page_lockIdentity" xml:space="preserve">
+    <value>identidade; o banco preenche</value>
+  </data>
+  <data name="Page_lockUnsupported" xml:space="preserve">
+    <value>tipo não editável</value>
+  </data>
+  <data name="EditTooWide" xml:space="preserve">
+    <value>colunas demais</value>
+  </data>
+  <data name="EditShape_NotSingleRead" xml:space="preserve">
+    <value>não é uma leitura simples</value>
+  </data>
+  <data name="EditShape_CommonTableExpression" xml:space="preserve">
+    <value>usa WITH</value>
+  </data>
+  <data name="EditShape_NoTable" xml:space="preserve">
+    <value>sem tabela</value>
+  </data>
+  <data name="EditShape_MultipleTables" xml:space="preserve">
+    <value>mais de uma tabela</value>
+  </data>
+  <data name="EditShape_Join" xml:space="preserve">
+    <value>usa JOIN</value>
+  </data>
+  <data name="EditShape_Subquery" xml:space="preserve">
+    <value>subconsulta no FROM</value>
+  </data>
+  <data name="EditShape_TableFunction" xml:space="preserve">
+    <value>função no FROM</value>
+  </data>
+  <data name="EditShape_RemoteObject" xml:space="preserve">
+    <value>objeto remoto</value>
+  </data>
+  <data name="EditShape_GroupBy" xml:space="preserve">
+    <value>usa GROUP BY</value>
+  </data>
+  <data name="EditShape_Distinct" xml:space="preserve">
+    <value>usa DISTINCT</value>
+  </data>
+  <data name="EditShape_SetOperation" xml:space="preserve">
+    <value>usa UNION, INTERSECT ou EXCEPT</value>
+  </data>
+  <data name="EditShape_Aggregate" xml:space="preserve">
+    <value>usa agregação</value>
+  </data>
+  <data name="EditShape_WindowFunction" xml:space="preserve">
+    <value>usa função de janela</value>
+  </data>
+  <data name="EditShape_Unsupported" xml:space="preserve">
+    <value>consulta fora do formato simples</value>
+  </data>
+  <data name="EditRefusal_VaultLocked" xml:space="preserve">
+    <value>cofre bloqueado</value>
+  </data>
+  <data name="EditRefusal_UnknownConnection" xml:space="preserve">
+    <value>conexão não encontrada</value>
+  </data>
+  <data name="EditRefusal_UnsupportedEngine" xml:space="preserve">
+    <value>banco sem edição pela grade</value>
+  </data>
+  <data name="EditRefusal_TableNotFound" xml:space="preserve">
+    <value>tabela não encontrada</value>
+  </data>
+  <data name="EditRefusal_View" xml:space="preserve">
+    <value>é uma view</value>
+  </data>
+  <data name="EditRefusal_NoPrimaryKey" xml:space="preserve">
+    <value>tabela sem chave primária</value>
+  </data>
+  <data name="EditRefusal_KeyNotInResult" xml:space="preserve">
+    <value>a chave ({0}) não está nas colunas</value>
+  </data>
+  <data name="EditRefusal_KeyMasked" xml:space="preserve">
+    <value>a chave ({0}) está mascarada; revele a coluna</value>
+  </data>
+  <data name="EditRefusal_KeyType" xml:space="preserve">
+    <value>o tipo da chave ({0}) não permite edição</value>
+  </data>
+  <data name="EditRefusal_ColumnsMismatch" xml:space="preserve">
+    <value>as colunas não conferem com a tabela</value>
+  </data>
+  <data name="EditRefusal_MetadataFailed" xml:space="preserve">
+    <value>não foi possível ler a tabela</value>
+  </data>
+  <data name="EditError_NotEditable" xml:space="preserve">
+    <value>Coluna não editável.</value>
+  </data>
+  <data name="EditError_RowNotFound" xml:space="preserve">
+    <value>A linha não está mais no resultado.</value>
+  </data>
+  <data name="EditError_LongValue" xml:space="preserve">
+    <value>Valor longo ou com quebras de linha: altere pelo SQL.</value>
+  </data>
+  <data name="EditError_EmptyInsert" xml:space="preserve">
+    <value>Linha nova sem valores.</value>
+  </data>
+  <data name="EditError_DuplicateChange" xml:space="preserve">
+    <value>Linha alterada e excluída ao mesmo tempo.</value>
+  </data>
+  <data name="EditError_InvalidInteger" xml:space="preserve">
+    <value>Número inteiro inválido.</value>
+  </data>
+  <data name="EditError_InvalidNumber" xml:space="preserve">
+    <value>Número inválido. Use vírgula para decimais.</value>
+  </data>
+  <data name="EditError_InvalidDate" xml:space="preserve">
+    <value>Data inválida. Use dd/mm/aaaa hh:mm:ss.</value>
+  </data>
+  <data name="EditError_InvalidBoolean" xml:space="preserve">
+    <value>Use true ou false.</value>
+  </data>
+  <data name="EditError_InvalidTime" xml:space="preserve">
+    <value>Hora inválida. Use hh:mm:ss.</value>
+  </data>
+  <data name="LogEditStale" xml:space="preserve">
+    <value>O resultado mudou. Rode a consulta de novo para editar.</value>
+  </data>
+  <data name="LogEditInvalidOne" xml:space="preserve">
+    <value>1 valor inválido. Nada foi gravado.</value>
+  </data>
+  <data name="LogEditInvalidMany" xml:space="preserve">
+    <value>{0} valores inválidos. Nada foi gravado.</value>
+  </data>
+  <data name="LogEditSaved" xml:space="preserve">
+    <value>Gravado: {0} alteradas, {1} incluídas, {2} excluídas.</value>
+  </data>
+  <data name="LogEditNoRow" xml:space="preserve">
+    <value>Linha não encontrada: foi alterada ou excluída por outra pessoa.</value>
+  </data>
+  <data name="LogEditManyRows" xml:space="preserve">
+    <value>A instrução afetou {0} linhas em vez de 1.</value>
+  </data>
+  <data name="LogEditRolledBack" xml:space="preserve">
+    <value>Nada foi gravado.</value>
+  </data>
+  <data name="LogRevealed" xml:space="preserve">
+    <value>Coluna {0} revelada.</value>
+  </data>
+  <data name="RevealTitle" xml:space="preserve">
+    <value>Revelar {0}?</value>
+  </data>
+  <data name="RevealText" xml:space="preserve">
+    <value>Os valores aparecem sem máscara nesta aba. Fica registrado no Histórico.</value>
+  </data>
+  <data name="RevealConfirm" xml:space="preserve">
+    <value>Revelar</value>
+  </data>
+  <data name="RevealCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="ReviewTitle" xml:space="preserve">
+    <value>Revisar e salvar</value>
+  </data>
+  <data name="ReviewSummary" xml:space="preserve">
+    <value>{0} alteradas, {1} incluídas, {2} excluídas. Numa transação; cada instrução precisa afetar exatamente 1 linha.</value>
+  </data>
+  <data name="ReviewNote" xml:space="preserve">
+    <value>Os valores vão como parâmetros.</value>
+  </data>
+  <data name="ReviewSave" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="ReviewCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+</root>

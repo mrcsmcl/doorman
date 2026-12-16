@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="NoConnections.Message" xml:space="preserve">
+    <value>Crie uma conexão antes: cada consulta pertence a uma.</value>
+  </data>
+  <data name="NewQuery.Content" xml:space="preserve">
+    <value>Nova consulta</value>
+  </data>
+  <data name="EmptyTitle.Text" xml:space="preserve">
+    <value>Nenhuma consulta salva</value>
+  </data>
+  <data name="EmptyText.Text" xml:space="preserve">
+    <value>A IA roda a consulta pelo nome, só informando os parâmetros.</value>
+  </data>
+  <data name="SkipsApprovalBadge.Text" xml:space="preserve">
+    <value>Sem aprovação</value>
+  </data>
+  <data name="MenuEdit.Text" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="MenuOpenInConsole.Text" xml:space="preserve">
+    <value>Abrir no Console</value>
+  </data>
+  <data name="MenuDelete.Text" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+  <data name="EditorName.Header" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="EditorName.PlaceholderText" xml:space="preserve">
+    <value>ex.: PEDIDOS_DO_CLIENTE</value>
+  </data>
+  <data name="EditorDescription.Header" xml:space="preserve">
+    <value>Descrição</value>
+  </data>
+  <data name="EditorConnection.Header" xml:space="preserve">
+    <value>Conexão</value>
+  </data>
+  <data name="EditorSql.Header" xml:space="preserve">
+    <value>SQL</value>
+  </data>
+  <data name="EditorSql.PlaceholderText" xml:space="preserve">
+    <value>Parâmetros: :nome no Oracle, @nome no SQL Server e no PostgreSQL</value>
+  </data>
+  <data name="EditorParameters.Text" xml:space="preserve">
+    <value>Parâmetros</value>
+  </data>
+  <data name="ParameterName.Header" xml:space="preserve">
+    <value>Nome</value>
+  </data>
+  <data name="ParameterType.Header" xml:space="preserve">
+    <value>Tipo</value>
+  </data>
+  <data name="ParameterDefault.Header" xml:space="preserve">
+    <value>Valor padrão</value>
+  </data>
+  <data name="ParameterRequired.Content" xml:space="preserve">
+    <value>Obrigatório</value>
+  </data>
+  <data name="AddParameter.Content" xml:space="preserve">
+    <value>Adicionar parâmetro</value>
+  </data>
+  <data name="EditorSkipApproval.Header" xml:space="preserve">
+    <value>Dispensar aprovação</value>
+  </data>
+  <data name="SkipApprovalHint.Text" xml:space="preserve">
+    <value>Vale só para este SQL. Se ele mudar, a aprovação volta a ser pedida.</value>
+  </data>
+  <data name="SkipApprovalReset.Text" xml:space="preserve">
+    <value>O SQL ou a conexão mudou: ligue de novo para dispensar a aprovação.</value>
+  </data>
+  <data name="ConnectionMissing" xml:space="preserve">
+    <value>(conexão removida)</value>
+  </data>
+  <data name="NoParameters" xml:space="preserve">
+    <value>Sem parâmetros</value>
+  </data>
+  <data name="ParametersList" xml:space="preserve">
+    <value>Parâmetros: {0}</value>
+  </data>
+  <data name="NameRequired" xml:space="preserve">
+    <value>Informe o nome.</value>
+  </data>
+  <data name="NameInvalid" xml:space="preserve">
+    <value>Use letras, números e _, começando por letra.</value>
+  </data>
+  <data name="NameTaken" xml:space="preserve">
+    <value>Já existe uma consulta com esse nome.</value>
+  </data>
+  <data name="ConnectionRequired" xml:space="preserve">
+    <value>Escolha a conexão.</value>
+  </data>
+  <data name="SqlRequired" xml:space="preserve">
+    <value>Informe o SQL.</value>
+  </data>
+  <data name="ParameterNameInvalid" xml:space="preserve">
+    <value>Parâmetro "{0}": use letras, números e _, começando por letra (até 30 caracteres).</value>
+  </data>
+  <data name="ParameterDuplicate" xml:space="preserve">
+    <value>Parâmetro "{0}" repetido.</value>
+  </data>
+  <data name="ParameterDefaultInvalid" xml:space="preserve">
+    <value>Valor padrão inválido para "{0}". Datas: aaaa-mm-dd.</value>
+  </data>
+  <data name="ParametersUndeclared" xml:space="preserve">
+    <value>O SQL usa parâmetros que não estão na lista: {0}.</value>
+  </data>
+  <data name="CancelButton" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CreateButton" xml:space="preserve">
+    <value>Criar</value>
+  </data>
+  <data name="SaveButton" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="NewQueryTitle" xml:space="preserve">
+    <value>Nova consulta</value>
+  </data>
+  <data name="EditQueryTitle" xml:space="preserve">
+    <value>Editar consulta</value>
+  </data>
+  <data name="DeleteTitle" xml:space="preserve">
+    <value>Excluir consulta</value>
+  </data>
+  <data name="DeleteText" xml:space="preserve">
+    <value>Excluir a consulta {0}? A IA deixa de poder rodá-la.</value>
+  </data>
+  <data name="DeleteConfirm" xml:space="preserve">
+    <value>Excluir</value>
+  </data>
+</root>

@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Doorman.App.Services;
 using Doorman.Core;
 using Doorman.Providers;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml.Controls;
 
 namespace Doorman.App.ViewModels;
@@ -30,6 +31,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     private ConnectionProfile? _existing;
     private Guid _id = Guid.NewGuid();
     private bool _loading;
+    private string _extraOptions = "";
+    private CancellationTokenSource? _aliasLookup;
 
     public ConnectionEditorViewModel(
         IConnectionRepository connections,
@@ -47,6 +50,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         EnvironmentLabels = EnvironmentOrder.Select(kind => Loc.Enum(kind)).ToArray();
         KindLabels = _kindOrder.Select(kind => Loc.Enum(kind)).ToArray();
     }
+
+    /// <summary>Raised when a pasted connection string brought a password; the page copies <see cref="Password"/> into the password box.</summary>
+    public event EventHandler? PasswordFilled;
 
     /// <summary>Raised after a successful save; the page goes back.</summary>
     public event EventHandler? Saved;
@@ -80,11 +86,21 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     // Server
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning))]
+    [NotifyPropertyChangedFor(nameof(IsSqlServer), nameof(ShowDatabase), nameof(DataSourcePlaceholder), nameof(ShowCredentials), nameof(ShowWalletSwitch), nameof(ShowWalletWarning), nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(ShowWalletBlockedHint))]
     public partial int KindIndex { get; set; }
 
     [ObservableProperty]
     public partial string DataSource { get; set; } = "";
+
+    /// <summary>Alias the full address was copied from; empty when DataSource was not copied from a tnsnames.ora.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSaveFullAddress), nameof(ShowCopiedFrom), nameof(CopiedFromText), nameof(ShowWalletBlockedHint))]
+    public partial string TnsAlias { get; set; } = "";
+
+    /// <summary>True when DataSource is a bare alias that a tnsnames.ora defines (looked up shortly after typing).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSaveFullAddress), nameof(ShowWalletBlockedHint))]
+    public partial bool AliasFound { get; set; }
 
     [ObservableProperty]
     public partial string DataSourceError { get; set; } = "";
@@ -98,7 +114,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     /// <summary>Oracle only: the credential comes from the Oracle wallet, so no user or password is kept here.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(ShowWalletWarning))]
+    [NotifyPropertyChangedFor(nameof(ShowCredentials), nameof(ShowWalletWarning), nameof(CanSaveFullAddress), nameof(ShowWalletBlockedHint))]
     public partial bool UseWallet { get; set; }
 
     [ObservableProperty]
@@ -117,6 +133,25 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
     /// <summary>Typed password, held only until save or check. Never displayed back.</summary>
     public string Password { get; set; } = "";
+
+    /// <summary>User for statements that change data. Empty: the main user runs everything.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowWritePassword))]
+    public partial string WriteUsername { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string WritePasswordError { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedWritePassword), nameof(ShowWritePasswordEditor))]
+    public partial bool HasSavedWritePassword { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSavedWritePassword), nameof(ShowWritePasswordEditor))]
+    public partial bool IsChangingWritePassword { get; set; }
+
+    /// <summary>Typed password of the user for writes, held only until save or check. Never displayed back.</summary>
+    public string WritePassword { get; set; } = "";
 
     // Rules
     [ObservableProperty]
@@ -143,6 +178,18 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial string MaskedColumnsText { get; set; } = "";
 
+    [ObservableProperty]
+    public partial bool MaskCpf { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskCnpj { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskEmail { get; set; }
+
+    [ObservableProperty]
+    public partial bool MaskPhone { get; set; }
+
     // Results of the checks and of the save
     [ObservableProperty]
     public partial bool HasResult { get; set; }
@@ -156,26 +203,57 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsBusy { get; set; }
 
-    public bool IsSqlServer => KindIndex >= 0 && KindIndex < _kindOrder.Length && _kindOrder[KindIndex] == DatabaseKind.SqlServer;
+    public bool IsSqlServer => SelectedKind == DatabaseKind.SqlServer;
+
+    /// <summary>Wallet, tnsnames aliases and descriptors exist only for Oracle.</summary>
+    private bool IsOracle => SelectedKind == DatabaseKind.Oracle;
+
+    /// <summary>SQL Server and PostgreSQL name the database in a field of its own.</summary>
+    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql;
+
+    private DatabaseKind? SelectedKind => KindIndex >= 0 && KindIndex < _kindOrder.Length ? _kindOrder[KindIndex] : null;
 
     public bool IsProduction => EnvironmentOrder[EnvironmentIndex] == EnvironmentKind.Production;
 
     /// <summary>Username and password are hidden for SQL Server with Windows authentication and for an Oracle wallet.</summary>
     public bool ShowCredentials => !(IsSqlServer && UseWindowsAuthentication) && !WalletInUse;
 
-    public bool ShowWalletSwitch => !IsSqlServer;
+    public bool ShowWalletSwitch => IsOracle;
 
     public bool ShowWalletWarning => WalletInUse;
 
-    private bool WalletInUse => !IsSqlServer && UseWallet;
+    private bool WalletInUse => IsOracle && UseWallet;
+
+    public bool ShowSaveFullAddress => IsOracle && TnsAlias.Length == 0 && AliasFound;
+
+    /// <summary>The wallet is found through the alias, so the full address cannot replace it.</summary>
+    public bool CanSaveFullAddress => !UseWallet;
+
+    public bool ShowWalletBlockedHint => ShowSaveFullAddress && UseWallet;
+
+    public bool ShowCopiedFrom => IsOracle && TnsAlias.Length > 0;
+
+    public string CopiedFromText => Loc.Format("Connections", "TnsCopiedFrom", TnsAlias);
 
     public bool ShowSavedPassword => HasSavedPassword && !IsChangingPassword;
 
     public bool ShowPasswordEditor => !HasSavedPassword || IsChangingPassword;
 
+    /// <summary>The password of the user for writes is asked only once that user is typed.</summary>
+    public bool ShowWritePassword => WriteUsername.Trim().Length > 0;
+
+    public bool ShowSavedWritePassword => HasSavedWritePassword && !IsChangingWritePassword;
+
+    public bool ShowWritePasswordEditor => !HasSavedWritePassword || IsChangingWritePassword;
+
     public string DataSourcePlaceholder => Loc.Get(
         "Connections",
-        IsSqlServer ? "DataSourcePlaceholderSqlServer" : "DataSourcePlaceholderOracle");
+        SelectedKind switch
+        {
+            DatabaseKind.SqlServer => "DataSourcePlaceholderSqlServer",
+            DatabaseKind.PostgreSql => "DataSourcePlaceholderPostgreSql",
+            _ => "DataSourcePlaceholderOracle",
+        });
 
     /// <summary>Loads the editor for an existing connection, or an empty form for a new one.</summary>
     public void Load(Guid? id)
@@ -200,10 +278,16 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Database = profile?.Database ?? "";
             UseWindowsAuthentication = profile?.UseWindowsAuthentication ?? false;
             UseWallet = profile?.UseWallet ?? false;
+            TnsAlias = profile?.TnsAlias ?? "";
+            _extraOptions = profile?.ExtraOptions ?? "";
             Username = profile?.Username ?? "";
             HasSavedPassword = profile?.EncryptedPassword is not null;
             IsChangingPassword = !HasSavedPassword;
             Password = "";
+            WriteUsername = profile?.WriteUsername ?? "";
+            HasSavedWritePassword = profile?.EncryptedWritePassword is not null;
+            IsChangingWritePassword = !HasSavedWritePassword;
+            WritePassword = "";
 
             var rules = profile?.Rules ?? ConnectionRules.DefaultsFor(EnvironmentOrder[EnvironmentIndex]);
             RowLimit = rules.MaxRows;
@@ -214,16 +298,175 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             AllowedSchemasText = string.Join(LineBreak, rules.AllowedSchemas);
             BlockedTablesText = string.Join(LineBreak, rules.BlockedTables);
             MaskedColumnsText = string.Join(LineBreak, rules.MaskedColumnPatterns);
+            MaskCpf = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Cpf);
+            MaskCnpj = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Cnpj);
+            MaskEmail = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Email);
+            MaskPhone = rules.MaskedValueKinds.HasFlag(SensitiveValueKind.Phone);
 
             NameError = "";
             DataSourceError = "";
             UsernameError = "";
+            WritePasswordError = "";
             HasResult = false;
         }
         finally
         {
             _loading = false;
         }
+
+        UpdateAliasFound();
+    }
+
+    partial void OnDataSourceChanged(string value)
+    {
+        if (!_loading)
+        {
+            UpdateAliasFound();
+        }
+    }
+
+    partial void OnKindIndexChanged(int value)
+    {
+        if (!_loading)
+        {
+            UpdateAliasFound();
+        }
+    }
+
+    /// <summary>Looks the typed alias up in the tnsnames.ora files, off the UI thread and after a short pause.</summary>
+    private void UpdateAliasFound()
+    {
+        _aliasLookup?.Cancel();
+        var source = DataSource.Trim();
+        if (!IsOracle || TnsAlias.Length > 0 || !TnsCatalog.IsAlias(source))
+        {
+            AliasFound = false;
+            return;
+        }
+
+        var cancellation = _aliasLookup = new CancellationTokenSource();
+        var dispatcher = DispatcherQueue.GetForCurrentThread();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(400, cancellation.Token);
+                var found = TnsCatalog.Find(source) is not null;
+                void Apply()
+                {
+                    if (!cancellation.IsCancellationRequested)
+                    {
+                        AliasFound = found;
+                    }
+                }
+
+                if (dispatcher is null)
+                {
+                    Apply();
+                }
+                else
+                {
+                    dispatcher.TryEnqueue(Apply);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer keystroke replaced this lookup.
+            }
+        });
+    }
+
+    [RelayCommand]
+    private void SaveFullAddress()
+    {
+        if (TnsCatalog.Find(DataSource.Trim()) is not { } entry)
+        {
+            AliasFound = false;
+            ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "TnsAliasGone"));
+            return;
+        }
+
+        TnsAlias = entry.Alias;
+        DataSource = entry.Descriptor;
+        ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "TnsFullAddressSaved"));
+    }
+
+    [RelayCommand]
+    private void RefreshFromTns()
+    {
+        if (TnsCatalog.Find(TnsAlias) is not { } entry)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "TnsAliasGoneNamed", TnsAlias));
+            return;
+        }
+
+        if (TnsCatalog.NormalizeDescriptor(DataSource) == entry.Descriptor)
+        {
+            ShowResult(InfoBarSeverity.Informational, Loc.Get("Connections", "TnsUpToDate"));
+            return;
+        }
+
+        DataSource = entry.Descriptor;
+        ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "TnsUpdated"));
+    }
+
+    [RelayCommand]
+    private void BackToAlias()
+    {
+        var alias = TnsAlias;
+        TnsAlias = "";
+        DataSource = alias;
+        HasResult = false;
+    }
+
+    /// <summary>
+    /// Fills the form from a pasted connection string. A password in it goes straight to the password box
+    /// (<see cref="PasswordFilled"/>); the text itself is never kept or shown. False when it is not recognised.
+    /// </summary>
+    public bool ApplyConnectionString(string? text)
+    {
+        var parsed = ConnectionStringParser.Parse(text);
+        var index = parsed is null ? -1 : Array.IndexOf(_kindOrder, parsed.Kind);
+        if (parsed is null || index < 0)
+        {
+            ShowResult(InfoBarSeverity.Error, Loc.Get("Connections", "PasteUnrecognized"));
+            return false;
+        }
+
+        KindIndex = index;
+        TnsAlias = "";
+        DataSource = parsed.DataSource;
+        Database = parsed.Database ?? "";
+        UseWindowsAuthentication = parsed.UseWindowsAuthentication;
+        UseWallet = parsed.UseWallet;
+        if (parsed.Username is not null)
+        {
+            Username = parsed.Username;
+        }
+        else if (parsed.UseWallet || parsed.UseWindowsAuthentication)
+        {
+            Username = "";
+        }
+
+        _extraOptions = parsed.ExtraOptions;
+        DataSourceError = "";
+        UsernameError = "";
+        var message = Loc.Get("Connections", "PasteApplied");
+        if (parsed.Password is not null)
+        {
+            Password = parsed.Password;
+            IsChangingPassword = true;
+            PasswordFilled?.Invoke(this, EventArgs.Empty);
+            message += " " + Loc.Get("Connections", "PastePasswordFilled");
+        }
+
+        if (parsed.IgnoredOptions.Count > 0)
+        {
+            message += " " + Loc.Format("Connections", "PasteIgnored", parsed.IgnoredOptions.Count);
+        }
+
+        ShowResult(InfoBarSeverity.Success, message);
+        return true;
     }
 
     /// <summary>Choosing Produção on a new connection turns on the approval for reads (PLAN section 7).</summary>
@@ -232,6 +475,10 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         if (!_loading && IsNew && EnvironmentOrder[value] == EnvironmentKind.Production)
         {
             RequireApprovalForReads = true;
+            MaskCpf = true;
+            MaskCnpj = true;
+            MaskEmail = true;
+            MaskPhone = true;
         }
     }
 
@@ -240,6 +487,13 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     {
         Password = "";
         IsChangingPassword = true;
+    }
+
+    [RelayCommand]
+    private void StartChangingWritePassword()
+    {
+        WritePassword = "";
+        IsChangingWritePassword = true;
     }
 
     [RelayCommand]
@@ -256,8 +510,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             return;
         }
 
-        var existingPassword = _existing?.EncryptedPassword;
-        var profile = BuildProfile(existingPassword);
+        // "Testar conexão" checks the main user only.
+        var profile = BuildProfile(_existing?.EncryptedPassword, null);
         IsBusy = true;
         try
         {
@@ -282,37 +536,23 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         }
     }
 
+    /// <summary>The main user and, when one is typed, the user for writes (warns when the main user can write).</summary>
     [RelayCommand(CanExecute = nameof(CanCheck))]
     private async Task CheckPrivilegesAsync()
     {
-        if (!ValidateForCheck())
+        var valid = ValidateForCheck();
+        if (!ValidateWriteUser() || !valid)
         {
             return;
         }
 
-        var profile = BuildProfile(_existing?.EncryptedPassword);
+        var profile = BuildProfile(_existing?.EncryptedPassword, _existing?.EncryptedWritePassword);
         IsBusy = true;
         try
         {
-            var password = _checker.ResolvePassword(profile, Password);
-            var outcome = await _checker.PrivilegesAsync(profile, password);
-            if (outcome.Error is not null)
-            {
-                ShowResult(InfoBarSeverity.Error, outcome.TimedOut ? outcome.Error : Loc.Format("Connections", "PrivilegesFailed", outcome.Error));
-            }
-            else if (outcome.Value is { CanWrite: true } report)
-            {
-                var findings = string.Join(LineBreak, report.Findings.Select(finding => "• " + finding));
-                ShowResult(InfoBarSeverity.Warning, Loc.Format("Connections", "PrivilegesWritable", findings));
-            }
-            else
-            {
-                ShowResult(InfoBarSeverity.Success, Loc.Get("Connections", "PrivilegesReadOnly"));
-            }
-        }
-        catch (CryptographicException)
-        {
-            ShowResult(InfoBarSeverity.Error, Loc.Format("Connections", "PrivilegesFailed", Loc.Get("Connections", "SavedPasswordUnreadable")));
+            var (main, write) = await _checker.PrivilegesOfUsersAsync(profile, Password, WritePassword);
+            var (severity, text) = PrivilegeSummary.Describe(main, write);
+            ShowResult(severity, text);
         }
         finally
         {
@@ -338,7 +578,18 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             encrypted = _vault.Encrypt(Password);
         }
 
-        var profile = BuildProfile(encrypted);
+        // The user for writes always logs in with user and password, whatever the main user does.
+        byte[]? encryptedWrite = _existing?.EncryptedWritePassword;
+        if (!ShowWritePassword)
+        {
+            encryptedWrite = null;
+        }
+        else if (!string.IsNullOrEmpty(WritePassword))
+        {
+            encryptedWrite = _vault.Encrypt(WritePassword);
+        }
+
+        var profile = BuildProfile(encrypted, encryptedWrite);
         try
         {
             _connections.Save(profile);
@@ -356,11 +607,19 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
 
         _events.Add(IsNew ? AppEventType.ConnectionCreated : AppEventType.ConnectionUpdated, profile.Name);
         Password = "";
+        WritePassword = "";
         Saved?.Invoke(this, EventArgs.Empty);
     }
 
-    private ConnectionProfile BuildProfile(byte[]? encryptedPassword)
+    private SensitiveValueKind ValueKinds() =>
+        (MaskCpf ? SensitiveValueKind.Cpf : SensitiveValueKind.None)
+        | (MaskCnpj ? SensitiveValueKind.Cnpj : SensitiveValueKind.None)
+        | (MaskEmail ? SensitiveValueKind.Email : SensitiveValueKind.None)
+        | (MaskPhone ? SensitiveValueKind.Phone : SensitiveValueKind.None);
+
+    private ConnectionProfile BuildProfile(byte[]? encryptedPassword, byte[]? encryptedWritePassword)
     {
+        var writeUsername = NullIfBlank(WriteUsername);
         var now = _time.GetUtcNow();
         var environment = EnvironmentOrder[EnvironmentIndex];
         var windowsAuthentication = IsSqlServer && UseWindowsAuthentication;
@@ -374,6 +633,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             AllowedSchemas = Lines(AllowedSchemasText),
             BlockedTables = Lines(BlockedTablesText),
             MaskedColumnPatterns = Lines(MaskedColumnsText),
+            MaskedValueKinds = ValueKinds(),
         };
 
         return new ConnectionProfile
@@ -385,17 +645,17 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             Kind = _kindOrder[KindIndex],
             Environment = environment,
             DataSource = DataSource.Trim(),
-            Database = IsSqlServer ? NullIfBlank(Database) : null,
+            Database = ShowDatabase ? NullIfBlank(Database) : null,
             Username = windowsAuthentication || WalletInUse ? null : NullIfBlank(Username),
             UseWindowsAuthentication = windowsAuthentication,
             UseWallet = WalletInUse,
             EncryptedPassword = encryptedPassword,
 
-            // Not editable here yet: keep what the stored profile has.
-            TnsAlias = _existing?.TnsAlias,
-            ExtraOptions = _existing?.ExtraOptions ?? "",
-            WriteUsername = _existing?.WriteUsername,
-            EncryptedWritePassword = _existing?.EncryptedWritePassword,
+            TnsAlias = !IsOracle || TnsAlias.Length == 0 ? null : TnsAlias,
+            ExtraOptions = _extraOptions,
+
+            WriteUsername = writeUsername,
+            EncryptedWritePassword = writeUsername is null ? null : encryptedWritePassword,
             IsEnabled = _existing?.IsEnabled ?? false,
             EnabledUntil = _existing?.EnabledUntil,
             LastUsedAt = _existing?.LastUsedAt,
@@ -409,6 +669,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     private bool ValidateForSave()
     {
         var valid = ValidateForCheck();
+        valid = ValidateWriteUser() && valid;
         var name = Name.Trim();
         if (name.Length == 0)
         {
@@ -463,6 +724,19 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         }
 
         return valid;
+    }
+
+    /// <summary>A user for writes needs its password: typed now or saved before.</summary>
+    private bool ValidateWriteUser()
+    {
+        if (ShowWritePassword && !HasSavedWritePassword && WritePassword.Length == 0)
+        {
+            WritePasswordError = Loc.Get("Connections", "WritePasswordRequired");
+            return false;
+        }
+
+        WritePasswordError = "";
+        return true;
     }
 
     private void ShowResult(InfoBarSeverity severity, string text)

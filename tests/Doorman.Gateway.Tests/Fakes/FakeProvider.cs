@@ -11,6 +11,9 @@ internal sealed class FakeProvider : IDatabaseProvider
 
     public List<string?> Passwords { get; } = [];
 
+    /// <summary>Every call that reached the provider: method name, the profile it got and the password it got.</summary>
+    public List<(string Method, ConnectionProfile Profile, string? Password)> Calls { get; } = [];
+
     public List<(string? Schema, string? NameFilter, int MaxResults)> ListCalls { get; } = [];
 
     public List<string> DescribeCalls { get; } = [];
@@ -38,6 +41,7 @@ internal sealed class FakeProvider : IDatabaseProvider
         CancellationToken cancellationToken)
     {
         ListCalls.Add((schema, nameFilter, maxResults));
+        Calls.Add((nameof(ListTablesAsync), profile, password));
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(Tables);
     }
@@ -46,6 +50,7 @@ internal sealed class FakeProvider : IDatabaseProvider
         ConnectionProfile profile, string? password, string table, CancellationToken cancellationToken)
     {
         DescribeCalls.Add(table);
+        Calls.Add((nameof(DescribeTableAsync), profile, password));
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(Description);
     }
@@ -55,6 +60,7 @@ internal sealed class FakeProvider : IDatabaseProvider
     {
         Requests.Add(request);
         Passwords.Add(password);
+        Calls.Add((nameof(ExecuteAsync), profile, password));
         if (OnExecute is not null)
         {
             return await OnExecute(request, cancellationToken).ConfigureAwait(false);
@@ -64,13 +70,33 @@ internal sealed class FakeProvider : IDatabaseProvider
         return Result;
     }
 
+    public List<(string Pattern, string? Schema, int Limit)> FindColumnsCalls { get; } = [];
+
+    public IReadOnlyList<ColumnMatch> Columns { get; set; } = [];
+
     public Task<IReadOnlyList<ColumnMatch>> FindColumnsAsync(
         ConnectionProfile profile, string? password, string pattern, string? schema, int limit,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        FindColumnsCalls.Add((pattern, schema, limit));
+        Calls.Add((nameof(FindColumnsAsync), profile, password));
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Columns);
+    }
+
+    public List<string> GetSourceCalls { get; } = [];
+
+    /// <summary>Null means "not found".</summary>
+    public ObjectSource? Source { get; set; }
 
     public Task<ObjectSource?> GetSourceAsync(
-        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken) =>
-        throw new NotSupportedException();
+        ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken)
+    {
+        GetSourceCalls.Add(objectName);
+        Calls.Add((nameof(GetSourceAsync), profile, password));
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(Source);
+    }
 
     public Task<long?> EstimateRowsAsync(
         ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
@@ -86,6 +112,7 @@ internal sealed class FakeProvider : IDatabaseProvider
     {
         ExplainCalls.Add(statement.Text);
         Passwords.Add(password);
+        Calls.Add((nameof(ExplainAsync), profile, password));
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(Plan);
     }
@@ -101,6 +128,7 @@ internal sealed class FakeProvider : IDatabaseProvider
         Func<ExecutionResult, CancellationToken, Task<bool>> confirm, CancellationToken cancellationToken)
     {
         LastToken = cancellationToken;
+        Calls.Add((nameof(ExecuteWithConfirmationAsync), profile, password));
         var result = await ExecuteAsync(profile, password, request, cancellationToken).ConfigureAwait(false);
         LastConfirmation = await confirm(result, cancellationToken).ConfigureAwait(false);
         return result with { Committed = LastConfirmation.Value };

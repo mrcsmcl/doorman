@@ -1,0 +1,3 @@
+CYCLE_B = (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = cb.local)(PORT = 1521))(CONNECT_DATA = (SERVICE_NAME = cb)))
+IFILE = tnsnames.ora
+IFILE = second.ora

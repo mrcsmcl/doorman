@@ -6,7 +6,7 @@
 
 ## 1. Objetivo
 
-O Doorman é um aplicativo de Windows que guarda credenciais de bancos Oracle e SQL Server e deixa
+O Doorman é um aplicativo de Windows que guarda credenciais de bancos Oracle, SQL Server e PostgreSQL e deixa
 **qualquer IA compatível com MCP** consultar (e, se você liberar, alterar) esses bancos **sem nunca
 receber a credencial**. A IA só enxerga ferramentas (`list_connections`, `run_query`...). Quem abre
 a conexão é o Doorman, que aplica as regras, pede sua aprovação quando configurado e registra tudo.
@@ -31,9 +31,9 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
         │  MCP HTTP + Authorization: Bearer <token do cliente>
         ▼
  ┌──────────────────────── Doorman.exe ────────────────────────┐
- │ Doorman.Mcp ─► Doorman.Gateway ─► Doorman.Providers ─► Oracle / SQL Server
+ │ Doorman.Mcp ─► Doorman.Gateway ─► Doorman.Providers ─► Oracle / SQL Server / PostgreSQL
  │   (auth,         (regras, permissões,  (ODP.NET,            │
- │    ferramentas)   aprovação, máscara,   SqlClient)          │
+ │    ferramentas)   aprovação, máscara,   SqlClient, Npgsql)  │
  │                   histórico)                                │
  │        ▲               │                                     │
  │        │      Doorman.Security (cofre)   Doorman.Storage (doorman.db)
@@ -50,7 +50,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 | `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
 | `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
-| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`. Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
+| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`, `PostgreSqlProvider` (Npgsql com a reescrita de SQL desligada: o texto aprovado vai como está, uma instrução por comando, e toda conexão liga `standard_conforming_strings`; `SSL Mode` e afins em `ExtraOptions`). Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
 | `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
@@ -109,6 +109,18 @@ Todas as bibliotecas e testes: `net10.0-windows`. App: `net10.0-windows10.0.1904
   - Claude Desktop e outras só-stdio: `Doorman.Bridge.exe --url http://127.0.0.1:7410/mcp`
     com o token na variável `DOORMAN_TOKEN`.
   - Genérico: URL + cabeçalho.
+- **Configurar automaticamente** (tela Clientes, projeto `Doorman.ClientConfig`): depois de criar ou gerar
+  novo token (e pelo menu "…", que gera um token novo), lista as ferramentas detectadas, mostra só a
+  diferença da entrada `doorman` (token oculto) e grava. Arquivos: Claude Code `~\.claude.json` (CLI
+  `claude mcp add` só quando o arquivo ainda não existe), Claude Desktop `claude_desktop_config.json`
+  (comum e pacote da loja), Cursor `~\.cursor\mcp.json`, VS Code `%APPDATA%\Code\User\mcp.json`, Codex
+  `~\.codex\config.toml` (`http_headers` com o token), Gemini `~\.gemini\settings.json`. Mescla sem
+  perder outras entradas, atualiza todas as entradas `doorman` (usuário e projetos do Claude Code), copia
+  `<arquivo>.doorman-bak-<data>` antes de alterar, não grava se já estiver igual e não toca em arquivo
+  inválido ou com comentários. Os arquivos gravados ficam em `ConfigTargets` (evento `ClientConfigWritten`);
+  um arquivo pertence a um só cliente (a entrada se chama sempre `doorman`). Gerar novo token oferece
+  **Atualizar as configurações** desses arquivos. `--client-config-root <pasta>` troca a pasta do usuário,
+  `%APPDATA%` e `%LOCALAPPDATA%` e dispensa qualquer CLI.
 
 ## 6. Ferramentas MCP
 
@@ -121,9 +133,13 @@ precisa liberar no Doorman.
 | `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Para cliente somente leitura, as permissões efetivas: só `SELECT`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
+| `find_columns` | `connection`, `pattern` (LIKE, com `%`), `schema?` | Colunas cujo nome combina com o padrão (esquema, tabela, coluna, tipo), respeitando esquemas permitidos e tabelas bloqueadas. Padrão com no mínimo 3 caracteres fora os `%`. Máx. 200; `truncated` quando pode haver mais. Oracle: `ALL_TAB_COLUMNS`; SQL Server: `sys.columns`; PostgreSQL: `pg_attribute` (com `ILIKE`). | read-only |
+| `get_source` | `connection`, `object` (`ESQUEMA.NOME` ou `NOME`), `startLine?`, `maxLines?` | Código de view, procedure, function, package (spec e body) ou trigger: `lines`, `startLine`, `totalLines`, `nextStartLine` (quando há mais). Máx. 400 linhas por chamada. Código cifrado (Oracle `wrapped`, SQL Server `WITH ENCRYPTION`) volta com `isEncrypted: true` e sem linhas. Esquema não permitido ou tabela bloqueada é recusado. Oracle: `ALL_SOURCE` e `ALL_VIEWS.TEXT`; SQL Server: `sys.sql_modules`; PostgreSQL: `pg_get_viewdef`, `pg_get_functiondef` (todas as sobrecargas) e `pg_get_triggerdef`. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
 | `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
 | `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
+| `list_saved_queries` | `connection?` | Consultas salvas que o cliente pode rodar (conexão ativa e permitida): `name`, `description`, `connection`, `parameters` (`name`, `type` = `text`/`number`/`date`, `required`, `defaultValue`). **Nunca o SQL.** | read-only |
+| `run_saved_query` | `name`, `parameters?` (objeto nome → valor) | Roda a consulta salva pelo nome, com os parâmetros **vinculados** (nunca concatenados no SQL). Mesmo caminho do `execute_sql`: o SQL é analisado de novo a cada execução e valem as permissões da conexão, tabelas bloqueadas, cliente somente leitura, máscara e aprovação. Resposta no formato do `execute_sql`. Nenhuma ferramenta cria ou altera consultas salvas. | destructive |
 
 Formato de `run_query`:
 
@@ -140,8 +156,13 @@ Formato de `execute_sql`:
   { "index": 1, "kind": "Select", "result": { "columns": [], "rows": [], "rowCount": 0, "truncated": false, "maskedColumns": [] } } ] }
 ```
 
-Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto); datas →
-ISO 8601; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
+Parâmetros de `run_saved_query`: `text` aceita só texto; `number` aceita número JSON (ou texto numérico) e vai como inteiro ou
+decimal; `date` aceita texto `aaaa-MM-dd` ou `aaaa-MM-ddTHH:mm:ss`. Parâmetro obrigatório sem valor e sem padrão, valor de tipo errado
+ou nome não declarado: recusa `SavedQueryInvalid`, antes de qualquer acesso ao banco. Parâmetro opcional omitido e sem padrão vai como NULL.
+No Oracle o nome é vinculado como `:nome` (`BindByName`); no SQL Server como `@nome`; no PostgreSQL o `@nome` vira `$1`, `$2`... (fora de textos e comentários) e o valor vai posicional. Só os parâmetros que a instrução cita são vinculados.
+
+Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto; PostgreSQL `numeric` fora do `decimal` → `double`); datas →
+ISO 8601; PostgreSQL: arrays (`{1,2,NULL}`), bits, hstore e intervalos com meses → texto; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
 
 ## 7. Permissões (tela Permissões)
 
@@ -154,15 +175,15 @@ desligado) e **Pedir aprovação** (padrão ao ligar: marcado).
 | `Update` | Alterar registros | UPDATE |
 | `Delete` | Excluir registros | DELETE |
 | `Merge` | Mesclar registros | MERGE |
-| `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server |
-| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL` |
+| `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server e do PostgreSQL |
+| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL`; no PostgreSQL `DO` e chamada de função que não está na lista das embutidas |
 | `MultipleStatements` | Várias instruções por chamada | Mais de uma instrução no mesmo `sql` |
-| `RowLocking` | Travar registros | `SELECT ... FOR UPDATE`, dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
-| `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE` |
+| `RowLocking` | Travar registros | `SELECT ... FOR UPDATE` (no PostgreSQL também `FOR NO KEY UPDATE`/`SHARE`/`KEY SHARE` e `pg_advisory_*`), dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
+| `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE`; no PostgreSQL `dblink*` e FDW (`SERVER`, `FOREIGN TABLE`, `USER MAPPING`, `IMPORT FOREIGN SCHEMA`) |
 
 Regras de execução:
 
-- **Uma chamada = uma transação.** Leitura: Oracle `SET TRANSACTION READ ONLY` + rollback;
+- **Uma chamada = uma transação.** Leitura: Oracle e PostgreSQL `SET TRANSACTION READ ONLY` + rollback;
   SQL Server transação + rollback. Escrita: transação; commit só se tudo deu certo.
 - **Máx. de linhas afetadas** (regra da conexão, padrão 100): somando as instruções, se passar,
   rollback de tudo e recusa com `AffectedRowsLimitExceeded`.
@@ -171,17 +192,55 @@ Regras de execução:
 - **Executar código** não tem como ser inspecionado por dentro: o limite de linhas afetadas não se
   aplica e o bloco pode fazer commit por conta própria. A tela avisa.
 - `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `SET TRANSACTION`, `ALTER SESSION` e instruções não
-  reconhecidas: **sempre recusadas** (o Doorman controla a transação).
+  reconhecidas: **sempre recusadas** (o Doorman controla a transação). No PostgreSQL também `SET`/`RESET`
+  (inclusive `SET ROLE` e `SET SESSION AUTHORIZATION`), `set_config`, `COPY`, `ALTER SYSTEM`, `LOCK`, `EXPLAIN`,
+  cursores, `PREPARE`/`EXECUTE`, `LISTEN`/`NOTIFY`, `VACUUM`/`ANALYZE`.
 - Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
   "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
+- **Aprovar e liberar parecidas** (janela, notificação e Em uso): aprova o pedido e, por `GrantMinutes` (padrão 10 min),
+  deixa os pedidos **parecidos** rodarem sem perguntar. Parecido (`GrantScope`) = mesmo cliente registrado, mesma conexão,
+  mesmas permissões exigidas e o mesmo conjunto de instruções, cada uma comparada pelo tipo, pela trava de linhas e pelos
+  objetos (`ReferencedObjects`, aproximado; sem diferenciar maiúsculas, com o esquema como escrito: `T` ≠ `APP.T`). Assim
+  UPDATE nunca cobre DELETE, um objeto ou instrução a mais não casa e `UPDATE A; DELETE B` não cobre `DELETE A; UPDATE B`.
+  Só podem ser liberados SELECT (com ao menos um objeto) e UPDATE/DELETE que citam **exatamente um** objeto (com mais de
+  um, a lista não separa a tabela gravada das lidas; `TOP` e `ONLY` também ficam de fora). INSERT (no `INSERT B SELECT
+  ... FROM A` do SQL Server a análise só cita `A`), MERGE, DDL, `SELECT ... INTO`, EXEC, blocos de código, objetos remotos
+  e clientes anônimos não oferecem a opção. A liberação pula **só** a pergunta:
+  todos os passos anteriores e o limite de linhas alteradas continuam valendo. Fica só na memória, aparece no **Em uso**
+  com **Revogar** e acaba ao expirar, ao bloquear o cofre, ao pausar e ao fechar o Doorman; enquanto bloqueado ou
+  pausado, a opção só aprova. Eventos `GrantCreated`/`GrantRevoked` (assunto: a conexão; nunca SQL nem valores).
 - Conexão de Produção com permissão de escrita sem aprovação: a tela mostra alerta.
 - **Mostrar prévia antes de aprovar** (por conexão, padrão desligado, `ConnectionRules.PreviewWritesBeforeApproval`):
   quando a aprovação é exigida e **todas** as instruções são INSERT/UPDATE/DELETE/MERGE, o Doorman
   executa primeiro, numa transação aberta, e pergunta com o número de linhas que serão alteradas.
   Aprovar faz commit; negar, expirar ou cancelar desfaz. As linhas ficam travadas até a resposta (a tela
   avisa). DDL, código, EXEC, lotes com SELECT e leituras continuam com aprovação antes de executar.
+  Com **uma** instrução UPDATE ou DELETE, a aprovação mostra também uma **amostra**: até 5 linhas como estavam
+  (antes) e, no UPDATE, como ficarão (depois), com a mesma máscara de colunas e de conteúdo dos resultados. SQL
+  Server: `OUTPUT deleted.*, inserted.*` (DELETE: `deleted.*`) acrescentado à instrução; Oracle: só UPDATE/DELETE de
+  uma tabela, lê os `ROWID` das linhas-alvo (com a condição do WHERE) antes e relê essas linhas depois, na mesma
+  transação; PostgreSQL: só UPDATE/DELETE de uma tabela comum (sem view, partição-mãe, herança nem regra), lê as
+  linhas-alvo com a condição do WHERE antes e, no UPDATE, relê pela chave primária depois (o UPDATE grava uma nova
+  versão da linha, com outro `ctid`, e o `RETURNING` mudaria a instrução); cada leitura roda num savepoint que é
+  sempre desfeito, porque um erro aborta a transação inteira. Volta para **só a contagem** em INSERT, MERGE,
+  lotes, tabela com trigger ativa no SQL Server (`OUTPUT` sem `INTO` falha) ou `XACT_ABORT` ligado, instrução que
+  já tem `OUTPUT`/`RETURNING`, dblink, partição, subconsulta como alvo, `WITH`, `ONLY`, `UPDATE ... FROM`/`DELETE
+  ... USING`, UPDATE sem chave primária ou que altera a chave (PostgreSQL), ou qualquer forma que o Doorman não saiba tratar com segurança, e também se a leitura
+  da amostra falhar ou se o SQL Server recusar o `OUTPUT` antes de alterar qualquer linha (coluna calculada com
+  função, usuário sem SELECT: volta a um savepoint e roda a instrução como sempre). A amostra nunca muda o efeito,
+  a contagem, o limite de linhas afetadas nem o desfazer; não vai para a IA, para o histórico, para o log nem para
+  a notificação do Windows.
+- **Usuário para gravar** (opcional, no editor: usuário e senha, `WriteUsername`/`EncryptedWritePassword`): pedidos
+  só de leitura (toda instrução um SELECT simples, o mesmo teste que abre a transação somente leitura) usam **sempre**
+  o usuário principal; qualquer outro pedido (INSERT/UPDATE/DELETE/MERGE, DDL, código, EXEC, `SELECT ... INTO`,
+  `FOR UPDATE`, lotes mistos), inclusive a prévia e as consultas salvas que gravam, roda com o usuário para gravar,
+  e só depois das permissões e da aprovação. Ele sempre entra com usuário e senha, mesmo quando o principal usa a
+  wallet ou a autenticação do Windows. Sem usuário para gravar, tudo como antes. `explain_query`, `list_tables`,
+  `describe_table`, `find_columns`, `get_source` e "Testar conexão" usam só o principal. O Doorman não diz à IA qual
+  usuário rodou; a mensagem de erro do banco, que vai para a IA como hoje, pode citar o login.
 - Lembrete fixo na tela: **o usuário do banco é a barreira de verdade**. O botão "Verificar
-  privilégios" diz se ele consegue gravar.
+  privilégios" diz se ele consegue gravar; com usuário para gravar, confere os dois e avisa se o principal (o das
+  leituras) consegue gravar ou se o de gravação não consegue.
 
 ## 8. Pipeline de cada pedido (`QueryGateway`)
 
@@ -199,23 +258,31 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 9. Esquemas permitidos e tabelas bloqueadas → `SchemaNotAllowed` / `TableBlocked`
 10. DDL sozinha → `DdlMustBeAlone`
 11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
-12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`
+12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`. Uma liberação ativa que cobre o pedido (seção 7)
+    aprova na hora, sem perguntar, e o histórico marca `ViaGrant`
 13. Execução com timeout e cancelamento → `Timeout` / `CancelledByUser` / `AffectedRowsLimitExceeded` /
-    `DatabaseError`
+    `DatabaseError`. Leitura pelo usuário principal; o resto pelo usuário para gravar, se houver (seção 7), cuja
+    senha só é decifrada aqui
 14. Máscara de colunas e corte de linhas
 15. Histórico (SQL e erro cifrados), "último uso" da conexão e atividade do cliente
 
 Com a prévia ligada (seção 7), os passos 12 e 13 se fundem em `ExecuteWithConfirmationAsync`: o provedor roda as
 instruções numa transação, confere o limite de linhas afetadas (acima dele: desfaz, erro, **sem pedir aprovação**),
 e só então o gateway abre a aprovação com `PreviewAffectedRows` = total de linhas; aprovar → commit; negar, expirar,
-cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. O histórico guarda o desfecho real (e as linhas, se
-houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
+cancelar (cliente ou "Em uso") ou qualquer exceção → rollback. Com uma só instrução, o pedido leva
+`SampleRows` = 5 e a aprovação recebe a `Sample` do provedor (passo 14, máscara, aplicado antes de mostrar); o
+resultado devolvido à IA sai sem ela. Uma liberação ativa continua aprovando na hora, com ou sem amostra. O histórico
+guarda o desfecho real (e as linhas, se houve commit). **O timeout da conexão (`TimeoutSeconds` + folga) vale só para as instruções e para o commit**: o
 `StatementDeadline` é suspenso durante a espera e recomeça, com janela nova, para o commit. A espera é limitada
 só pela expiração da aprovação (Configurações → Aprovações) e pelo cancelamento do cliente.
 
-`list_tables` e `describe_table` passam pelos passos 1–6 e 9 e também vão para o histórico.
+`list_tables`, `describe_table`, `find_columns` e `get_source` passam pelos passos 1–6 e 9 e também vão para o histórico (com o nome da ferramenta). Nos resultados do `find_columns` as regras de esquema e tabela filtram; no `get_source` barram o objeto (antes de consultar e, para nome sem esquema, de novo com o esquema que o banco devolveu).
 
-`explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`.
+`list_saved_queries` passa pelos passos 1–2 e filtra pelas conexões ativas e permitidas ao cliente (com `connection`: 3–5); vai para o histórico com o nome da ferramenta.
+
+`run_saved_query` acha a consulta pelo nome (inexistente, ou em conexão que o cliente não pode usar: `SavedQueryInvalid`, com a mesma mensagem), passa pelos passos 3–6, confere os parâmetros (`SavedQueryInvalid`) e segue os passos 7–15 como o `execute_sql` com o SQL guardado, inclusive a prévia de escrita. O histórico guarda o SQL (cifrado) e **nunca os valores dos parâmetros**. **Dispensar aprovação** pula só o passo 12 e só enquanto o SHA-256 do SQL atual for igual ao gravado quando a chave foi ligada; mudou o SQL (ou a conexão), a dispensa deixa de valer. Todas as outras regras continuam valendo.
+
+`explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`. PostgreSQL: `EXPLAIN (FORMAT TEXT)` (sem `ANALYZE`) numa transação somente leitura com rollback.
 
 ## 9. Análise de SQL (`SqlAnalyzer`)
 
@@ -223,12 +290,14 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
 
 - **Tokenizador** que ignora comentários (`--`, `/* */`, incluindo dicas `/*+ */`), textos
   (`'...'` com `''`, `N'...'`, Oracle `q'[...]'`, `q'{...}'`, `q'(...)'`, `q'<...>'`, `q'!...!'`),
-  identificadores entre aspas (`"..."`) e colchetes (`[...]`).
+  identificadores entre aspas (`"..."`) e colchetes (`[...]`). PostgreSQL: `$$...$$` e `$tag$...$tag$`, `E'...'`
+  (com `\'` e continuação), comentários `/* */` aninhados, `::`, parâmetros `$1`; `$` solto é erro.
 - **Separação:** `;` no nível zero. Oracle: blocos que começam com `BEGIN`, `DECLARE` ou
   `CREATE [OR REPLACE] PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE` vão até uma linha só com `/` ou o
   fim. SQL Server: linhas só com `GO` separam lotes; lote com `DECLARE`, `BEGIN`, `IF`, `WHILE`,
   `SET @`, `PRINT`, `THROW`, `RAISERROR` vira um único `ProceduralBlock`. `;` soltos no começo
-  (`;WITH`) são ignorados. Texto vazio → erro.
+  (`;WITH`) são ignorados. PostgreSQL: só `;` no nível zero (`DO $$ ... $$` e corpos de função
+  entre `$$` são uma instrução). Texto vazio → erro.
 - **Classificação** pela primeira palavra de cada instrução: `SELECT` / `WITH` (no `WITH`, achar a
   instrução principal depois das CTEs, no nível zero de parênteses: SELECT, INSERT, UPDATE,
   DELETE, MERGE), `INSERT`, `UPDATE`, `DELETE`, `MERGE`, DDL, `BEGIN`/`DECLARE` (bloco),
@@ -237,9 +306,22 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
 - **Sinais extras:** `FOR UPDATE` no nível zero, dicas de trava; `@` depois de
   identificador fora de texto no Oracle (database link); nome com 4 partes ou `OPENQUERY` /
   `OPENROWSET` / `OPENDATASOURCE` no SQL Server; `SELECT ... INTO` no SQL Server.
+- **PostgreSQL:** CTE que grava (`WITH x AS (DELETE ...)`) exige a permissão de cada escrita e conta como
+  código (o limite de linhas não a vê); `SELECT ... INTO` cria tabela; `FOR UPDATE/SHARE` (em qualquer nível) e
+  `pg_advisory_*` são trava; `ON CONFLICT DO UPDATE` exige Alterar; chamada de função fora da lista das embutidas
+  (ou de esquema que não seja `pg_catalog`) é código, e um SELECT com ela deixa de ser leitura; `dblink*` e FDW
+  são outro banco. Na dúvida, a classificação mais restrita, nunca leitura.
 - **Objetos referenciados:** identificadores depois de `FROM`, `JOIN`, `INTO`, `UPDATE`,
-  `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e listas com vírgula no `FROM`; sem nomes de CTE.
-  Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas).
+  `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e todos os itens das listas com vírgula no `FROM` (também depois
+  de subconsulta, função ou `TABLESAMPLE`); sem nomes de CTE (no lugar delas, as tabelas de dentro).
+  Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas, minúsculas para PostgreSQL).
+- **Tabela gravada:** sempre na lista. SQL Server: lida da palavra principal (`INSERT` sem `INTO`, `TOP (n)
+  [PERCENT]`, `MERGE` sem `INTO`); alias de `UPDATE`/`DELETE` vira a tabela do `FROM` do mesmo nível só quando é
+  certo (senão o nome fica como escrito); alvo que é CTE vale pelas tabelas dela; lote procedural também lista o
+  alvo de cada gravação dentro dele; `UPDATE STATISTICS` é recusado. Oracle: `ONLY (v)` dá a view e `TABLE(...)`
+  as tabelas de dentro. PostgreSQL: o alvo com nome de CTE é a tabela real (o servidor não usa a CTE ali).
+  Gravação cujo alvo não dá para ler (função no lugar da tabela, CTE sem tabela, nenhum objeto) é recusada
+  (`StatementNotAllowed`): nunca conta como tocando menos do que toca.
 - **Permissões exigidas** derivadas da classificação (seção 7). `TransactionControl` e `Other` →
   `StatementNotAllowed`.
 
@@ -279,6 +361,9 @@ saved_queries(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, des
       skip_approval INTEGER NOT NULL DEFAULT 0, approved_sql_hash BLOB, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)
 ```
 
+**Migração 4** (Console SQL): `history: + origin TEXT NOT NULL DEFAULT 'Ai'` — quem fez o pedido (`Ai` ou
+`Console`); o que já existia fica como `Ai`.
+
 - O SQL das consultas salvas é cifrado pelo cofre, como o do histórico; apagar uma conexão apaga as consultas dela.
 - `write_password` é cifrada pelo cofre como `encrypted_password`. As regras novas (`MaskedValueKinds`,
   `MaxEstimatedRows`, `EstimateFailureAction`) ficam em `rules_json`, e as configurações novas no JSON de `settings`.
@@ -301,19 +386,23 @@ Fonte de SQL: Cascadia Mono.
    ao apagar cofre.
 3. **Painel** — cartões de situação (cofre, servidor MCP com porta e botão copiar URL, clientes
    conectados, aprovações pendentes); números do dia (consultas, bloqueadas, negadas, erros, tempo
-   médio); gráfico de barras das últimas 24 h; últimas 10 consultas.
+   médio); gráfico de barras das últimas 24 h; **Mais lentas hoje** (5 pedidos executados mais lentos);
+   **Bloqueios por cliente** (hoje); últimas 10 consultas.
 4. **Conexões** — cartões com nome, ícone do tipo, selo do ambiente (Desenvolvimento verde,
    Homologação âmbar, Produção vermelho), descrição, último uso, chave **Ativa** e menu
    "Ativar por" (1 h, 4 h, até o fim do dia, até desligar); testar conexão (resultado no cartão), editar,
-   duplicar, excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
-   ambiente, tipo e estado. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
-   tempo, ativar por, desativar, exportar, excluir com uma confirmação).
+   duplicar, **copiar senha** (seção 19), excluir. Busca (nome, descrição, endereço; sem diferenciar maiúsculas e acentos) e filtros de
+   ambiente, tipo e estado. **Exportar** (`.doorman` ou JSON) e **Importar** (`.doorman`, tnsnames.ora ou JSON) são
+   menus. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
+   tempo, ativar por, desativar, exportar `.doorman` ou JSON, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
-   com exemplo, banco no SQL Server, usuário, senha — nunca reexibida, só "Trocar senha" —,
-   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta) · Regras (máx. linhas, timeout, pedidos por minuto,
+   com exemplo, banco no SQL Server e no PostgreSQL, usuário, senha — nunca reexibida, só "Trocar senha" —,
+   autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta; **Usuário para gravar** opcional, sempre com usuário e senha, a senha pedida só depois de digitar o usuário e obrigatória sem senha salva; apagar o usuário apaga a senha ao salvar) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
-   mascaradas) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
-   privilégios** (lista o que o usuário pode gravar).
+   mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
+   privilégios** (lista o que o usuário pode gravar; com usuário para gravar, um trecho para cada usuário).
+
+   **Máscara pelo conteúdo** (`ContentMasker`, no `ColumnMasker.Apply`, depois da máscara por nome): vale em todo resultado com linhas que vai para a IA. CPF e CNPJ só com dígitos verificadores válidos (formatados ou só dígitos; dígitos todos iguais não valem); textos são varridos e o trecho achado é trocado, número inteiro (`long`, `decimal` sem fração...) é conferido inteiro, completado com zeros à esquerda a partir de 9 dígitos (CPF) ou 12 (CNPJ). Telefone só com sinal de formatação: `+55`, DDD entre parênteses, `DD 9XXXX-XXXX` ou `9XXXX-XXXX`; dígitos soltos nunca. Os dígitos viram `*` e a pontuação fica (`***.***.***-**`); e-mail vira `***@***`. Colunas com valor mascarado pelo conteúdo entram em `maskedColumns`.
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
    sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
    aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
@@ -324,23 +413,92 @@ Fonte de SQL: Cascadia Mono.
    VS Code, Codex CLI, Gemini CLI, Outro), conexões (todas ou escolhidas). Depois de criar:
    token (uma vez só) e a configuração pronta do tipo escolhido, com botão Copiar. Ações: gerar
    novo token, desativar, excluir. Aviso no topo se "Exigir token" estiver desligado.
-7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar); consultas em
-   execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos).
+6a. **Consultas salvas** — cartões com nome (identificador), selo da conexão e do ambiente, descrição, início do SQL, parâmetros e o selo
+   "Sem aprovação" quando a dispensa está valendo. "Nova consulta" (desligado até existir uma conexão): nome, descrição, conexão, SQL (`:nome` no
+   Oracle, `@nome` no SQL Server e no PostgreSQL), parâmetros (nome, tipo Texto/Número/Data, obrigatório, valor padrão) e **Dispensar aprovação**. O editor recusa
+   parâmetro usado no SQL e não declarado, nome repetido e valor padrão do tipo errado; mudar o SQL ou a conexão com a dispensa ligada
+   desliga a chave. Ações: editar, excluir. Cada gravação registra o evento `SavedQueryChanged`.
+7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar e, quando cabe, Aprovar e liberar
+   parecidas); **Liberações** ativas (cliente, conexão, operações, objetos, tempo restante, Revogar; a seção só aparece
+   com alguma); consultas em execução (tempo correndo, Cancelar); clientes conectados (desde quando, quantos pedidos). Um pedido
+   que espera a resposta da prévia de gravação aparece só como aprovação pendente, nunca também em execução.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
-   selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar**. Com o app em
+   selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar** e, quando o pedido pode ser liberado,
+   o botão **Aprovar e liberar parecidas por 10 min** ao lado da contagem (seção 7). Com o app em
    segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
    (padrão 2 min): negado. Com a prévia ligada, mostra em destaque "Vai alterar N linhas" (as
    instruções já rodaram e esperam a resposta); a mesma linha aparece no cartão de **Em uso** e na
-   notificação.
+   notificação. Com amostra (seção 7), abaixo do SQL: tabelas **Antes** e **Depois** (só Antes no DELETE), em
+   fonte monoespaçada, uma linha por registro (rola na horizontal, valores longos cortados com "…", NULL
+   escrito), e "Primeiras 5 de N linhas" quando a instrução alterou mais; o cartão de **Em uso** mostra o mesmo;
+   a notificação, não.
+8a. **Console** — só do dono, na interface; nunca pelo MCP. Seletor de conexão (todas as salvas, ativas ou não) com
+   o selo do ambiente e o tipo; faixa vermelha em produção. Um WebView2 mostra a página local `Web\Console` (copiada
+   para a saída e para o MSI), servida em `https://console.doorman/` por `SetVirtualHostNameToFolderMapping`, com
+   dados do navegador em `<pasta de dados>\WebView2`, CSP sem rede, navegação, janelas novas, downloads e permissões
+   recusados, sem objetos do host, ferramentas de desenvolvedor só no Debug e menu de contexto com recortar, copiar,
+   colar e selecionar tudo. Sem o WebView2 Runtime, a tela diz isso. A página e o app só conversam pela ponte
+   (`ConsoleBridge`): JSON `{"v": 1, "type", "id"?, "payload"}`, tipos fechados e conferidos dos dois lados; a página
+   nunca recebe endereço, usuário, senha ou token (da conexão, só nome, tipo e ambiente).
+   **`ConsoleService`** (Gateway): cofre desbloqueado é a única trava das IAs que vale (pausa, "Ativa", permissões,
+   esquemas, tabelas bloqueadas, aprovações e limite de pedidos não se aplicam). O analisador do dialeto da conexão
+   decide: só leituras simples → usuário principal em transação somente leitura; qualquer outra coisa (inclusive o
+   que o analisador recusaria mas o provedor roda) → gravação numa transação, com o usuário de gravação se houver.
+   Sem instrução reconhecida → `ParseError`; `COMMIT`/`ROLLBACK`/`SET`... → `StatementNotAllowed` (transações
+   manuais ficam para a 4.3). Gravação em conexão de **produção** só roda depois do "sim" do confirmador (diálogo com o
+   SQL); "não" não roda nada (`Denied`/`ApprovalDenied`). Limites das Configurações → Console (padrão 1.000 linhas e
+   60 s), sem limite de linhas afetadas. Máscara por coluna e por conteúdo como para as IAs, menos as colunas
+   reveladas (`RevealedColumns`; cada **Revelar** vai para o histórico com `console_reveal` e só o nome da coluna).
+   Histórico: cliente "Você (Console)", `origin = Console`, ferramenta `console`, SQL e erro cifrados, sem valores;
+   o aviso de pedido bloqueado ignora o Console.
+   **Editor (4.1)**: Monaco 0.58 empacotado em `Web\Console\vendor\monaco` (só o editor, SQL e textos pt-BR; licenças
+   em `THIRD-PARTY-NOTICES.md`, que vai junto do `Doorman.exe` e no MSI); CSP com `style-src 'unsafe-inline'`, fonte
+   `data:` e worker do próprio endereço. Tema segue o app; realce por dialeto (SQL Server, PostgreSQL, e SQL genérico
+   com as palavras do Oracle). Abas de arquivos `.sql` (Novo, Abrir, Salvar, Salvar como; mantém a codificação e o
+   BOM do arquivo; "•" marca alteração não salva; fechar pergunta Salvar/Não salvar/Cancelar). As abas voltam ao
+   reabrir o Console e o app: `<pasta de dados>\console\session.json` (fora do cofre) guarda a lista de arquivos, a
+   aba ativa, a conexão e o texto dos scripts não salvos. **F5** executa tudo, **Ctrl+Enter** a instrução sob o cursor
+   (ou a seleção), cortada pelo divisor do analisador do dialeto; **Cancelar** cancela o comando no banco; Executar
+   fica desligado enquanto roda. Parâmetros `:nome`/`@nome` (o mesmo scanner das consultas salvas; variáveis de
+   `DECLARE` e `:NEW`/`:OLD` de gatilho ficam de fora) pedem tipo e valor (ou Nulo) num diálogo e vão sempre como
+   parâmetros; os valores ficam só na memória enquanto o app roda. Resultados: uma aba por conjunto, grade virtual
+   somente leitura (100 mil linhas), linhas enviadas em partes de até 64K (`result-begin`/`result-columns`/
+   `result-rows`/`result-end`); **Buscar mais** roda a mesma leitura com o limite somado de mais uma página;
+   exportar CSV (`;`, valores como na tela) e JSON (tipos e datas ISO); copiar como texto (seleção ou tudo).
+   **Mensagens**: hora, linhas afetadas, tempo e erros do banco, com a linha marcada no editor. **Plano**: o explain
+   existente, como usuário principal (`console_explain` no histórico). **Formatar SQL** (Shift+Alt+F): só muda
+   espaços e quebras (cláusulas em linhas próprias, subconsultas recuadas), confere os tokens e desiste se mudar
+   algo. **Salvar como consulta** abre o editor de consultas salvas preenchido; nas consultas salvas, **Abrir no
+   Console** abre uma aba com o SQL e a conexão.
+   **Grade (4.2)**: a grade edita quando o resultado vem de uma tabela só — `SelectSourceReader` (SqlAnalysis) exige
+   um SELECT sem JOIN, vírgula no FROM, subconsulta/função no FROM, objeto remoto, WITH, GROUP BY/HAVING, DISTINCT,
+   UNION/INTERSECT/EXCEPT/MINUS, agregação ou função de janela — e `ConsoleService.PrepareEditAsync` confere, como
+   usuário principal e sem registrar no histórico, que é tabela (não view), tem chave primária e a chave inteira está
+   nas colunas (pelo nome, com `*` expandido; apelido de outra coluna ou expressão não conta), sem máscara e de tipo
+   exato. Fora disso a grade fica somente leitura com o motivo curto. Não editáveis: LOB/texto longo, binário,
+   rowversion, calculadas, identidade (o banco preenche no INSERT), tipos sem mapeamento e colunas mascaradas
+   (identidade e calculadas vêm de `sys.columns`/`all_tab_cols`/`pg_attribute`). Alterar célula, **Incluir linha**
+   e **Excluir linha** ficam pendentes e marcados; Enter/F2/digitar edita, **Definir NULL** (Ctrl+0) grava NULL
+   explícito; números e datas em pt-BR, conferidos antes de salvar (o erro marca a célula). **Revisar e salvar**
+   mostra o SQL (`DELETE`, depois `UPDATE` só das colunas alteradas, depois `INSERT` só das preenchidas; `WHERE` pela
+   chave; nomes entre `[]`/`""`; valores sempre parâmetros, chaves tiradas do resultado guardado no app, nunca da
+   página); **Descartar** limpa. Salvar roda numa transação pelo `ConsoleService`, com o usuário de escrita se
+   houver, depois da confirmação de produção (4.0); cada instrução tem de afetar exatamente 1 linha, senão tudo volta
+   e a linha é marcada. Depois de salvar, a mesma leitura roda de novo (mesmos parâmetros, ao menos as linhas que
+   havia), para mostrar identidade, padrões e gatilhos. **Revelar** (cabeçalho da coluna mascarada) pede confirmação,
+   registra pelo `RecordReveal` e relê com a coluna aberta naquela aba; a chave mascarada só edita depois. **Copiar
+   como INSERT** (seleção ou tudo) usa literais, sem colunas geradas, mascaradas, LOB ou binárias. Mensagens da
+   ponte: `result-edit`, `edit-invalid`, `edit-saved` (app → página); `edit-save` (em partes, com token), `reveal`,
+   `copy-insert` (página → app).
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
 10. **Configurações** — Servidor MCP (porta, iniciar com o app, exigir token, situação, reiniciar)
     · Segurança (pedir senha mestra ao abrir + aviso, criar/trocar senha mestra, bloqueio
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
-    (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
+    (prazo: 1/2/5 min) · Console (máximo de linhas e tempo máximo) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
-    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la e o lembrete de backup da seção 19,
+    · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la, Backup (backup completo, substituir tudo por um backup, backup automático: seção 19),
     abrir pasta de logs).
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
@@ -350,9 +508,11 @@ português.
 ## 12. Bandeja, notificações e inicialização
 
 - **Bandeja** (`H.NotifyIcon.WinUI`): ícone verde (ativo), amarelo (pausado ou aprovação
-  pendente), cinza (bloqueado). Menu: Abrir, Pausar/Retomar, Bloquear, Sair. Fechar a janela
-  manda para a bandeja (configurável).
-- **Notificações** (`AppNotificationManager`): aprovação pendente; opcionalmente, pedido bloqueado.
+  pendente), cinza (bloqueado). Menu: Abrir, **Conexões** (cada conexão: Ativar 1 h / 4 h / até o fim
+  do dia / Desativar), Pausar/Retomar, Bloquear, Sair. Com o cofre bloqueado, Conexões e Pausar ficam
+  desligados e aparece **Desbloquear**. Fechar a janela manda para a bandeja (configurável).
+- **Notificações** (`AppNotificationManager`): aprovação pendente (Aprovar, Negar e, quando cabe, Liberar parecidas);
+  opcionalmente, pedido bloqueado.
 - **Instância única por pasta de dados** (`AppInstance.FindOrRegisterForKey`): abrir de novo traz a
   janela; outra pasta (`--data-dir`) é outra instância. `--port <n>` troca a porta do MCP só naquela
   execução, sem gravar.
@@ -432,11 +592,23 @@ descreve no relatório); não faz commit.
 
 ## 19. Compartilhar conexões (e backup)
 
-**Backup** não é um recurso do app: o `doorman.db` fica ao lado do executável, então basta **fechar o
-Doorman e copiar o arquivo** (fechado, o SQLite já incorporou o `-wal`; copiar com o app aberto pode levar
-uma cópia desatualizada). A cópia abre com a sua senha mestra em qualquer computador; sem senha mestra, só
-no mesmo usuário do Windows. A tela Configurações → Sobre mostra a pasta de dados, com um botão para abri-la
-e esse lembrete.
+**Backup completo** (Configurações → Backup → Fazer backup completo): arquivo `.doorman` com
+`format: "doorman-backup"`, `version: 1`, **sempre** protegido por senha do arquivo (duas vezes, mínimo 8;
+PBKDF2-SHA256 600.000 + AES-256-GCM, como o `.doorman` de conexões). Só o cabeçalho é legível
+(`format`, `version`, `protection {kdf, iterations, salt, check}`); o corpo inteiro (`data`) é um bloco
+AES-GCM com conexões (com senhas, inclusive a de gravação), clientes de IA (hash e prefixo do token, conexões
+permitidas, somente leitura, ativo), consultas salvas e configurações. Ids são mantidos. Fora: histórico,
+eventos e `ConfigTargets`. Senha errada → "senha incorreta"; corpo alterado → arquivo inválido.
+
+**Restaurar**: na primeira execução (**Restaurar de um backup**, num cofre vazio) ou em Configurações
+(**Substituir tudo por um backup**, com confirmação digitada). Troca conexões, clientes, consultas salvas e
+configurações **numa transação**; senhas e SQL são cifrados de novo com a chave do cofre atual; os hashes de
+token ficam como estavam (as IAs seguem com os mesmos tokens); as conexões voltam **desativadas**.
+
+**Backup automático** (Configurações → Backup): uma cópia por dia (dia local; ao abrir e a cada hora) pela API de
+backup online do SQLite, em `doorman-AAAAMMDD-HHmm.db`, guardando as últimas N (padrão 7); só arquivos com esse nome
+são apagados. Falha: evento `AutoBackupFailed` e barra de erro no topo. A cópia abre com a senha mestra; sem senha
+mestra, só no mesmo usuário do Windows. Para voltar uma cópia: fechar o Doorman e trocar o `doorman.db`.
 
 **Compartilhar conexões** é o recurso para mandar conexões a um colega ou outro computador:
 
@@ -466,6 +638,62 @@ Formato do `.doorman`:
 ambiente, permissões de escrita em destaque) para marcar o que importar → conflito de nome: **renomear**
 (padrão, "<nome> (2)"), **substituir** ou **pular**. As conexões importadas entram **desativadas**; as
 senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada uma.
+
+**Exportar JSON** (Conexões → Exportar → JSON): arquivo `.json` legível por outras ferramentas, indentado, nada
+cifrado. Conexões escolhidas (ou as selecionadas, pela ação em massa) com regras, permissões, instruções e consultas
+salvas; **opcionalmente** clientes de IA (sem hash nem prefixo do token, sem arquivos de configuração) e configurações.
+Nunca vão: senha cifrada pelo cofre, estado local (ativa, último uso), aprovação das consultas, histórico e eventos.
+
+```json
+{ "format": "doorman-json", "version": 1, "exportedAt": "2026-12-14T12:00:00Z",
+  "connections": [ { "id": "<guid>", "name": "VENDAS_DEV", "description": "...", "aiInstructions": "...",
+      "kind": "Oracle", "environment": "Development", "dataSource": "...", "database": null, "tnsAlias": null,
+      "extraOptions": "", "username": "IA_LEITURA", "writeUsername": null, "useWindowsAuthentication": false,
+      "useWallet": false, "rules": { ... }, "permissions": { ... },
+      "savedQueries": [ { "name": "pedidos", "description": "", "sql": "SELECT ...",
+          "parameters": [ { "name": "dia", "type": "Date", "required": true, "defaultValue": null } ] } ],
+      "password": "<só com senhas>", "writePassword": "<só com senhas>" } ],
+  "clients": [ { "name": "...", "kind": "ClaudeCode", "isEnabled": true, "readOnly": false,
+      "allowedConnectionIds": [ "<id de connections[]>" ], "createdAt": "...", "lastSeenAt": null } ],
+  "settings": { "port": 7410, ... } }
+```
+
+`clients` e `settings` só existem quando marcados. **Sem senhas (padrão), a chave `password` não existe no arquivo.**
+O `id` da conexão só liga `allowedConnectionIds` dos clientes.
+
+**Incluir senhas em texto aberto** (caixa desligada por padrão; só pela interface, nunca por MCP, linha de comando
+ou argumento): aviso vermelho "qualquer programa no seu usuário do Windows, inclusive uma IA, consegue ler o
+arquivo"; pede a **senha mestra de novo** (`VerifyMasterPassword`, errada mantém o diálogo aberto); sem senha mestra,
+pede para digitar SENHAS e diz que essa trava é fraca. Só depois disso as senhas são decifradas (o
+`PlaintextAccessGuard` emite uma autorização de uso único que o `JsonExporter` exige). Evento `PlaintextExported`
+com quantas conexões e o nome do arquivo (sem senhas: `BackupExported`, "JSON sem senhas").
+
+**Importar JSON** (Conexões → Importar → JSON): mesma lista e mesmas regras do `.doorman` (só tipos com provider,
+conflito de nome renomear/substituir/pular, conexões **desativadas**); senhas presentes são cifradas na hora pelo
+cofre; as consultas salvas da conexão entram **sem aprovação** (o arquivo é editável) e, se o nome já existir, com
+`_2`, `_3`... (substituir uma conexão substitui as consultas dela de mesmo nome). Clientes e configurações do arquivo
+são ignorados (clientes precisam de token novo).
+
+**Copiar senha** (menu "…" do cartão; não aparece com wallet, autenticação do Windows ou sem senha salva): pede a
+senha mestra de novo (sem ela, confirmação simples); copia com `IsAllowedInHistory = false` e `IsRoamable = false`,
+sem `Flush` (não sobrevive ao app); depois de 30 s limpa a área de transferência **só se ainda tiver o mesmo
+conteúdo** (guarda só o SHA-256 dela); nova cópia reinicia os 30 s. Evento `PasswordCopied` com o nome da conexão.
+Com usuário para gravar e senha salva, o menu traz também **Copiar senha de gravação** (aparece mesmo com wallet ou
+autenticação do Windows no usuário principal), com as mesmas travas; o evento leva "conexão (usuário)".
+
+**Importar do tnsnames.ora:** o menu Importar traz a origem (arquivo `.doorman`, tnsnames.ora ou JSON). A lista traz
+os apelidos de todos os `tnsnames.ora` achados (vários apelidos por entrada, `IFILE` relativo com proteção contra
+ciclo e profundidade 5, comentários, vários endereços como "+N"), com host/porta/serviço e pasta, e marca os já
+cadastrados (`DataSource` ou `TnsAlias` iguais, ou o mesmo descriptor). Escolha múltipla, ambiente (padrão
+Desenvolvimento) e **Gravar o endereço completo**. Cria conexões Oracle desativadas e sem senha. `--tns-root <pasta>`
+troca as pastas procuradas pela pasta e suas subpastas (testes e prints; fixtures em `tests/fixtures/tnsnames/`).
+
+**Não depender do tnsnames (editor Oracle):** com `DataSource` igual a um apelido encontrado, **Gravar endereço
+completo** grava o descriptor em `DataSource` e o apelido em `TnsAlias`; com `TnsAlias`, a linha "Copiado de X" traz
+**Atualizar do tnsnames** e **Voltar ao apelido**. Com wallet o botão fica desligado (a wallet é achada pela pasta
+do tnsnames). **Colar string de conexão** lê a área de transferência (EZConnect, descriptor, ADO.NET, JDBC Oracle,
+SQL Server e PostgreSQL, URI `postgresql://` e a forma `host=... dbname=...` do libpq), detecta o tipo e preenche o formulário; a senha vai direto à caixa de senha e as opções sem campo vão
+para `ExtraOptions`, que os providers aplicam (chaves de usuário, senha e endereço são recusadas).
 
 ## 18. Fora da primeira versão
 

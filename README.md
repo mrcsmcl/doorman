@@ -1,6 +1,6 @@
 # Doorman
 
-Doorman guarda as senhas dos seus bancos **Oracle** e **SQL Server** e deixa **qualquer IA compatível com
+Doorman guarda as senhas dos seus bancos **Oracle**, **SQL Server** e **PostgreSQL** e deixa **qualquer IA compatível com
 MCP** (Claude Code, Claude Desktop, Cursor, VS Code/Copilot, Codex CLI, Gemini CLI...) consultá-los
 **sem nunca receber a senha**. A IA só enxerga ferramentas; quem abre a conexão é o Doorman, que aplica as
 suas regras, pede a sua aprovação quando você quiser e registra tudo.
@@ -10,7 +10,7 @@ A especificação completa está em [docs/PLAN.md](docs/PLAN.md).
 ## Como funciona
 
 ```
-IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ──usuário e senha──► Oracle / SQL Server
+IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ──usuário e senha──► Oracle / SQL Server / PostgreSQL
 ```
 
 - **Leitura sempre liberada**; escrita (INSERT, UPDATE, DELETE, MERGE, DDL, código, várias instruções,
@@ -79,16 +79,32 @@ workflow como o artefato `winget-manifests-<versão>`. O workflow não usa token
    Para IAs que só aceitam programas locais (stdio), como o Claude Desktop, a configuração usa o
    `Doorman.Bridge.exe` da mesma pasta, com o token na variável `DOORMAN_TOKEN`.
 
-A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `run_query`,
-`explain_query` (plano de execução, sem rodar a consulta) e `execute_sql`.
+A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_table`, `find_columns` (busca
+colunas pelo nome), `get_source` (código de views, procedures, functions, packages e triggers), `run_query`,
+`explain_query` (plano de execução, sem rodar a consulta), `execute_sql`, `list_saved_queries` e
+`run_saved_query` (consultas que você prepara na tela **Consultas salvas**; a IA só informa os parâmetros).
 
 ## Backup e compartilhamento
 
-- **Backup**: feche o Doorman (ícone da bandeja → Sair) e copie o `doorman.db`. A cópia abre com a sua senha
-  mestra em qualquer computador; sem senha mestra, só no mesmo usuário do Windows.
-- **Compartilhar conexões**: **Conexões → Exportar** gera um arquivo `.doorman` com as conexões escolhidas
+- **Backup completo**: **Configurações → Backup → Fazer backup completo** gera um arquivo `.doorman` protegido
+  por uma senha do arquivo (PBKDF2-SHA256 600.000 + AES-256-GCM, tudo cifrado). Leva as conexões com senhas, os
+  clientes de IA (as IAs continuam com os mesmos tokens), as consultas salvas e as configurações; não leva o
+  histórico. Para voltar: **Substituir tudo por um backup** em Configurações (pede para digitar a confirmação e
+  apaga o que existe; as conexões voltam desativadas) ou **Restaurar de um backup** na primeira execução.
+- **Backup automático**: em **Configurações → Backup**, uma cópia por dia do banco em `doorman-AAAAMMDD-HHmm.db`
+  na pasta escolhida, guardando as últimas N (só arquivos com esse nome são apagados). A cópia abre com a sua
+  senha mestra; sem senha mestra, só no mesmo usuário do Windows. Para voltar uma cópia: feche o Doorman
+  (ícone da bandeja → Sair) e troque o `doorman.db` da pasta de dados (Configurações → Sobre) pela cópia,
+  renomeada para `doorman.db`.
+- **Compartilhar conexões**: **Conexões → Exportar → Arquivo .doorman** gera um arquivo com as conexões escolhidas
   (regras e permissões incluídas). As senhas só vão se você marcar **Incluir senhas**, protegidas por uma
   senha do arquivo que você passa ao colega por outro canal. **Importar** traz as conexões desativadas.
+- **JSON**: **Conexões → Exportar → JSON** gera um JSON legível por outras ferramentas, com regras, permissões,
+  instruções e consultas salvas; clientes de IA (sem token) e configurações são opcionais. Sem senhas por padrão.
+  **Incluir senhas em texto aberto** pede a senha mestra de novo: qualquer programa no seu usuário do Windows,
+  inclusive uma IA, consegue ler o arquivo. **Importar → JSON** traz as conexões desativadas, com as consultas salvas.
+- **Copiar senha** (menu "…" da conexão): pede a senha mestra de novo, copia fora do histórico da área de
+  transferência e limpa depois de 30 s se ela ainda tiver a senha.
 
 ## Limites que você deve conhecer
 
@@ -109,7 +125,7 @@ A IA passa a ter as ferramentas `list_connections`, `list_tables`, `describe_tab
 | `src/Doorman.Security` | Cofre (AES-256-GCM, PBKDF2, DPAPI), tokens, arquivo `.doorman` |
 | `src/Doorman.SqlAnalysis` | Separa e classifica o SQL |
 | `src/Doorman.Storage` | SQLite (`doorman.db`) |
-| `src/Doorman.Providers` | Oracle (ODP.NET) e SQL Server (SqlClient) |
+| `src/Doorman.Providers` | Oracle (ODP.NET), SQL Server (SqlClient) e PostgreSQL (Npgsql) |
 | `src/Doorman.Gateway` | Regras, permissões, aprovação, máscara, histórico |
 | `src/Doorman.Mcp` | Servidor MCP HTTP, autenticação por token |
 | `src/Doorman.App` | Interface WinUI 3 (textos em `Strings/pt-BR/*.resw`) |

@@ -4,18 +4,29 @@ using Doorman.Core;
 
 namespace Doorman.Providers;
 
-/// <summary>Runs the statements of one request inside one transaction. Shared by both providers.</summary>
+/// <summary>Runs the statements of one request inside one transaction. Shared by every provider.</summary>
 internal static class ExecutionRunner
 {
+    /// <summary>Largest <see cref="ExecutionRequest.SampleRows"/> a provider accepts.</summary>
+    public const int MaxSampleRows = 100;
+
     /// <summary>Rejects requests a provider must never run. Called before any connection is opened.</summary>
     public static void Validate(ExecutionRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Bound parameters and the before/after sample are contract members that no provider honors yet.
-        if (request.Parameters.Count > 0 || request.SampleRows > 0)
+        if (request.SampleRows is < 0 or > MaxSampleRows)
         {
-            throw new NotSupportedException("Bound parameters and row samples are not supported yet.");
+            throw new ArgumentOutOfRangeException(
+                nameof(request), $"SampleRows must be between 0 and {MaxSampleRows}.");
+        }
+
+        foreach (var name in request.Parameters.Keys)
+        {
+            if (!IsParameterName(name))
+            {
+                throw new ArgumentException("A parameter name must be a plain identifier.", nameof(request));
+            }
         }
 
         if (request.Statements.Count == 0)
@@ -43,6 +54,11 @@ internal static class ExecutionRunner
             }
         }
     }
+
+    private static bool IsParameterName(string name) =>
+        name.Length is > 0 and <= 128
+        && (char.IsAsciiLetter(name[0]) || name[0] == '_')
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     /// <summary>True for the statements whose affected rows count toward the limit.</summary>
     public static bool CountsAsAffected(StatementKind kind) =>
@@ -161,7 +177,17 @@ internal static class ExecutionRunner
         for (var index = 0; index < request.Statements.Count; index++)
         {
             var statement = request.Statements[index];
-            var result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+            StatementResult result;
+            try
+            {
+                result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+            }
+            catch (DbException ex) when (DatabaseErrorData.Annotate(ex, index))
+            {
+                // Never reached: Annotate only records where the error happened and returns false.
+                throw;
+            }
+
             results.Add(result);
 
             if (!request.ReadOnly && CountsAsAffected(statement.Kind) && result.AffectedRows is { } affected)
@@ -220,15 +246,25 @@ internal static class ExecutionRunner
         CancellationToken ct)
     {
         var statement = request.Statements[index];
+        if (!request.ReadOnly
+            && request.SampleRows > 0
+            && dialect.Sampler is { } sampler
+            && statement.Kind is StatementKind.Update or StatementKind.Delete)
+        {
+            var context = new WriteSampleContext(connection, transaction, request, index, dialect.ReadCell, ct);
+            return await sampler.RunAsync(context, () => RunNonQueryAsync(connection, transaction, request, index, ct));
+        }
+
         var stopwatch = Stopwatch.StartNew();
         using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
         using var registration = DbCommands.CancelOnCancellation(command, ct);
+        DbCommands.BindParameters(command, statement.Text, request.Parameters);
 
         if (statement.Kind == StatementKind.Select)
         {
             using DbDataReader reader = await command.ExecuteReaderAsync(ct);
             var rows = await ResultReader.ReadAsync(reader, request.MaxRows, dialect.ReadCell, ct);
-            if (rows.Truncated)
+            if (rows.Truncated && dialect.CancelTruncatedReads)
             {
                 // Without this, disposing a SqlDataReader drains every remaining row from the server.
                 CancelQuietly(command);
@@ -275,6 +311,30 @@ internal static class ExecutionRunner
             Index = index,
             Kind = statement.Kind,
             AffectedRows = rows2,
+            ElapsedMs = stopwatch.ElapsedMilliseconds,
+        };
+    }
+
+    /// <summary>Runs one write statement with ExecuteNonQuery, as above: the count only. A sampler's plain path.</summary>
+    private static async Task<StatementResult> RunNonQueryAsync(
+        DbConnection connection,
+        DbTransaction transaction,
+        ExecutionRequest request,
+        int index,
+        CancellationToken ct)
+    {
+        var statement = request.Statements[index];
+        var stopwatch = Stopwatch.StartNew();
+        using DbCommand command = DbCommands.Create(connection, statement.Text, request.TimeoutSeconds, transaction);
+        using var registration = DbCommands.CancelOnCancellation(command, ct);
+        DbCommands.BindParameters(command, statement.Text, request.Parameters);
+
+        var rowCount = await command.ExecuteNonQueryAsync(ct);
+        return new StatementResult
+        {
+            Index = index,
+            Kind = statement.Kind,
+            AffectedRows = rowCount >= 0 ? rowCount : null,
             ElapsedMs = stopwatch.ElapsedMilliseconds,
         };
     }

@@ -47,7 +47,17 @@ public enum BlockReason
     SavedQueryInvalid,
 }
 
-/// <summary>One request made by an AI. Query results are never stored.</summary>
+/// <summary>Who started a request recorded in the history.</summary>
+public enum RequestOrigin
+{
+    /// <summary>An AI client, through the MCP tools and the <see cref="IQueryGateway"/>.</summary>
+    Ai,
+
+    /// <summary>The owner, from the SQL Console page of the app.</summary>
+    Console,
+}
+
+/// <summary>One request made by an AI or from the Console. Query results are never stored.</summary>
 public sealed record HistoryEntry
 {
     public long Id { get; init; }
@@ -57,7 +67,7 @@ public sealed record HistoryEntry
     public Guid? ConnectionId { get; init; }
     public string? ConnectionName { get; init; }
 
-    /// <summary>MCP tool name: list_connections, list_tables, describe_table, run_query, execute_sql.</summary>
+    /// <summary>MCP tool name (list_connections, run_query, execute_sql...), or "console" / "console_reveal" for the Console.</summary>
     public required string Tool { get; init; }
 
     /// <summary>Comma-separated <see cref="StatementKind"/> names, e.g. "Update,Select". Empty when there was no SQL.</summary>
@@ -83,6 +93,9 @@ public sealed record HistoryEntry
 
     /// <summary>True when an active grant let the request run without asking.</summary>
     public bool ViaGrant { get; init; }
+
+    /// <summary>Who started the request.</summary>
+    public RequestOrigin Origin { get; init; } = RequestOrigin.Ai;
 }
 
 public sealed record HistoryFilter
