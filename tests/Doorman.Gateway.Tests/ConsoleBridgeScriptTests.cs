@@ -51,6 +51,11 @@ public sealed class ConsoleBridgeScriptTests
             ConsoleBridge.Serialize(new ConsoleHostLog(null, "t1", false, "10:00:01", "3 linhas")),
             ConsoleBridge.Serialize(new ConsoleHostShow(null, "t1", "messages")),
             ConsoleBridge.Serialize(new ConsoleHostError("x1", ConsoleBridge.UnknownType)),
+            ConsoleBridge.Serialize(new ConsoleHostResultEdit(null, "t1", "r1", "e1", true, "", true, [.. ConsoleBridge.EditKinds, .. ConsoleBridge.LockCodes], [0, 1])),
+            ConsoleBridge.Serialize(new ConsoleHostResultEdit(null, "t1", "r1", "e2", false, "usa JOIN", false, [], [])),
+            ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", 3, -1, "Linha não encontrada.")),
+            ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", 0, 2, "Número inválido.")),
+            ConsoleBridge.Serialize(new ConsoleHostEditSaved(null, "t1", "r1")),
         };
         host.AddRange(ConsoleBridge.SerializeText("t1", string.Concat(Enumerable.Repeat("SELECT 'ç😀' FROM DUAL;\n", 3000)), replace: true));
         host.AddRange(ConsoleBridge.SerializeResult("t1", "r1", "Resultado 1", result, true, value => ConsoleExport.Display(value, PtBr)));
@@ -90,6 +95,15 @@ public sealed class ConsoleBridgeScriptTests
             """{"v":1,"type":"log","payload":{"tab":"t1","kind":"html","time":"","text":""}}""",
             "{\"v\":1,\"type\":\"result-rows\",\"payload\":{\"tab\":\"t1\",\"result\":\"r1\",\"rows\":[[\"" + new string('a', ConsoleBridge.MaxCellDisplay + 1) + "\"]]}}",
             "{\"v\":1,\"type\":\"echo\",\"payload\":{\"text\":\"" + new string('a', ConsoleBridge.MaxMessageLength) + "\"}}",
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e1","editable":true,"reason":"","insert":true,"columns":["html"],"keys":[]}}""",
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e1","editable":true,"reason":"","insert":true,"columns":["text"],"keys":[1]}}""",
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e 1","editable":true,"reason":"","insert":true,"columns":[],"keys":[]}}""",
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e1","editable":"yes","reason":"","insert":true,"columns":[],"keys":[]}}""",
+            """{"v":1,"type":"result-edit","payload":{"tab":"t1","result":"r1","token":"e1","editable":true,"reason":"","insert":true,"columns":[],"keys":[],"sql":"x"}}""",
+            """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":-1,"column":0,"text":"x"}}""",
+            """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":0,"column":-2,"text":"x"}}""",
+            """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":0,"column":0}}""",
+            """{"v":1,"type":"edit-saved","payload":{"tab":"t1"}}""",
         ];
 
         var output = NodeRunner.Run(new { host, page = Array.Empty<object>() });
@@ -114,6 +128,8 @@ public sealed class ConsoleBridgeScriptTests
             new { type = "command", payload = new { name = "format" } },
             new { type = "result-action", payload = new { tab = "t1", result = "r1", action = "more" } },
             new { type = "copy-rows", payload = new { tab = "t1", result = "r1", from = 0, to = 9 } },
+            new { type = "reveal", payload = new { tab = "t1", result = "r1", column = 1 } },
+            new { type = "copy-insert", payload = new { tab = "t1", result = "r1", from = 0, to = 9 } },
         ];
 
         var output = NodeRunner.Run(new { host = Array.Empty<string>(), page, text = new { tab = "t1", value = text } });
@@ -138,6 +154,69 @@ public sealed class ConsoleBridgeScriptTests
 
         Assert.Equal(text, rebuilt);
     }
+
+    [NodeFact]
+    public void Many_edits_cross_in_parts_the_app_accepts()
+    {
+        var value = string.Concat(Enumerable.Repeat("ação \"x\" 😀 ", 400));
+        var changes = Enumerable.Range(0, 3000)
+            .Select(i => (object)(i % 3) switch
+            {
+                0 => new { op = "update", row = i, cells = new object?[][] { [1, value], [2, null] } },
+                1 => new { op = "delete", row = i, cells = Array.Empty<object?[]>() },
+                _ => new { op = "insert", row = i / 3, cells = new object?[][] { [0, i.ToString(CultureInfo.InvariantCulture)] } },
+            })
+            .ToArray();
+
+        var output = NodeRunner.Run(new
+        {
+            host = Array.Empty<string>(),
+            page = Array.Empty<object>(),
+            edits = new { tab = "t1", result = "r1", token = "e7", changes },
+        });
+
+        Assert.True(output.GetProperty("edits").GetBoolean());
+        var parts = output.GetProperty("editParts").EnumerateArray().Select(item => item.GetString()!).ToArray();
+        Assert.True(parts.Length > 1);
+        var received = new List<ConsoleRowChange>();
+        for (var i = 0; i < parts.Length; i++)
+        {
+            Assert.True(parts[i].Length <= ConsoleBridge.MaxMessageLength);
+            Assert.True(ConsoleBridge.TryParse(parts[i], out var message, out var error, out _), error);
+            var save = Assert.IsType<ConsolePageEditSave>(message);
+            Assert.Equal(("t1", "r1", "e7", i, parts.Length), (save.Tab, save.Result, save.Token, save.Part, save.Parts));
+            received.AddRange(save.Changes);
+        }
+
+        Assert.Equal(changes.Length, received.Count);
+        Assert.Equal(value, received[0].Cells[0].Text);
+        Assert.Null(received[0].Cells[1].Text);
+        Assert.Equal(ConsoleChangeKind.Delete, received[1].Kind);
+        Assert.Equal(ConsoleChangeKind.Insert, received[2].Kind);
+    }
+
+    [NodeFact]
+    public void Page_refuses_to_send_malformed_edits()
+    {
+        foreach (var changes in new object[]
+        {
+            Array.Empty<object>(),
+            new[] { new { op = "merge", row = 0, cells = Array.Empty<object?[]>() } },
+            new[] { new { op = "update", row = -1, cells = Array.Empty<object?[]>() } },
+            new[] { new { op = "update", row = 0, cells = new object?[][] { [0, new string('a', ConsoleEditSql.MaxValueLength + 1)] } } },
+        })
+        {
+            var output = NodeRunner.Run(new
+            {
+                host = Array.Empty<string>(),
+                page = Array.Empty<object>(),
+                edits = new { tab = "t1", result = "r1", token = "e1", changes },
+            });
+
+            Assert.False(output.GetProperty("edits").GetBoolean());
+            Assert.Empty(output.GetProperty("editParts").EnumerateArray());
+        }
+    }
 }
 
 /// <summary>Runs bridge.js in Node's vm with a stand-in for window.chrome.webview, driven by a JSON request on stdin.</summary>
@@ -160,7 +239,18 @@ internal static class NodeRunner
         if (input.text) {
           bridge.sendText(input.text.tab, input.text.value);
         }
-        process.stdout.write(JSON.stringify({ host, posted: posted.slice(0, sentBefore), textParts: posted.slice(sentBefore) }));
+        const textAfter = posted.length;
+        let edits = null;
+        if (input.edits) {
+          edits = bridge.sendEdits(input.edits.tab, input.edits.result, input.edits.token, input.edits.changes);
+        }
+        process.stdout.write(JSON.stringify({
+          host,
+          posted: posted.slice(0, sentBefore),
+          textParts: posted.slice(sentBefore, textAfter),
+          editParts: posted.slice(textAfter),
+          edits,
+        }));
         """;
 
     public static readonly bool IsAvailable = Probe();

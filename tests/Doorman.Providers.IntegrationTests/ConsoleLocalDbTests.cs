@@ -13,7 +13,7 @@ namespace Doorman.Providers.IntegrationTests;
 /// errors point at the statement and line; Cancel stops the command in the server; "Buscar mais" reads more rows; the plan
 /// comes from the existing explain; production writes wait for the confirmation; masking applies.
 /// </summary>
-public sealed class ConsoleLocalDbTests
+public sealed partial class ConsoleLocalDbTests
 {
     // Billions of rows, each one computed (a plain COUNT of a cross join is answered without reading them).
     private const string LongRead =

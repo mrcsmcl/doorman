@@ -51,6 +51,22 @@ public sealed record ConsolePageResultAction(string? Id, string Tab, string Resu
 /// <summary>Copy rows [from, to] (0-based, inclusive) of a result set as text: <c>{"tab", "result", "from": int, "to": int}</c>.</summary>
 public sealed record ConsolePageCopyRows(string? Id, string Tab, string Result, int From, int To) : ConsolePageMessage(Id);
 
+/// <summary>
+/// The grid's pending changes of a result set, sent by "Revisar e salvar" in parts 0..parts-1 (in order). The token is the
+/// one of the last <see cref="ConsoleHostResultEdit"/>; a change names a row of the result set (update, delete) and the values
+/// typed per column (null is SQL NULL). Payload: <c>{"tab", "result", "token", "part": int, "parts": int, "changes":
+/// [{"op": "update" | "insert" | "delete", "row": int, "cells": [[column: int, value: string | null]]}]}</c>.
+/// </summary>
+public sealed record ConsolePageEditSave(
+    string? Id, string Tab, string Result, string Token, int Part, int Parts, IReadOnlyList<ConsoleRowChange> Changes)
+    : ConsolePageMessage(Id);
+
+/// <summary>"Revelar" on a masked column of a result set (the app asks first). Payload: <c>{"tab", "result", "column": int}</c>.</summary>
+public sealed record ConsolePageReveal(string? Id, string Tab, string Result, int Column) : ConsolePageMessage(Id);
+
+/// <summary>"Copiar como INSERT" for rows [from, to] (0-based, inclusive). Payload: <c>{"tab", "result", "from": int, "to": int}</c>.</summary>
+public sealed record ConsolePageCopyInsert(string? Id, string Tab, string Result, int From, int To) : ConsolePageMessage(Id);
+
 /// <summary>A message the app sends to the Console page. Serialized only by <see cref="ConsoleBridge.Serialize"/>.</summary>
 /// <param name="Id">The id of the page message this answers; null for messages the app starts.</param>
 public abstract record ConsoleHostMessage(string? Id);
@@ -149,6 +165,33 @@ public sealed record ConsoleHostLog(string? Id, string Tab, bool IsError, string
 /// <summary>Brings a results panel forward: "messages", "plan" or a result id. Payload: <c>{"tab", "panel": string}</c>.</summary>
 public sealed record ConsoleHostShow(string? Id, string Tab, string Panel) : ConsoleHostMessage(Id);
 
+/// <summary>
+/// Whether the grid may edit a result set, sent after it. <c>columns</c> has one code per column: the value kind of an editable
+/// column (<see cref="ConsoleBridge.EditKinds"/>) or why it is locked (<see cref="ConsoleBridge.LockCodes"/>); <c>keys</c> are the
+/// primary key columns. <c>reason</c> says why the whole result is read-only (empty when editable); <c>insert</c> turns on
+/// "Copiar como INSERT". The page sends the token back with the changes. Payload: <c>{"tab", "result", "token", "editable":
+/// bool, "reason": string, "insert": bool, "columns": [string], "keys": [int]}</c>.
+/// </summary>
+public sealed record ConsoleHostResultEdit(
+    string? Id,
+    string Tab,
+    string Result,
+    string Token,
+    bool Editable,
+    string Reason,
+    bool CopyInsert,
+    IReadOnlyList<string> Columns,
+    IReadOnlyList<int> Keys) : ConsoleHostMessage(Id);
+
+/// <summary>
+/// A pending change the app refused or that failed: the change's index in the list sent, and the column (-1: the row).
+/// Payload: <c>{"tab", "result", "change": int, "column": int, "text": string}</c>.
+/// </summary>
+public sealed record ConsoleHostEditInvalid(string? Id, string Tab, string Result, int Change, int Column, string Text) : ConsoleHostMessage(Id);
+
+/// <summary>The changes were saved: the page drops them (the refreshed rows follow). Payload: <c>{"tab", "result"}</c>.</summary>
+public sealed record ConsoleHostEditSaved(string? Id, string Tab, string Result) : ConsoleHostMessage(Id);
+
 /// <summary>What the page may know about a connection.</summary>
 public sealed record ConsoleConnectionView(string Name, DatabaseKind Kind, EnvironmentKind Environment)
 {
@@ -216,7 +259,7 @@ public static class ConsoleBridge
 
     /// <summary>Types the page may send.</summary>
     public static IReadOnlyList<string> PageTypes { get; } =
-        ["ready", "echo", "text", "run", "explain", "cancel", "command", "result-action", "copy-rows"];
+        ["ready", "echo", "text", "run", "explain", "cancel", "command", "result-action", "copy-rows", "edit-save", "reveal", "copy-insert"];
 
     /// <summary>Names of <see cref="ConsolePageCommand"/>.</summary>
     public static IReadOnlyList<string> CommandNames { get; } = ["save", "save-as", "format", "save-query"];
@@ -227,16 +270,37 @@ public static class ConsoleBridge
     /// <summary>Actions of <see cref="ConsoleHostInvoke"/>.</summary>
     public static IReadOnlyList<string> InvokeActions { get; } = ["run", "run-current", "explain", "save", "save-as", "format", "save-query"];
 
+    /// <summary>Most changes in one <see cref="ConsolePageEditSave"/> part.</summary>
+    public const int MaxChangesPerPart = 1_000;
+
+    /// <summary>Most cells in one change.</summary>
+    public const int MaxCellsPerChange = 2_000;
+
+    /// <summary>Most columns <see cref="ConsoleHostResultEdit"/> describes; wider results stay read-only.</summary>
+    public const int MaxEditColumns = 2_000;
+
+    /// <summary>Codes of <see cref="ConsoleHostResultEdit"/> for an editable column: how its values are typed.</summary>
+    public static IReadOnlyList<string> EditKinds { get; } =
+        ["text", "integer", "decimal", "float", "boolean", "date", "datetime", "datetimeutc", "datetimeoffset", "time", "other"];
+
+    /// <summary>Codes of <see cref="ConsoleHostResultEdit"/> for a locked column: why it cannot be edited.</summary>
+    public static IReadOnlyList<string> LockCodes { get; } =
+        ["expression", "duplicate", "masked", "lob", "binary", "rowversion", "computed", "identity", "unsupported"];
+
     /// <summary>Keys of <see cref="ConsoleHostStrings"/> (the page knows the same list).</summary>
     public static IReadOnlyList<string> StringKeys { get; } =
     [
         "messages", "plan", "more", "exportCsv", "exportJson", "copy", "rows", "rowsTruncated", "nullValue",
-        "masked", "noResults", "noPlan", "running",
+        "masked", "noResults", "noPlan", "running", "addRow", "deleteRow", "setNull", "review", "discard", "copyInsert",
+        "reveal", "readOnly", "pending", "key", "lockExpression", "lockDuplicate", "lockMasked", "lockLob", "lockBinary",
+        "lockRowversion", "lockComputed", "lockIdentity", "lockUnsupported",
     ];
 
     private const int RowBudget = MaxMessageLength - 2_048;
 
     private static readonly JsonDocumentOptions DocumentOptions = new() { MaxDepth = 8 };
+
+    private static readonly string[] ChangeOps = ["update", "insert", "delete"];
 
     /// <summary>
     /// Reads a message from the page. False, with <paramref name="error"/> set to <see cref="InvalidMessage"/> or
@@ -620,9 +684,110 @@ public static class ConsoleBridge
                     ? new ConsolePageCopyRows(id, copyTab, copyResult, from, to)
                     : null;
 
+            case "edit-save":
+                return OnlyProperties(payload, "tab", "result", "token", "part", "parts", "changes")
+                    && TryId(payload, "tab", out var saveTab)
+                    && TryId(payload, "result", out var saveResult)
+                    && TryId(payload, "token", out var token)
+                    && TryInt(payload, "parts", 1, MaxTextParts, out var saveParts)
+                    && TryInt(payload, "part", 0, saveParts - 1, out var savePart)
+                    && TryChanges(payload, out var changes)
+                    ? new ConsolePageEditSave(id, saveTab, saveResult, token, savePart, saveParts, changes)
+                    : null;
+
+            case "reveal":
+                return OnlyProperties(payload, "tab", "result", "column")
+                    && TryId(payload, "tab", out var revealTab)
+                    && TryId(payload, "result", out var revealResult)
+                    && TryInt(payload, "column", 0, MaxOffset, out var column)
+                    ? new ConsolePageReveal(id, revealTab, revealResult, column)
+                    : null;
+
+            case "copy-insert":
+                return OnlyProperties(payload, "tab", "result", "from", "to")
+                    && TryId(payload, "tab", out var insertTab)
+                    && TryId(payload, "result", out var insertResult)
+                    && TryInt(payload, "from", 0, MaxOffset, out var insertFrom)
+                    && TryInt(payload, "to", insertFrom, MaxOffset, out var insertTo)
+                    ? new ConsolePageCopyInsert(id, insertTab, insertResult, insertFrom, insertTo)
+                    : null;
+
             default:
                 return null;
         }
+    }
+
+    /// <summary>The changes of an edit-save payload: each one exactly {op, row, cells}, cells as [column, text | null].</summary>
+    private static bool TryChanges(JsonElement payload, out IReadOnlyList<ConsoleRowChange> changes)
+    {
+        changes = [];
+        if (!payload.TryGetProperty("changes", out var array)
+            || array.ValueKind != JsonValueKind.Array
+            || array.GetArrayLength() is < 1 or > MaxChangesPerPart)
+        {
+            return false;
+        }
+
+        var list = new List<ConsoleRowChange>(array.GetArrayLength());
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object
+                || !OnlyProperties(item, "op", "row", "cells")
+                || !TryText(item, "op", 16, out var op)
+                || !ChangeOps.Contains(op, StringComparer.Ordinal)
+                || !TryInt(item, "row", 0, MaxOffset, out var row)
+                || !item.TryGetProperty("cells", out var cells)
+                || cells.ValueKind != JsonValueKind.Array
+                || cells.GetArrayLength() > MaxCellsPerChange)
+            {
+                return false;
+            }
+
+            var values = new List<ConsoleCellChange>(cells.GetArrayLength());
+            foreach (var cell in cells.EnumerateArray())
+            {
+                if (cell.ValueKind != JsonValueKind.Array || cell.GetArrayLength() != 2)
+                {
+                    return false;
+                }
+
+                var index = cell[0];
+                var value = cell[1];
+                if (index.ValueKind != JsonValueKind.Number || !index.TryGetInt32(out var columnIndex) || columnIndex is < 0 or > MaxOffset)
+                {
+                    return false;
+                }
+
+                if (value.ValueKind == JsonValueKind.Null)
+                {
+                    values.Add(new ConsoleCellChange(columnIndex, null));
+                }
+                else if (value.ValueKind == JsonValueKind.String && value.GetString() is { Length: <= ConsoleEditSql.MaxValueLength } text)
+                {
+                    values.Add(new ConsoleCellChange(columnIndex, text));
+                }
+                else
+                {
+                    return false;
+                }
+            }
+
+            var kind = op switch
+            {
+                "insert" => ConsoleChangeKind.Insert,
+                "delete" => ConsoleChangeKind.Delete,
+                _ => ConsoleChangeKind.Update,
+            };
+            if (kind == ConsoleChangeKind.Delete && values.Count > 0)
+            {
+                return false;
+            }
+
+            list.Add(new ConsoleRowChange(kind, row, values));
+        }
+
+        changes = list;
+        return true;
     }
 
     private static string TypeOf(ConsoleHostMessage message) => message switch
@@ -646,6 +811,9 @@ public static class ConsoleBridge
         ConsoleHostResultEnd => "result-end",
         ConsoleHostLog => "log",
         ConsoleHostShow => "show",
+        ConsoleHostResultEdit => "result-edit",
+        ConsoleHostEditInvalid => "edit-invalid",
+        ConsoleHostEditSaved => "edit-saved",
         _ => throw new ArgumentException("Unknown message type.", nameof(message)),
     };
 
@@ -794,6 +962,54 @@ public static class ConsoleBridge
             case ConsoleHostShow show:
                 WriteTab(writer, show.Tab);
                 writer.WriteString("panel", RequireId(show.Panel, nameof(message)));
+                break;
+
+            case ConsoleHostResultEdit edit:
+                if (edit.Columns.Count > MaxEditColumns
+                    || edit.Columns.Any(code => !EditKinds.Contains(code, StringComparer.Ordinal) && !LockCodes.Contains(code, StringComparer.Ordinal))
+                    || edit.Keys.Any(key => key < 0 || key >= edit.Columns.Count))
+                {
+                    throw new ArgumentException("Invalid edit description.", nameof(message));
+                }
+
+                WriteTab(writer, edit.Tab);
+                writer.WriteString("result", RequireId(edit.Result, nameof(message)));
+                writer.WriteString("token", RequireId(edit.Token, nameof(message)));
+                writer.WriteBoolean("editable", edit.Editable);
+                writer.WriteString("reason", Cut(edit.Reason, MaxTextLength));
+                writer.WriteBoolean("insert", edit.CopyInsert);
+                writer.WriteStartArray("columns");
+                foreach (var code in edit.Columns)
+                {
+                    writer.WriteStringValue(code);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteStartArray("keys");
+                foreach (var key in edit.Keys)
+                {
+                    writer.WriteNumberValue(key);
+                }
+
+                writer.WriteEndArray();
+                break;
+
+            case ConsoleHostEditInvalid invalid:
+                if (invalid.Change < 0 || invalid.Column < -1)
+                {
+                    throw new ArgumentException("Invalid change or column.", nameof(message));
+                }
+
+                WriteTab(writer, invalid.Tab);
+                writer.WriteString("result", RequireId(invalid.Result, nameof(message)));
+                writer.WriteNumber("change", invalid.Change);
+                writer.WriteNumber("column", invalid.Column);
+                writer.WriteString("text", Cut(invalid.Text, MaxTextLength));
+                break;
+
+            case ConsoleHostEditSaved saved:
+                WriteTab(writer, saved.Tab);
+                writer.WriteString("result", RequireId(saved.Result, nameof(message)));
                 break;
         }
     }

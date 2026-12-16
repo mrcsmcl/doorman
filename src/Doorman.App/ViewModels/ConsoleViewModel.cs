@@ -103,6 +103,12 @@ internal interface IConsoleDialogs
     Task SaveAsQueryAsync(string sql, Guid connectionId, DatabaseKind kind);
 
     Task ShowMessageAsync(string title, string text);
+
+    /// <summary>"Revelar": true when the owner confirms showing the column's values.</summary>
+    Task<bool> ConfirmRevealAsync(string column);
+
+    /// <summary>"Revisar e salvar": the SQL that will run (values go as parameters); true to save.</summary>
+    Task<bool> ReviewEditsAsync(ConsoleEditBatch batch);
 }
 
 /// <summary>A result set of a tab, kept whole for "Buscar mais", copy and export; the page only shows it.</summary>
@@ -119,16 +125,26 @@ internal sealed class ConsoleResultSet
 
     public required Guid ConnectionId { get; init; }
 
+    /// <summary>The engine of the connection that produced it (the picker may change meanwhile).</summary>
+    public required DatabaseKind Kind { get; init; }
+
     public IReadOnlyDictionary<string, object?> Parameters { get; init; } = new Dictionary<string, object?>();
 
     /// <summary>Only a plain read that hit the row limit is run again for more rows.</summary>
     public bool CanFetchMore { get; set; }
+
+    /// <summary>How the grid may edit it (null: not single-table, or not checked yet).</summary>
+    public ConsoleEditPlan? Edit { get; set; }
+
+    /// <summary>Token of the last edit description sent to the page; changes sent with another one are stale.</summary>
+    public string EditToken { get; set; } = "";
 }
 
 /// <summary>
-/// State of the Console page (phases 4.0 and 4.1): the connection picker, editor tabs backed by .sql files (kept by
+/// State of the Console page (phases 4.0 to 4.2): the connection picker, editor tabs backed by .sql files (kept by
 /// <see cref="ConsoleWorkspace"/>), running with Cancel, results kept for "Buscar mais", export and copy, parameters, plan and
-/// format. The page owns the WebView2 and the dialogs: it hands every web message to <see cref="HandlePageMessage"/> and posts
+/// format; masked columns revealed per tab and connection; editing single-table results in the grid (the page keeps the
+/// pending changes, this model checks them against the result it holds, saves them and reads the rows again). The page owns the WebView2 and the dialogs: it hands every web message to <see cref="HandlePageMessage"/> and posts
 /// what <see cref="MessageForPage"/> raises. Every message is validated by <see cref="ConsoleBridge"/>.
 /// </summary>
 public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
@@ -145,6 +161,11 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     private readonly ThrottledAction _saveSession;
     private readonly ConsoleTextAssembler _assembler = new();
     private readonly Dictionary<string, List<ConsoleResultSet>> _results = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Tab, Guid Connection), HashSet<string>> _revealed = [];
+    private readonly List<ConsoleRowChange> _editChanges = [];
+    private (string Tab, string Result, string Token, int Parts)? _editKey;
+    private int _editNext;
+    private int _nextToken;
     private CancellationTokenSource? _running;
     private int _nextResult;
     private bool _pageReady;
@@ -316,6 +337,18 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 
             case ConsolePageCopyRows copy:
                 CopyRows(copy.Tab, copy.Result, copy.From, copy.To);
+                break;
+
+            case ConsolePageEditSave save:
+                OnEditSave(save);
+                break;
+
+            case ConsolePageReveal reveal:
+                _ = RevealAsync(reveal);
+                break;
+
+            case ConsolePageCopyInsert insert:
+                CopyAsInsert(insert);
                 break;
         }
     }
@@ -601,7 +634,13 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             BeginResults(tab.Id);
             using var cancellation = StartRunning();
             var result = await _console.ExecuteAsync(
-                new ConsoleRequest { ConnectionId = connection.Id, Sql = target.Text, Parameters = parameters },
+                new ConsoleRequest
+                {
+                    ConnectionId = connection.Id,
+                    Sql = target.Text,
+                    Parameters = parameters,
+                    RevealedColumns = Revealed(tab.Id, connection.Id),
+                },
                 cancellation.Token);
             if (_disposed)
             {
@@ -610,7 +649,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 
             if (result.IsSuccess && result.Execution is { } execution)
             {
-                await ShowExecutionAsync(tab.Id, connection, target, parameters, execution);
+                await ShowExecutionAsync(tab.Id, connection, target, parameters, execution, cancellation.Token);
             }
             else
             {
@@ -659,6 +698,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                     Data = plan,
                     StatementText = target.Text,
                     ConnectionId = connection.Id,
+                    Kind = connection.Kind,
                 };
                 Store(tab.Id, set);
                 await SendResultAsync(tab.Id, set);
@@ -700,6 +740,299 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Puts the parts of "Revisar e salvar" back together, then checks and saves them.</summary>
+    private void OnEditSave(ConsolePageEditSave part)
+    {
+        var key = (part.Tab, part.Result, part.Token, part.Parts);
+        if (part.Part == 0)
+        {
+            _editChanges.Clear();
+            _editKey = key;
+            _editNext = 0;
+        }
+        else if (_editKey != key || part.Part != _editNext)
+        {
+            _editChanges.Clear();
+            _editKey = null;
+            return;
+        }
+
+        _editChanges.AddRange(part.Changes);
+        _editNext++;
+        if (_editNext < part.Parts)
+        {
+            return;
+        }
+
+        var changes = _editChanges.ToArray();
+        _editChanges.Clear();
+        _editKey = null;
+        _ = SaveEditsAsync(part.Tab, part.Result, part.Token, changes);
+    }
+
+    /// <summary>
+    /// Checks the changes against the result held here (keys come from it, never from the page), shows the SQL for review,
+    /// saves through <see cref="ConsoleService.SaveEditsAsync"/> and reads the rows again. A refused value or a failed row is
+    /// marked in the grid; nothing is saved then.
+    /// </summary>
+    private async Task SaveEditsAsync(string tabId, string resultId, string token, IReadOnlyList<ConsoleRowChange> changes)
+    {
+        if (IsRunning || _disposed || Find(tabId) is null || FindResult(tabId, resultId) is not { } set)
+        {
+            return;
+        }
+
+        if (set.Edit is not { CanEdit: true } plan || !string.Equals(token, set.EditToken, StringComparison.Ordinal))
+        {
+            Log(tabId, true, Loc.Get("Console", "LogEditStale"));
+            Send(new ConsoleHostShow(null, tabId, "messages"));
+            return;
+        }
+
+        var build = ConsoleEditSql.Build(plan, set.Data, changes, Formatting.Culture);
+        if (!build.IsValid || build.Batch is not { } batch)
+        {
+            foreach (var error in build.Errors)
+            {
+                Send(new ConsoleHostEditInvalid(null, tabId, resultId, error.Change, error.Column, Loc.Get("Console", "EditError_" + error.Kind)));
+            }
+
+            Log(tabId, true, Loc.Format("Console", build.Errors.Count == 1 ? "LogEditInvalidOne" : "LogEditInvalidMany", build.Errors.Count));
+            return;
+        }
+
+        if (batch.Statements.Count == 0 || Dialogs is null)
+        {
+            return;
+        }
+
+        IsRunning = true;
+        try
+        {
+            if (!await Dialogs.ReviewEditsAsync(batch) || _disposed)
+            {
+                return;
+            }
+
+            using var cancellation = StartRunning();
+            var result = await _console.SaveEditsAsync(plan, batch, cancellation.Token);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!result.IsSuccess)
+            {
+                ShowSaveFailure(tabId, resultId, result);
+                return;
+            }
+
+            Log(tabId, false, Loc.Format("Console", "LogEditSaved", batch.Updates, batch.Inserts, batch.Deletes));
+            Send(new ConsoleHostEditSaved(null, tabId, resultId));
+
+            // Read again, so values the database filled (identity, defaults, triggers) and the query's own order show.
+            await ReloadAsync(tabId, set, set.Data.Rows.Count + batch.Inserts, cancellation.Token);
+        }
+        finally
+        {
+            StopRunning();
+        }
+    }
+
+    private void ShowSaveFailure(string tabId, string resultId, ConsoleSaveResult result)
+    {
+        var text = result.Reason switch
+        {
+            BlockReason.ApprovalDenied => Loc.Get("Console", "LogNotConfirmed"),
+            BlockReason.CancelledByUser => Loc.Get("Console", "LogCancelled"),
+            _ when result.FailedRows is { } rows => rows > 1
+                ? Loc.Format("Console", "LogEditManyRows", rows)
+                : Loc.Get("Console", "LogEditNoRow"),
+            BlockReason.DatabaseError when !string.IsNullOrEmpty(result.Detail) => result.Detail,
+            { } reason => Loc.Enum(reason),
+            null => Loc.Enum(BlockReason.DatabaseError),
+        };
+        if (result.FailedChange is { } change)
+        {
+            Send(new ConsoleHostEditInvalid(null, tabId, resultId, change, -1, text));
+        }
+
+        Log(tabId, result.Reason != BlockReason.CancelledByUser, text);
+        if (result.Reason != BlockReason.ApprovalDenied)
+        {
+            Log(tabId, false, Loc.Get("Console", "LogEditRolledBack"));
+        }
+
+        Send(new ConsoleHostShow(null, tabId, "messages"));
+    }
+
+    /// <summary>"Revelar": asks, records the reveal, then reads the result again with the column shown.</summary>
+    private async Task RevealAsync(ConsolePageReveal message)
+    {
+        if (IsRunning || _disposed || FindResult(message.Tab, message.Result) is not { } set
+            || set.Id == ConsoleBridge.PlanResult || message.Column >= set.Data.Columns.Count)
+        {
+            return;
+        }
+
+        var name = set.Data.Columns[message.Column].Name;
+        if (!set.Data.MaskedColumns.Contains(name, StringComparer.OrdinalIgnoreCase) || Dialogs is null)
+        {
+            return;
+        }
+
+        IsRunning = true;
+        try
+        {
+            if (!await Dialogs.ConfirmRevealAsync(name) || _disposed)
+            {
+                return;
+            }
+
+            if (!_console.RecordReveal(set.ConnectionId, name))
+            {
+                Log(message.Tab, true, Loc.Enum(BlockReason.VaultLocked));
+                return;
+            }
+
+            RevealedSet(message.Tab, set.ConnectionId).Add(name);
+            Log(message.Tab, false, Loc.Format("Console", "LogRevealed", name));
+            using var cancellation = StartRunning();
+            await ReloadAsync(message.Tab, set, set.Data.Rows.Count, cancellation.Token);
+        }
+        finally
+        {
+            StopRunning();
+        }
+    }
+
+    /// <summary>
+    /// Runs the set's statement again (same parameters, the columns revealed in the tab, at least as many rows as it showed)
+    /// and replaces it on the page, edit description included.
+    /// </summary>
+    private async Task ReloadAsync(string tabId, ConsoleResultSet set, int rows, CancellationToken token)
+    {
+        var page = Math.Max(1, _settings.Load().ConsoleMaxRows);
+        var result = await _console.ExecuteAsync(
+            new ConsoleRequest
+            {
+                ConnectionId = set.ConnectionId,
+                Sql = set.StatementText,
+                Parameters = set.Parameters,
+                MaxRows = Math.Clamp(Math.Max(rows, page), 1, ConsoleService.MaxRowsCeiling),
+                RevealedColumns = Revealed(tabId, set.ConnectionId),
+            },
+            token);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (result.IsSuccess && result.Execution?.Statements.FirstOrDefault()?.Result is { } data && result.Execution.Statements.Count == 1)
+        {
+            set.Data = data;
+            set.CanFetchMore = !result.IsWrite && data.Truncated && data.Rows.Count < ConsoleService.MaxRowsCeiling;
+            await SendResultAsync(tabId, set);
+            await SendEditAsync(tabId, set, token);
+            Send(new ConsoleHostShow(null, tabId, set.Id));
+        }
+        else
+        {
+            ShowFailure(tabId, set.Kind, set.StatementText, new RunTarget(set.StatementText, 0), result, markError: false);
+        }
+    }
+
+    /// <summary>
+    /// Tells the page whether the grid may edit <paramref name="set"/>: the statement must read one table (the analyzer's
+    /// reader), then <see cref="ConsoleService.PrepareEditAsync"/> checks the key, the types and the masks.
+    /// </summary>
+    private async Task SendEditAsync(string tabId, ConsoleResultSet set, CancellationToken token)
+    {
+        set.Edit = null;
+        set.EditToken = "e" + (++_nextToken).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        ConsoleEditPlan? plan = null;
+        string reason;
+        if (set.Data.Columns.Count == 0 || set.Data.Columns.Count > ConsoleBridge.MaxEditColumns)
+        {
+            reason = Loc.Get("Console", "EditTooWide");
+        }
+        else
+        {
+            var shape = SelectSourceReader.Read(set.StatementText, set.Kind);
+            if (!shape.IsSingleTable || shape.Table is null)
+            {
+                reason = Loc.Get("Console", "EditShape_" + shape.Refusal);
+            }
+            else
+            {
+                plan = await _console.PrepareEditAsync(set.ConnectionId, ToEditSource(shape), set.Data, token);
+                reason = plan.CanEdit ? "" : Loc.Format("Console", "EditRefusal_" + plan.Refusal, plan.RefusalColumn ?? "");
+            }
+        }
+
+        if (_disposed || FindResult(tabId, set.Id) != set)
+        {
+            return;
+        }
+
+        set.Edit = plan;
+        var codes = plan is not null && plan.Columns.Count == set.Data.Columns.Count
+            ? plan.Columns.Select(EditCode).ToArray()
+            : [];
+        var editable = plan?.CanEdit == true && codes.Length > 0;
+        Send(new ConsoleHostResultEdit(
+            null, tabId, set.Id, set.EditToken, editable, reason, plan?.CanCopyInsert == true, codes, editable ? plan!.Key : []));
+    }
+
+    private static ConsoleEditSource ToEditSource(SelectSource shape) => new(
+        shape.Table!,
+        shape.Items
+            .Select(item => item.Kind switch
+            {
+                SelectItemKind.Star => ConsoleEditSourceItem.Star,
+                SelectItemKind.Column => new ConsoleEditSourceItem(false, item.Column, item.Quoted, item.Alias),
+                _ => ConsoleEditSourceItem.Expression with { Alias = item.Alias },
+            })
+            .ToArray());
+
+    /// <summary>The page's code of a column: its value kind when editable, otherwise why it is locked.</summary>
+    private static string EditCode(ConsoleEditColumn column) => column.Lock switch
+    {
+        ConsoleColumnLock.None => column.ValueKind.ToString().ToLowerInvariant(),
+        ConsoleColumnLock.UnsupportedType => "unsupported",
+        var other => other.ToString().ToLowerInvariant(),
+    };
+
+    /// <summary>"Copiar como INSERT" for the rows given: literal values, the result's plain table columns.</summary>
+    private void CopyAsInsert(ConsolePageCopyInsert message)
+    {
+        if (FindResult(message.Tab, message.Result) is not { Edit: { CanCopyInsert: true } plan } set)
+        {
+            return;
+        }
+
+        var text = ConsoleEditSql.CopyAsInsert(plan, set.Data, message.From, message.To);
+        if (text.Length > 0)
+        {
+            SetClipboard(text);
+        }
+    }
+
+    /// <summary>The columns revealed in a tab for a connection (each reveal was confirmed and recorded).</summary>
+    private HashSet<string> RevealedSet(string tabId, Guid connectionId)
+    {
+        if (!_revealed.TryGetValue((tabId, connectionId), out var names))
+        {
+            names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _revealed[(tabId, connectionId)] = names;
+        }
+
+        return names;
+    }
+
+    private IReadOnlyCollection<string> Revealed(string tabId, Guid connectionId) =>
+        _revealed.TryGetValue((tabId, connectionId), out var names) ? names.ToArray() : [];
+
     /// <summary>"Buscar mais": the same read again with the row limit raised by one more page of the Console setting.</summary>
     private async Task FetchMoreAsync(string tabId, ConsoleResultSet set)
     {
@@ -720,6 +1053,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                     Sql = set.StatementText,
                     Parameters = set.Parameters,
                     MaxRows = (int)Math.Min(ConsoleService.MaxRowsCeiling, (long)set.Data.Rows.Count + page),
+                    RevealedColumns = Revealed(tabId, set.ConnectionId),
                 },
                 cancellation.Token);
             if (_disposed)
@@ -732,12 +1066,12 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                 set.Data = data;
                 set.CanFetchMore = data.Truncated && data.Rows.Count < ConsoleService.MaxRowsCeiling;
                 await SendResultAsync(tabId, set);
+                await SendEditAsync(tabId, set, cancellation.Token);
                 Log(tabId, false, Loc.Format("Console", "LogFetched", set.Title, data.Rows.Count));
             }
             else
             {
-                var kind = SelectedConnection?.Kind ?? DatabaseKind.Oracle;
-                ShowFailure(tabId, kind, set.StatementText, new RunTarget(set.StatementText, 0), result, markError: false);
+                ShowFailure(tabId, set.Kind, set.StatementText, new RunTarget(set.StatementText, 0), result, markError: false);
             }
         }
         finally
@@ -777,8 +1111,13 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             return;
         }
 
+        SetClipboard(ConsoleExport.ToText(set.Data, from, to, Formatting.Culture));
+    }
+
+    private void SetClipboard(string text)
+    {
         var package = new DataPackage();
-        package.SetText(ConsoleExport.ToText(set.Data, from, to, Formatting.Culture));
+        package.SetText(text);
         try
         {
             Clipboard.SetContent(package);
@@ -816,7 +1155,8 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         ConsoleConnectionItem connection,
         RunTarget target,
         IReadOnlyDictionary<string, object?> parameters,
-        ExecutionResult execution)
+        ExecutionResult execution,
+        CancellationToken token)
     {
         var spans = StatementLocator.Split(target.Text, connection.Kind);
         string? first = null;
@@ -837,12 +1177,18 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                     Data = data,
                     StatementText = text,
                     ConnectionId = connection.Id,
+                    Kind = connection.Kind,
                     Parameters = parameters,
                     CanFetchMore = data.Truncated && execution.Statements.Count == spans.Count && !_console.IsWrite(text, connection.Kind),
                 };
                 Store(tabId, set);
                 await SendResultAsync(tabId, set);
                 first ??= set.Id;
+                if (!token.IsCancellationRequested && !_console.IsWrite(text, connection.Kind))
+                {
+                    await SendEditAsync(tabId, set, token);
+                }
+
                 Log(tabId, false, data.Truncated
                     ? Loc.Format("Console", "LogRowsLimited", number, data.Rows.Count, elapsed)
                     : Loc.Format("Console", data.Rows.Count == 1 ? "LogRowsOne" : "LogRowsMany", number, data.Rows.Count, elapsed));
@@ -983,6 +1329,10 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         Tabs.Remove(tab);
         _workspace.Documents.Remove(tab.Document);
         _results.Remove(tab.Id);
+        foreach (var key in _revealed.Keys.Where(key => key.Tab == tab.Id).ToArray())
+        {
+            _revealed.Remove(key);
+        }
         if (_pageReady)
         {
             Send(new ConsoleHostTabClose(null, tab.Id));

@@ -1,6 +1,7 @@
-// The Console page (phase 4.1): Monaco editor with one model per tab, and the results area (one tab per result set,
-// Mensagens and Plano). The app owns files, runs and results; this page shows them and sends what the person does through
-// the bridge. Every word on screen comes from the app ("strings"); the page has none of its own.
+// The Console page (phases 4.1 and 4.2): Monaco editor with one model per tab, and the results area (one tab per result
+// set, Mensagens and Plano) with editing in the grid when the app allows it. The app owns files, runs, results and saving;
+// this page shows them and sends what the person does through the bridge. Every word on screen comes from the app
+// ("strings"); the page has none of its own.
 (function () {
   'use strict';
 
@@ -24,6 +25,8 @@
   var resultsTabs = document.getElementById('results-tabs');
   var resultsBar = document.getElementById('results-bar');
   var resultsInfo = document.getElementById('results-info');
+  var resultsEdit = document.getElementById('results-edit');
+  var editActions = document.getElementById('edit-actions');
   var gridHost = document.getElementById('results-grid');
   var logHost = document.getElementById('results-log');
   var emptyHost = document.getElementById('results-empty');
@@ -33,7 +36,15 @@
     more: document.getElementById('action-more'),
     csv: document.getElementById('action-csv'),
     json: document.getElementById('action-json'),
-    copy: document.getElementById('action-copy')
+    copy: document.getElementById('action-copy'),
+    insert: document.getElementById('action-insert')
+  };
+  var editButtons = {
+    add: document.getElementById('edit-add'),
+    remove: document.getElementById('edit-delete'),
+    setNull: document.getElementById('edit-null'),
+    review: document.getElementById('edit-review'),
+    discard: document.getElementById('edit-discard')
   };
 
   var grid = window.doormanGrid.create(gridHost, {
@@ -43,7 +54,21 @@
       if (tab && tab.panel !== 'messages') {
         bridge.send('copy-rows', { tab: activeTab, result: tab.panel, from: from, to: to });
       }
-    }
+    },
+    onReveal: function (column) {
+      var tab = tabs[activeTab];
+      if (tab && tab.byId[tab.panel]) {
+        bridge.send('reveal', { tab: activeTab, result: tab.panel, column: column });
+      }
+    },
+    onChange: function () {
+      var tab = tabs[activeTab];
+      var set = tab && tab.byId[tab.panel];
+      if (set) {
+        drawBar(set);
+      }
+    },
+    isBusy: function () { return running; }
   });
 
   function format(text, value) {
@@ -366,16 +391,63 @@
   }
 
   function drawBar(set) {
+    var edit = set.edit;
+    var count = window.doormanGrid.pendingCount(set);
     resultsInfo.textContent = format(set.truncated ? strings.rowsTruncated : strings.rows, set.rows.length.toLocaleString('pt-BR'));
+    resultsEdit.textContent = !edit ? '' : edit.editable
+      ? (count > 0 ? format(strings.pending, count.toLocaleString('pt-BR')) : '')
+      : format(strings.readOnly, edit.reason);
+    resultsEdit.title = resultsEdit.textContent;
+    resultsEdit.classList.toggle('has-pending', count > 0);
     setLabel(buttons.more, strings.more);
     setLabel(buttons.csv, strings.exportCsv);
     setLabel(buttons.json, strings.exportJson);
     setLabel(buttons.copy, strings.copy);
+    setLabel(buttons.insert, strings.copyInsert);
+    setLabel(editButtons.add, strings.addRow);
+    setLabel(editButtons.remove, strings.deleteRow);
+    setLabel(editButtons.setNull, strings.setNull);
+    setLabel(editButtons.review, strings.review);
+    setLabel(editButtons.discard, strings.discard);
     buttons.more.hidden = !set.more;
-    buttons.more.disabled = running || !set.complete;
+
+    // "Buscar mais" reloads the rows: not while changes are pending.
+    buttons.more.disabled = running || !set.complete || count > 0;
     buttons.csv.disabled = !set.complete;
     buttons.json.disabled = !set.complete;
     buttons.copy.disabled = !set.complete;
+    buttons.insert.hidden = !(edit && edit.insert);
+    buttons.insert.disabled = running || !set.complete;
+    editActions.hidden = !(edit && edit.editable);
+    editButtons.add.disabled = running || !set.complete;
+    editButtons.remove.disabled = running || !set.complete;
+    editButtons.setNull.disabled = running || !set.complete;
+    editButtons.review.disabled = running || count === 0;
+    editButtons.discard.disabled = running || count === 0;
+  }
+
+  function currentSet() {
+    var tab = tabs[activeTab];
+    return tab ? tab.byId[tab.panel] || null : null;
+  }
+
+  // "Revisar e salvar": the pending changes go to the app, which checks them, shows the SQL and saves.
+  function review() {
+    var set = currentSet();
+    if (!set || !set.edit || !set.edit.editable || running) {
+      return;
+    }
+
+    grid.commit();
+    var collected = window.doormanGrid.collectChanges(set);
+    if (collected.changes.length === 0) {
+      return;
+    }
+
+    set.pending.errors = Object.create(null);
+    set.sent = collected.places;
+    grid.refresh();
+    bridge.sendEdits(activeTab, set.id, set.edit.token, collected.changes);
   }
 
   function drawLog(tab) {
@@ -401,9 +473,20 @@
   function resultAction(action) {
     var tab = tabs[activeTab];
     if (tab && tab.byId[tab.panel]) {
+      var set = tab.byId[tab.panel];
       if (action === 'copy' && grid.selection()) {
         var range = grid.selection();
-        bridge.send('copy-rows', { tab: tab.id, result: tab.panel, from: range[0], to: range[1] });
+        bridge.send('copy-rows', { tab: tab.id, result: tab.panel, from: range[0], to: Math.min(range[1], set.rows.length - 1) });
+        return;
+      }
+
+      if (action === 'insert') {
+        var rows = grid.selection() || [0, set.rows.length - 1];
+        var last = Math.min(rows[1], set.rows.length - 1);
+        if (set.rows.length > 0 && rows[0] <= last) {
+          bridge.send('copy-insert', { tab: tab.id, result: tab.panel, from: rows[0], to: last });
+        }
+
         return;
       }
 
@@ -414,6 +497,12 @@
   Object.keys(buttons).forEach(function (action) {
     buttons[action].addEventListener('click', function () { resultAction(action); });
   });
+
+  editButtons.add.addEventListener('click', function () { grid.addRow(); });
+  editButtons.remove.addEventListener('click', function () { grid.deleteRows(); });
+  editButtons.setNull.addEventListener('click', function () { grid.setNull(); });
+  editButtons.review.addEventListener('click', review);
+  editButtons.discard.addEventListener('click', function () { grid.discard(); });
 
   // Drag the bar between the editor and the results.
   splitter.addEventListener('pointerdown', function (event) {
@@ -523,7 +612,16 @@
   bridge.on('state', function (payload) {
     running = payload.running;
     document.documentElement.dataset.running = running ? 'true' : 'false';
-    showPanel(tabs[activeTab] || null);
+    var set = currentSet();
+    if (set && !gridHost.hidden) {
+      // Keeps the pending changes and the scroll position: only the bar and the header follow.
+      runningHost.hidden = !running;
+      runningHost.textContent = strings.running;
+      drawBar(set);
+      grid.refresh();
+    } else {
+      showPanel(tabs[activeTab] || null);
+    }
   });
 
   bridge.on('marker', function (payload) {
@@ -620,6 +718,56 @@
       } else {
         drawResults();
       }
+    }
+  });
+
+  bridge.on('result-edit', function (payload) {
+    var tab = tabs[payload.tab];
+    var set = tab && tab.byId[payload.result];
+    if (!set || payload.columns.length !== set.columns.length && payload.columns.length !== 0) {
+      return;
+    }
+
+    set.edit = {
+      token: payload.token,
+      editable: payload.editable && payload.columns.length === set.columns.length,
+      reason: payload.reason,
+      insert: payload.insert,
+      columns: payload.columns,
+      keys: payload.keys
+    };
+    if (payload.tab === activeTab && tab.panel === set.id) {
+      drawBar(set);
+      grid.refresh();
+    }
+  });
+
+  bridge.on('edit-invalid', function (payload) {
+    var tab = tabs[payload.tab];
+    var set = tab && tab.byId[payload.result];
+    if (!set || !set.sent || payload.change >= set.sent.length || !set.pending) {
+      return;
+    }
+
+    var row = set.sent[payload.change];
+    set.pending.errors[row + ':' + payload.column] = payload.text;
+    if (payload.tab === activeTab && tab.panel === set.id) {
+      grid.refresh();
+    }
+  });
+
+  bridge.on('edit-saved', function (payload) {
+    var tab = tabs[payload.tab];
+    var set = tab && tab.byId[payload.result];
+    if (!set) {
+      return;
+    }
+
+    set.pending = null;
+    set.sent = null;
+    if (payload.tab === activeTab && tab.panel === set.id) {
+      drawBar(set);
+      grid.refresh();
     }
   });
 

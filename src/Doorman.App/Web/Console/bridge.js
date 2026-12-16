@@ -18,7 +18,16 @@
   var KINDS = ['Oracle', 'SqlServer', 'PostgreSql', 'MySql'];
   var ENVIRONMENTS = ['Development', 'Staging', 'Production'];
   var STRING_KEYS = ['messages', 'plan', 'more', 'exportCsv', 'exportJson', 'copy', 'rows', 'rowsTruncated',
-    'nullValue', 'masked', 'noResults', 'noPlan', 'running'];
+    'nullValue', 'masked', 'noResults', 'noPlan', 'running', 'addRow', 'deleteRow', 'setNull', 'review', 'discard',
+    'copyInsert', 'reveal', 'readOnly', 'pending', 'key', 'lockExpression', 'lockDuplicate', 'lockMasked', 'lockLob',
+    'lockBinary', 'lockRowversion', 'lockComputed', 'lockIdentity', 'lockUnsupported'];
+  var EDIT_KINDS = ['text', 'integer', 'decimal', 'float', 'boolean', 'date', 'datetime', 'datetimeutc', 'datetimeoffset',
+    'time', 'other'];
+  var LOCK_CODES = ['expression', 'duplicate', 'masked', 'lob', 'binary', 'rowversion', 'computed', 'identity',
+    'unsupported'];
+  var MAX_EDIT_COLUMNS = 2000;
+  var MAX_VALUE = 8000;
+  var MAX_CHANGES_PER_PART = 1000;
 
   var INVOKE_ACTIONS = ['run', 'run-current', 'explain', 'save', 'save-as', 'format', 'save-query'];
 
@@ -176,6 +185,31 @@
     },
     show: function (p) {
       return exactly(p, ['tab', 'panel']) && isId(p.tab) && isId(p.panel);
+    },
+    'result-edit': function (p) {
+      return exactly(p, ['tab', 'result', 'token', 'editable', 'reason', 'insert', 'columns', 'keys'])
+        && isId(p.tab)
+        && isId(p.result)
+        && isId(p.token)
+        && typeof p.editable === 'boolean'
+        && isText(p.reason, MAX_TEXT)
+        && typeof p.insert === 'boolean'
+        && Array.isArray(p.columns)
+        && p.columns.length <= MAX_EDIT_COLUMNS
+        && p.columns.every(function (code) { return EDIT_KINDS.indexOf(code) >= 0 || LOCK_CODES.indexOf(code) >= 0; })
+        && Array.isArray(p.keys)
+        && p.keys.every(function (key) { return isInt(key, 0, p.columns.length - 1); });
+    },
+    'edit-invalid': function (p) {
+      return exactly(p, ['tab', 'result', 'change', 'column', 'text'])
+        && isId(p.tab)
+        && isId(p.result)
+        && isInt(p.change, 0, 1e9)
+        && isInt(p.column, -1, 1e9)
+        && isText(p.text, MAX_TEXT);
+    },
+    'edit-saved': function (p) {
+      return exactly(p, ['tab', 'result']) && isId(p.tab) && isId(p.result);
     }
   };
 
@@ -265,6 +299,57 @@
     return true;
   }
 
+  // The grid's pending changes ({op, row, cells: [[column, value | null]]}) as "edit-save" parts, each under the size limit.
+  // False (nothing sent) when a change is malformed or too large for one message.
+  function sendEdits(tab, result, token, changes) {
+    if (!isId(tab) || !isId(result) || !isId(token) || !Array.isArray(changes) || changes.length === 0) {
+      return false;
+    }
+
+    var budget = MAX_LENGTH - 512;
+    var parts = [];
+    var current = [];
+    var used = 0;
+    for (var i = 0; i < changes.length; i++) {
+      var change = changes[i];
+      var valid = isObject(change)
+        && exactly(change, ['op', 'row', 'cells'])
+        && (change.op === 'update' || change.op === 'insert' || change.op === 'delete')
+        && isInt(change.row, 0, 1e9)
+        && Array.isArray(change.cells)
+        && change.cells.every(function (cell) {
+          return Array.isArray(cell) && cell.length === 2 && isInt(cell[0], 0, 1e9)
+            && (cell[1] === null || isText(cell[1], MAX_VALUE));
+        });
+      var size = valid ? JSON.stringify(change).length + 1 : Infinity;
+      if (size > budget) {
+        return false;
+      }
+
+      if (current.length > 0 && (used + size > budget || current.length >= MAX_CHANGES_PER_PART)) {
+        parts.push(current);
+        current = [];
+        used = 0;
+      }
+
+      current.push(change);
+      used += size;
+    }
+
+    parts.push(current);
+    if (parts.length > MAX_PARTS) {
+      return false;
+    }
+
+    for (var p = 0; p < parts.length; p++) {
+      if (!send('edit-save', { tab: tab, result: result, token: token, part: p, parts: parts.length, changes: parts[p] })) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   function on(type, handler) {
     handlers[type] = handler;
   }
@@ -287,6 +372,7 @@
   window.doormanBridge = Object.freeze({
     send: send,
     sendText: sendText,
+    sendEdits: sendEdits,
     splitText: splitText,
     on: on,
     parse: parse,

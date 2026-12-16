@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 /// database error encrypted, never values. Public methods never throw, except <see cref="OperationCanceledException"/>
 /// for a token cancelled before any work started.
 /// </summary>
-public sealed class ConsoleService
+public sealed partial class ConsoleService
 {
     /// <summary>History tool name of a Console execution.</summary>
     public const string ExecuteTool = "console";

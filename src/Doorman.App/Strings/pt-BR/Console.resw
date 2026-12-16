@@ -256,4 +256,220 @@
   <data name="Page_running" xml:space="preserve">
     <value>Executando…</value>
   </data>
+  <data name="Page_addRow" xml:space="preserve">
+    <value>Incluir linha</value>
+  </data>
+  <data name="Page_deleteRow" xml:space="preserve">
+    <value>Excluir linha</value>
+  </data>
+  <data name="Page_setNull" xml:space="preserve">
+    <value>Definir NULL</value>
+  </data>
+  <data name="Page_review" xml:space="preserve">
+    <value>Revisar e salvar</value>
+  </data>
+  <data name="Page_discard" xml:space="preserve">
+    <value>Descartar</value>
+  </data>
+  <data name="Page_copyInsert" xml:space="preserve">
+    <value>Copiar como INSERT</value>
+  </data>
+  <data name="Page_reveal" xml:space="preserve">
+    <value>Revelar</value>
+  </data>
+  <data name="Page_readOnly" xml:space="preserve">
+    <value>Somente leitura: {0}</value>
+  </data>
+  <data name="Page_pending" xml:space="preserve">
+    <value>Alterações pendentes: {0}</value>
+  </data>
+  <data name="Page_key" xml:space="preserve">
+    <value>chave primária</value>
+  </data>
+  <data name="Page_lockExpression" xml:space="preserve">
+    <value>não é coluna da tabela</value>
+  </data>
+  <data name="Page_lockDuplicate" xml:space="preserve">
+    <value>coluna repetida</value>
+  </data>
+  <data name="Page_lockMasked" xml:space="preserve">
+    <value>mascarada; revele para editar</value>
+  </data>
+  <data name="Page_lockLob" xml:space="preserve">
+    <value>LOB ou texto longo</value>
+  </data>
+  <data name="Page_lockBinary" xml:space="preserve">
+    <value>binário</value>
+  </data>
+  <data name="Page_lockRowversion" xml:space="preserve">
+    <value>versão da linha</value>
+  </data>
+  <data name="Page_lockComputed" xml:space="preserve">
+    <value>calculada</value>
+  </data>
+  <data name="Page_lockIdentity" xml:space="preserve">
+    <value>identidade; o banco preenche</value>
+  </data>
+  <data name="Page_lockUnsupported" xml:space="preserve">
+    <value>tipo não editável</value>
+  </data>
+  <data name="EditTooWide" xml:space="preserve">
+    <value>colunas demais</value>
+  </data>
+  <data name="EditShape_NotSingleRead" xml:space="preserve">
+    <value>não é uma leitura simples</value>
+  </data>
+  <data name="EditShape_CommonTableExpression" xml:space="preserve">
+    <value>usa WITH</value>
+  </data>
+  <data name="EditShape_NoTable" xml:space="preserve">
+    <value>sem tabela</value>
+  </data>
+  <data name="EditShape_MultipleTables" xml:space="preserve">
+    <value>mais de uma tabela</value>
+  </data>
+  <data name="EditShape_Join" xml:space="preserve">
+    <value>usa JOIN</value>
+  </data>
+  <data name="EditShape_Subquery" xml:space="preserve">
+    <value>subconsulta no FROM</value>
+  </data>
+  <data name="EditShape_TableFunction" xml:space="preserve">
+    <value>função no FROM</value>
+  </data>
+  <data name="EditShape_RemoteObject" xml:space="preserve">
+    <value>objeto remoto</value>
+  </data>
+  <data name="EditShape_GroupBy" xml:space="preserve">
+    <value>usa GROUP BY</value>
+  </data>
+  <data name="EditShape_Distinct" xml:space="preserve">
+    <value>usa DISTINCT</value>
+  </data>
+  <data name="EditShape_SetOperation" xml:space="preserve">
+    <value>usa UNION, INTERSECT ou EXCEPT</value>
+  </data>
+  <data name="EditShape_Aggregate" xml:space="preserve">
+    <value>usa agregação</value>
+  </data>
+  <data name="EditShape_WindowFunction" xml:space="preserve">
+    <value>usa função de janela</value>
+  </data>
+  <data name="EditShape_Unsupported" xml:space="preserve">
+    <value>consulta fora do formato simples</value>
+  </data>
+  <data name="EditRefusal_VaultLocked" xml:space="preserve">
+    <value>cofre bloqueado</value>
+  </data>
+  <data name="EditRefusal_UnknownConnection" xml:space="preserve">
+    <value>conexão não encontrada</value>
+  </data>
+  <data name="EditRefusal_UnsupportedEngine" xml:space="preserve">
+    <value>banco sem edição pela grade</value>
+  </data>
+  <data name="EditRefusal_TableNotFound" xml:space="preserve">
+    <value>tabela não encontrada</value>
+  </data>
+  <data name="EditRefusal_View" xml:space="preserve">
+    <value>é uma view</value>
+  </data>
+  <data name="EditRefusal_NoPrimaryKey" xml:space="preserve">
+    <value>tabela sem chave primária</value>
+  </data>
+  <data name="EditRefusal_KeyNotInResult" xml:space="preserve">
+    <value>a chave ({0}) não está nas colunas</value>
+  </data>
+  <data name="EditRefusal_KeyMasked" xml:space="preserve">
+    <value>a chave ({0}) está mascarada; revele a coluna</value>
+  </data>
+  <data name="EditRefusal_KeyType" xml:space="preserve">
+    <value>o tipo da chave ({0}) não permite edição</value>
+  </data>
+  <data name="EditRefusal_ColumnsMismatch" xml:space="preserve">
+    <value>as colunas não conferem com a tabela</value>
+  </data>
+  <data name="EditRefusal_MetadataFailed" xml:space="preserve">
+    <value>não foi possível ler a tabela</value>
+  </data>
+  <data name="EditError_NotEditable" xml:space="preserve">
+    <value>Coluna não editável.</value>
+  </data>
+  <data name="EditError_RowNotFound" xml:space="preserve">
+    <value>A linha não está mais no resultado.</value>
+  </data>
+  <data name="EditError_LongValue" xml:space="preserve">
+    <value>Valor longo ou com quebras de linha: altere pelo SQL.</value>
+  </data>
+  <data name="EditError_EmptyInsert" xml:space="preserve">
+    <value>Linha nova sem valores.</value>
+  </data>
+  <data name="EditError_DuplicateChange" xml:space="preserve">
+    <value>Linha alterada e excluída ao mesmo tempo.</value>
+  </data>
+  <data name="EditError_InvalidInteger" xml:space="preserve">
+    <value>Número inteiro inválido.</value>
+  </data>
+  <data name="EditError_InvalidNumber" xml:space="preserve">
+    <value>Número inválido. Use vírgula para decimais.</value>
+  </data>
+  <data name="EditError_InvalidDate" xml:space="preserve">
+    <value>Data inválida. Use dd/mm/aaaa hh:mm:ss.</value>
+  </data>
+  <data name="EditError_InvalidBoolean" xml:space="preserve">
+    <value>Use true ou false.</value>
+  </data>
+  <data name="EditError_InvalidTime" xml:space="preserve">
+    <value>Hora inválida. Use hh:mm:ss.</value>
+  </data>
+  <data name="LogEditStale" xml:space="preserve">
+    <value>O resultado mudou. Rode a consulta de novo para editar.</value>
+  </data>
+  <data name="LogEditInvalidOne" xml:space="preserve">
+    <value>1 valor inválido. Nada foi gravado.</value>
+  </data>
+  <data name="LogEditInvalidMany" xml:space="preserve">
+    <value>{0} valores inválidos. Nada foi gravado.</value>
+  </data>
+  <data name="LogEditSaved" xml:space="preserve">
+    <value>Gravado: {0} alteradas, {1} incluídas, {2} excluídas.</value>
+  </data>
+  <data name="LogEditNoRow" xml:space="preserve">
+    <value>Linha não encontrada: foi alterada ou excluída por outra pessoa.</value>
+  </data>
+  <data name="LogEditManyRows" xml:space="preserve">
+    <value>A instrução afetou {0} linhas em vez de 1.</value>
+  </data>
+  <data name="LogEditRolledBack" xml:space="preserve">
+    <value>Nada foi gravado.</value>
+  </data>
+  <data name="LogRevealed" xml:space="preserve">
+    <value>Coluna {0} revelada.</value>
+  </data>
+  <data name="RevealTitle" xml:space="preserve">
+    <value>Revelar {0}?</value>
+  </data>
+  <data name="RevealText" xml:space="preserve">
+    <value>Os valores aparecem sem máscara nesta aba. Fica registrado no Histórico.</value>
+  </data>
+  <data name="RevealConfirm" xml:space="preserve">
+    <value>Revelar</value>
+  </data>
+  <data name="RevealCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="ReviewTitle" xml:space="preserve">
+    <value>Revisar e salvar</value>
+  </data>
+  <data name="ReviewSummary" xml:space="preserve">
+    <value>{0} alteradas, {1} incluídas, {2} excluídas. Numa transação; cada instrução precisa afetar exatamente 1 linha.</value>
+  </data>
+  <data name="ReviewNote" xml:space="preserve">
+    <value>Os valores vão como parâmetros.</value>
+  </data>
+  <data name="ReviewSave" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="ReviewCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
 </root>
