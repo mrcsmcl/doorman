@@ -50,6 +50,11 @@
           <FontIcon Glyph="&#xE8F1;" />
         </NavigationViewItem.Icon>
       </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavConsole" Tag="Console">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE756;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
       <NavigationViewItem x:Uid="/Shell/NavHistory" Tag="History">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE81C;" />

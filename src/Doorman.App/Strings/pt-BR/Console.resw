@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="HistoryClientName" xml:space="preserve">
+    <value>Você (Console)</value>
+  </data>
+  <data name="ConnectionPicker.Header" xml:space="preserve">
+    <value>Conexão</value>
+  </data>
+  <data name="ConnectionPicker.PlaceholderText" xml:space="preserve">
+    <value>Escolha a conexão</value>
+  </data>
+  <data name="NoConnections.Text" xml:space="preserve">
+    <value>Cadastre uma conexão em Conexões.</value>
+  </data>
+  <data name="ProductionBanner.Title" xml:space="preserve">
+    <value>Produção</value>
+  </data>
+  <data name="ProductionBanner.Message" xml:space="preserve">
+    <value>Gravações pedem confirmação antes de rodar.</value>
+  </data>
+  <data name="RuntimeMissingTitle.Text" xml:space="preserve">
+    <value>WebView2 não encontrado</value>
+  </data>
+  <data name="RuntimeMissingText.Text" xml:space="preserve">
+    <value>O Console precisa do WebView2 Runtime da Microsoft. Instale e abra o Console de novo.</value>
+  </data>
+  <data name="RuntimeMissingLink.Content" xml:space="preserve">
+    <value>Baixar o WebView2 Runtime</value>
+  </data>
+  <data name="RuntimeMissingLink.NavigateUri" xml:space="preserve">
+    <value>https://developer.microsoft.com/microsoft-edge/webview2/</value>
+  </data>
+  <data name="BrowserFailed.Text" xml:space="preserve">
+    <value>Não foi possível abrir o Console.</value>
+  </data>
+  <data name="ConfirmTitle" xml:space="preserve">
+    <value>Gravar em produção?</value>
+  </data>
+  <data name="ConfirmText" xml:space="preserve">
+    <value>Este SQL altera dados ou estrutura. Confira antes de rodar.</value>
+  </data>
+  <data name="ConfirmRun" xml:space="preserve">
+    <value>Rodar</value>
+  </data>
+  <data name="ConfirmCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+</root>

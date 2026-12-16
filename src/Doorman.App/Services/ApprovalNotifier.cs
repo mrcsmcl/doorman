@@ -139,7 +139,8 @@ internal sealed class ApprovalNotifier : IDisposable
 
     private void ShowBlocked(HistoryEntry entry)
     {
-        if (entry.Outcome != RequestOutcome.Blocked || !_settings.Load().NotifyBlockedRequests)
+        // The owner sees Console refusals on the Console page itself.
+        if (entry.Outcome != RequestOutcome.Blocked || entry.Origin == RequestOrigin.Console || !_settings.Load().NotifyBlockedRequests)
         {
             return;
         }

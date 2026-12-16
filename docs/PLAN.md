@@ -349,6 +349,9 @@ saved_queries(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, des
       skip_approval INTEGER NOT NULL DEFAULT 0, approved_sql_hash BLOB, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)
 ```
 
+**Migração 4** (Console SQL): `history: + origin TEXT NOT NULL DEFAULT 'Ai'` — quem fez o pedido (`Ai` ou
+`Console`); o que já existia fica como `Ai`.
+
 - O SQL das consultas salvas é cifrado pelo cofre, como o do histórico; apagar uma conexão apaga as consultas dela.
 - `write_password` é cifrada pelo cofre como `encrypted_password`. As regras novas (`MaskedValueKinds`,
   `MaxEstimatedRows`, `EstimateFailureAction`) ficam em `rules_json`, e as configurações novas no JSON de `settings`.
@@ -417,13 +420,32 @@ Fonte de SQL: Cascadia Mono.
    fonte monoespaçada, uma linha por registro (rola na horizontal, valores longos cortados com "…", NULL
    escrito), e "Primeiras 5 de N linhas" quando a instrução alterou mais; o cartão de **Em uso** mostra o mesmo;
    a notificação, não.
+8a. **Console** — só do dono, na interface; nunca pelo MCP. Seletor de conexão (todas as salvas, ativas ou não) com
+   o selo do ambiente e o tipo; faixa vermelha em produção. Um WebView2 mostra a página local `Web\Console` (copiada
+   para a saída e para o MSI), servida em `https://console.doorman/` por `SetVirtualHostNameToFolderMapping`, com
+   dados do navegador em `<pasta de dados>\WebView2`, CSP sem rede, navegação, janelas novas, downloads e permissões
+   recusados, sem objetos do host, ferramentas de desenvolvedor só no Debug e menu de contexto com recortar, copiar,
+   colar e selecionar tudo. Sem o WebView2 Runtime, a tela diz isso. A página e o app só conversam pela ponte
+   (`ConsoleBridge`): JSON `{"v": 1, "type", "id"?, "payload"}`, tipos fechados e conferidos dos dois lados; a página
+   nunca recebe endereço, usuário, senha ou token (da conexão, só nome, tipo e ambiente).
+   **`ConsoleService`** (Gateway): cofre desbloqueado é a única trava das IAs que vale (pausa, "Ativa", permissões,
+   esquemas, tabelas bloqueadas, aprovações e limite de pedidos não se aplicam). O analisador do dialeto da conexão
+   decide: só leituras simples → usuário principal em transação somente leitura; qualquer outra coisa (inclusive o
+   que o analisador recusaria mas o provedor roda) → gravação numa transação, com o usuário de gravação se houver.
+   Sem instrução reconhecida → `ParseError`; `COMMIT`/`ROLLBACK`/`SET`... → `StatementNotAllowed` (transações
+   manuais ficam para a 4.3). Gravação em conexão de **produção** só roda depois do "sim" do confirmador (diálogo com o
+   SQL); "não" não roda nada (`Denied`/`ApprovalDenied`). Limites das Configurações → Console (padrão 1.000 linhas e
+   60 s), sem limite de linhas afetadas. Máscara por coluna e por conteúdo como para as IAs, menos as colunas
+   reveladas (`RevealedColumns`; cada **Revelar** vai para o histórico com `console_reveal` e só o nome da coluna).
+   Histórico: cliente "Você (Console)", `origin = Console`, ferramenta `console`, SQL e erro cifrados, sem valores;
+   o aviso de pedido bloqueado ignora o Console.
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
 10. **Configurações** — Servidor MCP (porta, iniciar com o app, exigir token, situação, reiniciar)
     · Segurança (pedir senha mestra ao abrir + aviso, criar/trocar senha mestra, bloqueio
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
-    (prazo: 1/2/5 min) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
+    (prazo: 1/2/5 min) · Console (máximo de linhas e tempo máximo) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
     · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la, Backup (backup completo, substituir tudo por um backup, backup automático: seção 19),
     abrir pasta de logs).

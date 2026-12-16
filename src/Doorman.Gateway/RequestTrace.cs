@@ -60,6 +60,9 @@ internal sealed class RequestTrace
     /// <summary>The approval step was skipped because an active grant covered the request.</summary>
     public bool ViaGrant { get; set; }
 
+    /// <summary>Who started the request: an AI (default) or the owner in the Console.</summary>
+    public RequestOrigin Origin { get; init; } = RequestOrigin.Ai;
+
     /// <summary>Records the connection once it is known.</summary>
     public void UseConnection(ConnectionProfile profile)
     {
@@ -104,6 +107,7 @@ internal sealed class RequestTrace
                 ReasonDetail = detail,
                 EncryptedError = Encrypt(databaseMessage),
                 ViaGrant = ViaGrant,
+                Origin = Origin,
             });
 
             _logger.LogDebug("{Tool} finished: {Outcome} {Reason}.", Tool, outcome, reason);

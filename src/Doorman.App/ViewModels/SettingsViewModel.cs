@@ -131,6 +131,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             new(0, Loc.Get("Settings", "ChoiceForever")),
         };
 
+        var console = _settings.Load();
+        ConsoleMaxRowsChoices = new[] { 100, 500, 1000, 5000, 10000 }.Append(console.ConsoleMaxRows)
+            .Where(value => value > 0).Distinct().Order()
+            .Select(value => new SettingChoice(value, Loc.Format("Settings", "ConsoleRowsCount", value.ToString("N0", Formatting.Culture))))
+            .ToArray();
+        ConsoleTimeoutChoices = new[] { 30, 60, 120, 300, 600 }.Append(console.ConsoleTimeoutSeconds)
+            .Where(value => value > 0).Distinct().Order()
+            .Select(value => new SettingChoice(value, value % 60 == 0 ? Minutes(value / 60) : Loc.Format("Settings", "SecondsCount", value)))
+            .ToArray();
+
         var keep = _settings.Load().AutoBackupKeep;
         var keepValues = new[] { 3, 7, 14, 30 }.Append(keep).Where(value => value > 0).Distinct().Order();
         AutoBackupKeepChoices = keepValues.Select(value => new SettingChoice(value, Loc.Format("Settings", "BackupCopies", value))).ToArray();
@@ -148,6 +158,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public IReadOnlyList<SettingChoice> RetentionChoices { get; }
 
     public IReadOnlyList<SettingChoice> AutoBackupKeepChoices { get; }
+
+    public IReadOnlyList<SettingChoice> ConsoleMaxRowsChoices { get; }
+
+    public IReadOnlyList<SettingChoice> ConsoleTimeoutChoices { get; }
 
     // ---- Message bar at the top of the screen ----
 
@@ -237,6 +251,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial bool NotifyBlockedRequests { get; set; }
+
+    // ---- Console ----
+
+    [ObservableProperty]
+    public partial int ConsoleMaxRows { get; set; }
+
+    [ObservableProperty]
+    public partial int ConsoleTimeoutSeconds { get; set; }
 
     // ---- Histórico ----
 
@@ -774,6 +796,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnNotifyBlockedRequestsChanged(bool value) =>
         SaveSetting(nameof(NotifyBlockedRequests), s => s with { NotifyBlockedRequests = value });
 
+    partial void OnConsoleMaxRowsChanged(int value) =>
+        SaveSetting(nameof(ConsoleMaxRows), s => s with { ConsoleMaxRows = value });
+
+    partial void OnConsoleTimeoutSecondsChanged(int value) =>
+        SaveSetting(nameof(ConsoleTimeoutSeconds), s => s with { ConsoleTimeoutSeconds = value });
+
     partial void OnHistoryRetentionDaysChanged(int value) =>
         SaveSetting(nameof(HistoryRetentionDays), s => s with { HistoryRetentionDays = value });
 
@@ -847,6 +875,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             ApprovalTimeoutSeconds = settings.ApprovalTimeoutSeconds;
             NotifyBlockedRequests = settings.NotifyBlockedRequests;
             HistoryRetentionDays = settings.HistoryRetentionDays;
+            ConsoleMaxRows = settings.ConsoleMaxRows;
+            ConsoleTimeoutSeconds = settings.ConsoleTimeoutSeconds;
             ThemeIndex = settings.Theme switch
             {
                 AppTheme.Light => 1,

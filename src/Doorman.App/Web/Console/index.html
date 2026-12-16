@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <!-- No network: everything comes from https://console.doorman/ (a local folder mapped by the app). -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Doorman</title>
+  <link rel="stylesheet" href="console.css">
+</head>
+<body>
+  <!-- Test page of phase 4.0: shows what the app sent through the bridge. Words on screen come from the app only. -->
+  <main class="probe">
+    <div id="environment" class="environment" data-environment="none"></div>
+    <div class="details">
+      <span id="name" class="name">&#8212;</span>
+    </div>
+    <span id="bridge" class="bridge" data-state="waiting" aria-hidden="true"></span>
+  </main>
+  <script src="bridge.js"></script>
+  <script src="page.js"></script>
+</body>
+</html>
