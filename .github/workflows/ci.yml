@@ -72,6 +72,20 @@ jobs:
           }
           if ($failed) { exit 1 }
 
+      # Failed tests become annotations, so the run page says which test failed and why without opening the logs.
+      - name: Report failed tests
+        if: failure()
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem "$env:GITHUB_WORKSPACE/TestResults" -Recurse -Filter *.trx -ErrorAction SilentlyContinue) {
+            [xml]$trx = Get-Content $file.FullName -Raw
+            foreach ($result in $trx.TestRun.Results.UnitTestResult | Where-Object { $_.outcome -eq 'Failed' }) {
+              $message = ($result.Output.ErrorInfo.Message -replace '\r?\n', ' ')
+              if ($message.Length -gt 900) { $message = $message.Substring(0, 900) }
+              Write-Host "::error title=$($result.testName)::$message"
+            }
+          }
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
