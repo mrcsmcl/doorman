@@ -296,12 +296,16 @@ internal static class NodeRunner
         }
     }
 
-    /// <summary>bridge.js of the app, found from the test output up to the repository root.</summary>
-    private static string BridgeScript
+    /// <summary>bridge.js of the app, found above the test output or, when the output lives elsewhere, above this source file.</summary>
+    private static string BridgeScript => FindBridgeScript(AppContext.BaseDirectory) ?? FindBridgeScript(SourceFolder())
+        ?? throw new FileNotFoundException("bridge.js not found above the test output or the test source.");
+
+    private static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path) ?? "";
+
+    private static string? FindBridgeScript(string start)
     {
-        get
         {
-            for (var folder = new DirectoryInfo(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
+            for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
             {
                 var candidate = Path.Combine(folder.FullName, "src", "Doorman.App", "Web", "Console", "bridge.js");
                 if (File.Exists(candidate))
@@ -310,7 +314,7 @@ internal static class NodeRunner
                 }
             }
 
-            throw new FileNotFoundException("bridge.js not found above the test output.");
+            return null;
         }
     }
 
