@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Doorman.Core;
 
 namespace Doorman.Providers;
@@ -7,8 +8,60 @@ namespace Doorman.Providers;
 /// PostgreSQL), skipping string literals, quoted identifiers and comments. Used to bind only the parameters a
 /// statement uses (Oracle refuses a bound parameter the statement does not have) and to check a saved query.
 /// </summary>
-public static class SqlParameterScanner
+public static partial class SqlParameterScanner
 {
+    /// <summary>
+    /// The parameters the Console asks values for: <see cref="FindReferenced"/> without what the SQL defines itself, namely
+    /// SQL Server variables of a DECLARE (<c>DECLARE @a INT, @b INT</c>) and the Oracle trigger records (<c>:NEW</c>,
+    /// <c>:OLD</c>, <c>:PARENT</c>) when the text creates a trigger. Best effort, on the raw text.
+    /// </summary>
+    public static IReadOnlyList<string> FindPrompted(string sql, DatabaseKind kind)
+    {
+        var names = FindReferenced(sql, kind);
+        if (names.Count == 0)
+        {
+            return names;
+        }
+
+        var defined = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (kind == DatabaseKind.SqlServer)
+        {
+            foreach (Match declaration in SqlServerDeclaration().Matches(sql))
+            {
+                foreach (Match variable in DeclaredVariable().Matches(declaration.Groups["body"].Value))
+                {
+                    defined.Add(variable.Groups[1].Value);
+                }
+            }
+        }
+        else if (kind == DatabaseKind.Oracle && OracleTrigger().IsMatch(sql))
+        {
+            defined.UnionWith(["NEW", "OLD", "PARENT"]);
+        }
+
+        return defined.Count == 0 ? names : names.Where(name => !defined.Contains(name)).ToArray();
+    }
+
+    /// <summary>True for a name the providers can bind: ASCII letters, digits and '_', not starting with a digit, up to 128.</summary>
+    public static bool IsBindableName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return name.Length is > 0 and <= 128
+            && (char.IsAsciiLetter(name[0]) || name[0] == '_')
+            && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+    }
+
+    /// <summary>A DECLARE and its list, up to ';' or a line break that does not follow a comma.</summary>
+    [GeneratedRegex(@"\bDECLARE\b(?<body>(?:,[ \t]*\r?\n|[^;\r\n])*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SqlServerDeclaration();
+
+    /// <summary>A variable at the start of a DECLARE list or after one of its commas.</summary>
+    [GeneratedRegex(@"(?:^|,)\s*@([A-Za-z_][A-Za-z0-9_#$@]*)", RegexOptions.CultureInvariant)]
+    private static partial Regex DeclaredVariable();
+
+    [GeneratedRegex(@"\bCREATE\b[\s\S]*?\bTRIGGER\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OracleTrigger();
+
     /// <summary>Distinct names, without the prefix, in order of first use. Names compare case-insensitively.</summary>
     public static IReadOnlyList<string> FindReferenced(string sql, DatabaseKind kind)
     {

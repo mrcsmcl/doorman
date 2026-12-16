@@ -49,4 +49,211 @@
   <data name="ConfirmCancel" xml:space="preserve">
     <value>Cancelar</value>
   </data>
+  <data name="CommandNew.Label" xml:space="preserve">
+    <value>Novo</value>
+  </data>
+  <data name="CommandOpen.Label" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="CommandSave.Label" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="CommandSaveAs.Label" xml:space="preserve">
+    <value>Salvar como</value>
+  </data>
+  <data name="CommandRun.Label" xml:space="preserve">
+    <value>Executar (F5)</value>
+  </data>
+  <data name="CommandRunCurrent.Label" xml:space="preserve">
+    <value>Executar instrução (Ctrl+Enter)</value>
+  </data>
+  <data name="CommandCancel.Label" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="CommandPlan.Label" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="CommandFormat.Label" xml:space="preserve">
+    <value>Formatar SQL</value>
+  </data>
+  <data name="CommandSaveQuery.Label" xml:space="preserve">
+    <value>Salvar como consulta</value>
+  </data>
+  <data name="Tabs.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Abas do editor</value>
+  </data>
+  <data name="UntitledTitle" xml:space="preserve">
+    <value>Consulta {0}</value>
+  </data>
+  <data name="SqlFileType" xml:space="preserve">
+    <value>Script SQL</value>
+  </data>
+  <data name="CsvFileType" xml:space="preserve">
+    <value>CSV</value>
+  </data>
+  <data name="JsonFileType" xml:space="preserve">
+    <value>JSON</value>
+  </data>
+  <data name="ExportFileName" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="ResultTitle" xml:space="preserve">
+    <value>Resultado {0}</value>
+  </data>
+  <data name="PlanTitle" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="UnsavedTitle" xml:space="preserve">
+    <value>Alterações não salvas</value>
+  </data>
+  <data name="UnsavedText" xml:space="preserve">
+    <value>Salvar as alterações em {0}?</value>
+  </data>
+  <data name="UnsavedSave" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="UnsavedDiscard" xml:space="preserve">
+    <value>Não salvar</value>
+  </data>
+  <data name="UnsavedCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="MessageClose" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="FileOpenFailedTitle" xml:space="preserve">
+    <value>Não foi possível abrir</value>
+  </data>
+  <data name="FileOpenFailedText" xml:space="preserve">
+    <value>O arquivo não pôde ser lido.</value>
+  </data>
+  <data name="FileTooLargeTitle" xml:space="preserve">
+    <value>Arquivo grande demais</value>
+  </data>
+  <data name="FileTooLargeText" xml:space="preserve">
+    <value>O Console abre arquivos de até 8 milhões de caracteres.</value>
+  </data>
+  <data name="FileSaveFailedTitle" xml:space="preserve">
+    <value>Não foi possível salvar</value>
+  </data>
+  <data name="FileSaveFailedText" xml:space="preserve">
+    <value>O arquivo não pôde ser gravado.</value>
+  </data>
+  <data name="ParametersTitle" xml:space="preserve">
+    <value>Parâmetros</value>
+  </data>
+  <data name="ParametersText" xml:space="preserve">
+    <value>Os valores são enviados ao banco como parâmetros, nunca dentro do SQL. Data: dd/mm/aaaa.</value>
+  </data>
+  <data name="ParametersRun" xml:space="preserve">
+    <value>Executar</value>
+  </data>
+  <data name="ParametersCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="ParameterTypeText" xml:space="preserve">
+    <value>Texto</value>
+  </data>
+  <data name="ParameterTypeNumber" xml:space="preserve">
+    <value>Número</value>
+  </data>
+  <data name="ParameterTypeDate" xml:space="preserve">
+    <value>Data</value>
+  </data>
+  <data name="ParameterNull" xml:space="preserve">
+    <value>Nulo</value>
+  </data>
+  <data name="ParameterBadNumber" xml:space="preserve">
+    <value>{0}: número inválido.</value>
+  </data>
+  <data name="ParameterBadDate" xml:space="preserve">
+    <value>{0}: data inválida (dd/mm/aaaa).</value>
+  </data>
+  <data name="LogNoConnection" xml:space="preserve">
+    <value>Escolha uma conexão.</value>
+  </data>
+  <data name="LogNothingToRun" xml:space="preserve">
+    <value>Nada para executar.</value>
+  </data>
+  <data name="LogBadParameter" xml:space="preserve">
+    <value>O parâmetro {0} tem caracteres não aceitos. Use letras, números e _.</value>
+  </data>
+  <data name="LogRowsOne" xml:space="preserve">
+    <value>Instrução {0}: 1 linha em {2}.</value>
+  </data>
+  <data name="LogRowsMany" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas em {2}.</value>
+  </data>
+  <data name="LogRowsLimited" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas (limite atingido) em {2}.</value>
+  </data>
+  <data name="LogAffectedOne" xml:space="preserve">
+    <value>Instrução {0}: 1 linha afetada em {2}.</value>
+  </data>
+  <data name="LogAffectedMany" xml:space="preserve">
+    <value>Instrução {0}: {1} linhas afetadas em {2}.</value>
+  </data>
+  <data name="LogDone" xml:space="preserve">
+    <value>Instrução {0}: concluída em {1}.</value>
+  </data>
+  <data name="LogCommitted" xml:space="preserve">
+    <value>Alterações gravadas (commit).</value>
+  </data>
+  <data name="LogCancelled" xml:space="preserve">
+    <value>Cancelado. Nada foi gravado.</value>
+  </data>
+  <data name="LogNotConfirmed" xml:space="preserve">
+    <value>Escrita não confirmada. Nada foi executado.</value>
+  </data>
+  <data name="LogPlanDone" xml:space="preserve">
+    <value>Plano gerado.</value>
+  </data>
+  <data name="LogFetched" xml:space="preserve">
+    <value>{0}: {1} linhas.</value>
+  </data>
+  <data name="LogExported" xml:space="preserve">
+    <value>Exportado para {0}.</value>
+  </data>
+  <data name="LogExportFailed" xml:space="preserve">
+    <value>Não foi possível gravar a exportação.</value>
+  </data>
+  <data name="Page_messages" xml:space="preserve">
+    <value>Mensagens</value>
+  </data>
+  <data name="Page_plan" xml:space="preserve">
+    <value>Plano</value>
+  </data>
+  <data name="Page_more" xml:space="preserve">
+    <value>Buscar mais</value>
+  </data>
+  <data name="Page_exportCsv" xml:space="preserve">
+    <value>Exportar CSV</value>
+  </data>
+  <data name="Page_exportJson" xml:space="preserve">
+    <value>Exportar JSON</value>
+  </data>
+  <data name="Page_copy" xml:space="preserve">
+    <value>Copiar</value>
+  </data>
+  <data name="Page_rows" xml:space="preserve">
+    <value>{0} linhas</value>
+  </data>
+  <data name="Page_rowsTruncated" xml:space="preserve">
+    <value>{0} linhas (limite)</value>
+  </data>
+  <data name="Page_nullValue" xml:space="preserve">
+    <value>NULL</value>
+  </data>
+  <data name="Page_masked" xml:space="preserve">
+    <value>mascarada</value>
+  </data>
+  <data name="Page_noResults" xml:space="preserve">
+    <value>Execute uma consulta para ver os resultados.</value>
+  </data>
+  <data name="Page_noPlan" xml:space="preserve">
+    <value>Use Plano para ver o plano da instrução.</value>
+  </data>
+  <data name="Page_running" xml:space="preserve">
+    <value>Executando…</value>
+  </data>
 </root>

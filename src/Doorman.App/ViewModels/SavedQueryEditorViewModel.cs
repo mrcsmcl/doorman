@@ -68,6 +68,9 @@ public sealed partial class SavedQueryEditorViewModel : ObservableObject
 
     private static readonly Regex ParameterName = new("^[A-Za-z][A-Za-z0-9_]{0,29}$", RegexOptions.CultureInvariant);
 
+    /// <summary>True when a saved query may declare a parameter of this name.</summary>
+    internal static bool IsValidParameterName(string name) => ParameterName.IsMatch(name);
+
     private readonly IReadOnlyList<ConnectionProfile> _connections;
     private readonly IReadOnlyCollection<string> _takenNames;
 

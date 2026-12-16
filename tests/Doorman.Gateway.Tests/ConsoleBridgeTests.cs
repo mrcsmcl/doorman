@@ -61,7 +61,7 @@ public sealed class ConsoleBridgeTests
     }
 
     [Theory]
-    [InlineData("run")]
+    [InlineData("execute")]
     [InlineData("connection")]
     [InlineData("READY")]
     public void Unknown_types_are_refused_keeping_the_id(string type)

@@ -95,6 +95,11 @@
                     <FontIcon Glyph="&#xE70F;" />
                   </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <MenuFlyoutItem x:Uid="/SavedQueries/MenuOpenInConsole" Command="{x:Bind OpenInConsoleCommand}">
+                  <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE756;" />
+                  </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem x:Uid="/SavedQueries/MenuDelete" Command="{x:Bind DeleteCommand}">
                   <MenuFlyoutItem.Icon>

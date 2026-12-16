@@ -38,7 +38,11 @@
   <ItemGroup>
     <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- Console page (WebView2, mapped to https://console.doorman/): copied to the output and the publish folder, so the MSI harvest takes it. -->
-    <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Web\**" Exclude="Web\Console\vendor\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Monaco, as shipped: copied the same way but kept out of the resource index (its hashed file names read as qualifiers). -->
+    <None Include="Web\Console\vendor\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Licenses of bundled third-party code (Monaco), next to Doorman.exe in the output, the publish folder and the MSI. -->
+    <Content Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

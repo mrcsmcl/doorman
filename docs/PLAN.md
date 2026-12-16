@@ -451,6 +451,25 @@ Fonte de SQL: Cascadia Mono.
    reveladas (`RevealedColumns`; cada **Revelar** vai para o histórico com `console_reveal` e só o nome da coluna).
    Histórico: cliente "Você (Console)", `origin = Console`, ferramenta `console`, SQL e erro cifrados, sem valores;
    o aviso de pedido bloqueado ignora o Console.
+   **Editor (4.1)**: Monaco 0.58 empacotado em `Web\Console\vendor\monaco` (só o editor, SQL e textos pt-BR; licenças
+   em `THIRD-PARTY-NOTICES.md`, que vai junto do `Doorman.exe` e no MSI); CSP com `style-src 'unsafe-inline'`, fonte
+   `data:` e worker do próprio endereço. Tema segue o app; realce por dialeto (SQL Server, PostgreSQL, e SQL genérico
+   com as palavras do Oracle). Abas de arquivos `.sql` (Novo, Abrir, Salvar, Salvar como; mantém a codificação e o
+   BOM do arquivo; "•" marca alteração não salva; fechar pergunta Salvar/Não salvar/Cancelar). As abas voltam ao
+   reabrir o Console e o app: `<pasta de dados>\console\session.json` (fora do cofre) guarda a lista de arquivos, a
+   aba ativa, a conexão e o texto dos scripts não salvos. **F5** executa tudo, **Ctrl+Enter** a instrução sob o cursor
+   (ou a seleção), cortada pelo divisor do analisador do dialeto; **Cancelar** cancela o comando no banco; Executar
+   fica desligado enquanto roda. Parâmetros `:nome`/`@nome` (o mesmo scanner das consultas salvas; variáveis de
+   `DECLARE` e `:NEW`/`:OLD` de gatilho ficam de fora) pedem tipo e valor (ou Nulo) num diálogo e vão sempre como
+   parâmetros; os valores ficam só na memória enquanto o app roda. Resultados: uma aba por conjunto, grade virtual
+   somente leitura (100 mil linhas), linhas enviadas em partes de até 64K (`result-begin`/`result-columns`/
+   `result-rows`/`result-end`); **Buscar mais** roda a mesma leitura com o limite somado de mais uma página;
+   exportar CSV (`;`, valores como na tela) e JSON (tipos e datas ISO); copiar como texto (seleção ou tudo).
+   **Mensagens**: hora, linhas afetadas, tempo e erros do banco, com a linha marcada no editor. **Plano**: o explain
+   existente, como usuário principal (`console_explain` no histórico). **Formatar SQL** (Shift+Alt+F): só muda
+   espaços e quebras (cláusulas em linhas próprias, subconsultas recuadas), confere os tokens e desiste se mudar
+   algo. **Salvar como consulta** abre o editor de consultas salvas preenchido; nas consultas salvas, **Abrir no
+   Console** abre uma aba com o SQL e a conexão.
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).

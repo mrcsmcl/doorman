@@ -1,15 +1,26 @@
 // Typed bridge to the Doorman app (WebView2 postMessage, JSON strings both ways).
-// Envelope: {"v": 1, "type": string, "id"?: string, "payload": object}. Mirrors ConsoleBridge.cs: messages from the app
-// are checked here the same way the app checks ours, and anything else is dropped. The page never gets secrets.
+// Envelope: {"v": 1, "type": string, "id"?: string, "payload": object}, at most 64K characters either way. Mirrors
+// ConsoleBridge.cs: messages from the app are checked here the same way the app checks ours, and anything else is dropped.
+// The page never gets secrets. Large content crosses in parts: editor text ("text") and result rows ("result-rows").
 (function () {
   'use strict';
 
   var VERSION = 1;
   var MAX_LENGTH = 64 * 1024;
   var MAX_TEXT = 4000;
+  var MAX_LABEL = 256;
+  var MAX_CELL = 1000;
+  var MAX_PARTS = 1024;
+  var HOST_TEXT_CHUNK = 8000;
+  var PAGE_TEXT_CHUNK = 16000;
+  var MAX_COLUMNS = 10000;
   var ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
   var KINDS = ['Oracle', 'SqlServer', 'PostgreSql', 'MySql'];
   var ENVIRONMENTS = ['Development', 'Staging', 'Production'];
+  var STRING_KEYS = ['messages', 'plan', 'more', 'exportCsv', 'exportJson', 'copy', 'rows', 'rowsTruncated',
+    'nullValue', 'masked', 'noResults', 'noPlan', 'running'];
+
+  var INVOKE_ACTIONS = ['run', 'run-current', 'explain', 'save', 'save-as', 'format', 'save-query'];
 
   var webview = window.chrome && window.chrome.webview;
   var handlers = Object.create(null);
@@ -22,36 +33,149 @@
     return Object.keys(value).every(function (key) { return keys.indexOf(key) >= 0; });
   }
 
+  function hasAll(value, keys) {
+    return keys.every(function (key) { return Object.prototype.hasOwnProperty.call(value, key); });
+  }
+
+  function exactly(value, keys) {
+    return hasOnly(value, keys) && hasAll(value, keys);
+  }
+
   function isText(value, max) {
     return typeof value === 'string' && value.length <= max;
   }
 
+  function isId(value) {
+    return typeof value === 'string' && ID_PATTERN.test(value);
+  }
+
+  function isInt(value, min, max) {
+    return typeof value === 'number' && Math.floor(value) === value && value >= min && value <= max;
+  }
+
+  function isColumn(column) {
+    return isObject(column)
+      && exactly(column, ['name', 'type', 'numeric', 'masked'])
+      && isText(column.name, MAX_LABEL)
+      && isText(column.type, MAX_LABEL)
+      && typeof column.numeric === 'boolean'
+      && typeof column.masked === 'boolean';
+  }
+
+  function isRow(row) {
+    if (!Array.isArray(row) || row.length > MAX_COLUMNS) {
+      return false;
+    }
+
+    for (var i = 0; i < row.length; i++) {
+      if (row[i] !== null && !isText(row[i], MAX_CELL)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
   // Payload checks per type the app may send.
   var validators = {
-    connection: function (payload) {
-      if (!hasOnly(payload, ['connection']) || !('connection' in payload)) {
+    connection: function (p) {
+      if (!exactly(p, ['connection'])) {
         return false;
       }
 
-      var connection = payload.connection;
-      if (connection === null) {
-        return true;
-      }
-
-      return isObject(connection)
-        && hasOnly(connection, ['name', 'kind', 'environment'])
-        && isText(connection.name, 200)
-        && KINDS.indexOf(connection.kind) >= 0
-        && ENVIRONMENTS.indexOf(connection.environment) >= 0;
+      var c = p.connection;
+      return c === null || (isObject(c)
+        && exactly(c, ['name', 'kind', 'environment'])
+        && isText(c.name, MAX_LABEL)
+        && KINDS.indexOf(c.kind) >= 0
+        && ENVIRONMENTS.indexOf(c.environment) >= 0);
     },
-    theme: function (payload) {
-      return hasOnly(payload, ['theme']) && (payload.theme === 'light' || payload.theme === 'dark');
+    theme: function (p) {
+      return exactly(p, ['theme']) && (p.theme === 'light' || p.theme === 'dark');
     },
-    echo: function (payload) {
-      return hasOnly(payload, ['text']) && isText(payload.text, MAX_TEXT);
+    echo: function (p) {
+      return exactly(p, ['text']) && isText(p.text, MAX_TEXT);
     },
-    error: function (payload) {
-      return hasOnly(payload, ['code']) && isText(payload.code, 64);
+    error: function (p) {
+      return exactly(p, ['code']) && isText(p.code, 64);
+    },
+    strings: function (p) {
+      return exactly(p, ['strings']) && isObject(p.strings) && Object.keys(p.strings).every(function (key) {
+        return STRING_KEYS.indexOf(key) >= 0 && isText(p.strings[key], MAX_LABEL);
+      });
+    },
+    text: function (p) {
+      return exactly(p, ['tab', 'part', 'parts', 'text', 'mode'])
+        && isId(p.tab)
+        && isInt(p.parts, 1, MAX_PARTS)
+        && isInt(p.part, 0, p.parts - 1)
+        && isText(p.text, HOST_TEXT_CHUNK)
+        && (p.mode === 'load' || p.mode === 'replace');
+    },
+    'tab-activate': function (p) {
+      return exactly(p, ['tab']) && isId(p.tab);
+    },
+    'tab-close': function (p) {
+      return exactly(p, ['tab']) && isId(p.tab);
+    },
+    invoke: function (p) {
+      return exactly(p, ['action']) && INVOKE_ACTIONS.indexOf(p.action) >= 0;
+    },
+    state: function (p) {
+      return exactly(p, ['running']) && typeof p.running === 'boolean';
+    },
+    marker: function (p) {
+      return exactly(p, ['tab', 'line', 'column', 'text'])
+        && isId(p.tab)
+        && isInt(p.line, 1, 1e9)
+        && isInt(p.column, 1, 1e9)
+        && isText(p.text, MAX_TEXT);
+    },
+    'marker-clear': function (p) {
+      return exactly(p, ['tab']) && isId(p.tab);
+    },
+    'results-clear': function (p) {
+      return exactly(p, ['tab']) && isId(p.tab);
+    },
+    'result-begin': function (p) {
+      return exactly(p, ['tab', 'result', 'title', 'columns', 'rows', 'truncated', 'more'])
+        && isId(p.tab)
+        && isId(p.result)
+        && isText(p.title, MAX_LABEL)
+        && Array.isArray(p.columns)
+        && p.columns.length <= MAX_COLUMNS
+        && p.columns.every(isColumn)
+        && isInt(p.rows, 0, 1e9)
+        && typeof p.truncated === 'boolean'
+        && typeof p.more === 'boolean';
+    },
+    'result-columns': function (p) {
+      return exactly(p, ['tab', 'result', 'columns'])
+        && isId(p.tab)
+        && isId(p.result)
+        && Array.isArray(p.columns)
+        && p.columns.length <= MAX_COLUMNS
+        && p.columns.every(isColumn);
+    },
+    'result-rows': function (p) {
+      return exactly(p, ['tab', 'result', 'rows'])
+        && isId(p.tab)
+        && isId(p.result)
+        && Array.isArray(p.rows)
+        && p.rows.every(isRow);
+    },
+    'result-end': function (p) {
+      return exactly(p, ['tab', 'result']) && isId(p.tab) && isId(p.result);
+    },
+    log: function (p) {
+      return exactly(p, ['tab', 'kind', 'time', 'text'])
+        && isId(p.tab)
+        && (p.kind === 'info' || p.kind === 'error')
+        && isText(p.time, 32)
+        && isText(p.text, MAX_TEXT);
+    },
+    show: function (p) {
+      return exactly(p, ['tab', 'panel']) && isId(p.tab) && isId(p.panel);
     }
   };
 
@@ -75,7 +199,7 @@
       return null;
     }
 
-    if ('id' in message && (typeof message.id !== 'string' || !ID_PATTERN.test(message.id))) {
+    if ('id' in message && !isId(message.id)) {
       return null;
     }
 
@@ -83,21 +207,61 @@
     return validate && validate(message.payload) ? message : null;
   }
 
-  function send(type, payload, id) {
-    if (!webview) {
+  function post(message) {
+    var text = JSON.stringify(message);
+    if (!webview || text.length > MAX_LENGTH) {
       return false;
     }
 
+    webview.postMessage(text);
+    return true;
+  }
+
+  function send(type, payload, id) {
     var message = { v: VERSION, type: type, payload: payload || {} };
     if (id !== undefined) {
-      if (!ID_PATTERN.test(id)) {
+      if (!isId(id)) {
         return false;
       }
 
       message.id = id;
     }
 
-    webview.postMessage(JSON.stringify(message));
+    return post(message);
+  }
+
+  // Parts of at most `size` characters, never between the two halves of a surrogate pair. '' is one empty part.
+  function splitText(text, size) {
+    var parts = [];
+    var start = 0;
+    do {
+      var end = Math.min(start + size, text.length);
+      if (end < text.length && end > start + 1) {
+        var code = text.charCodeAt(end - 1);
+        if (code >= 0xD800 && code <= 0xDBFF) {
+          end--;
+        }
+      }
+
+      parts.push(text.substring(start, end));
+      start = end;
+    } while (start < text.length);
+    return parts;
+  }
+
+  // The whole text of a tab, in order, as "text" parts.
+  function sendText(tab, text) {
+    var parts = splitText(text, PAGE_TEXT_CHUNK);
+    if (!isId(tab) || parts.length > MAX_PARTS) {
+      return false;
+    }
+
+    for (var i = 0; i < parts.length; i++) {
+      if (!send('text', { tab: tab, part: i, parts: parts.length, text: parts[i] })) {
+        return false;
+      }
+    }
+
     return true;
   }
 
@@ -105,14 +269,27 @@
     handlers[type] = handler;
   }
 
+  function dispatch(data) {
+    var message = parse(data);
+    if (message && handlers[message.type]) {
+      handlers[message.type](message.payload, message.id);
+    }
+
+    return message !== null;
+  }
+
   if (webview) {
     webview.addEventListener('message', function (event) {
-      var message = parse(event.data);
-      if (message && handlers[message.type]) {
-        handlers[message.type](message.payload, message.id);
-      }
+      dispatch(event.data);
     });
   }
 
-  window.doormanBridge = Object.freeze({ send: send, on: on, parse: parse });
+  window.doormanBridge = Object.freeze({
+    send: send,
+    sendText: sendText,
+    splitText: splitText,
+    on: on,
+    parse: parse,
+    stringKeys: STRING_KEYS.slice()
+  });
 })();

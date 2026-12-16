@@ -1,16 +1,21 @@
 using Doorman.App.Services;
 using Doorman.App.ViewModels;
+using Doorman.App.Views.Shared;
+using Doorman.Core;
+using Doorman.Providers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Navigation;
 
 namespace Doorman.App.Views;
 
 /// <summary>
-/// Console (phase 4.0): connection picker, production banner and the WebView2 with the local page. The browser is set up by
-/// <see cref="ConsoleWebView"/>; messages go both ways through the view model, which validates them.
+/// Console (phases 4.0 and 4.1): connection picker, production banner, toolbar, editor tabs and the WebView2 with the local
+/// page (editor and results). The browser is set up by <see cref="ConsoleWebView"/>; messages go both ways through the view
+/// model, which validates them. This page shows the Console's dialogs.
 /// </summary>
-public sealed partial class ConsolePage : Page
+public sealed partial class ConsolePage : Page, IConsoleDialogs
 {
     private bool _closed;
 
@@ -18,6 +23,7 @@ public sealed partial class ConsolePage : Page
     {
         ViewModel = App.Current.Services.Get<ConsoleViewModel>();
         ViewModel.MessageForPage += OnMessageForPage;
+        ViewModel.Dialogs = this;
         InitializeComponent();
         Loaded += OnLoaded;
 
@@ -48,11 +54,121 @@ public sealed partial class ConsolePage : Page
         Browser.Close();
     }
 
+    async Task<IReadOnlyDictionary<string, object?>?> IConsoleDialogs.AskParametersAsync(
+        IReadOnlyList<string> names, IDictionary<string, ConsoleParameterValue> remembered)
+    {
+        var dialog = new ConsoleParametersDialog(names, remembered) { XamlRoot = XamlRoot };
+        return await dialog.ShowThemedAsync() == ContentDialogResult.Primary ? dialog.Values : null;
+    }
+
+    async Task<UnsavedAnswer> IConsoleDialogs.AskUnsavedAsync(string title)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = Loc.Get("Console", "UnsavedTitle"),
+            Content = new TextBlock { Text = Loc.Format("Console", "UnsavedText", title), TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = Loc.Get("Console", "UnsavedSave"),
+            SecondaryButtonText = Loc.Get("Console", "UnsavedDiscard"),
+            CloseButtonText = Loc.Get("Console", "UnsavedCancel"),
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        return await dialog.ShowThemedAsync() switch
+        {
+            ContentDialogResult.Primary => UnsavedAnswer.Save,
+            ContentDialogResult.Secondary => UnsavedAnswer.Discard,
+            _ => UnsavedAnswer.Cancel,
+        };
+    }
+
+    async Task IConsoleDialogs.SaveAsQueryAsync(string sql, Guid connectionId, DatabaseKind kind)
+    {
+        using var queries = App.Current.Services.Get<SavedQueriesViewModel>();
+
+        // Parameters found in the SQL come declared as text (the dialog lets the owner change them).
+        var parameters = SqlParameterScanner.FindPrompted(sql, kind)
+            .Where(SavedQueryEditorViewModel.IsValidParameterName)
+            .Select(name => new SavedQueryParameter { Name = name, Type = SavedQueryParameterType.Text })
+            .ToArray();
+        var draft = new SavedQuery { Name = "", ConnectionId = connectionId, Sql = sql, Parameters = parameters };
+        var dialog = new SavedQueryEditorDialog(
+            Loc.Get("SavedQueries", "NewQueryTitle"),
+            Loc.Get("SavedQueries", "CreateButton"),
+            queries.Connections(),
+            draft,
+            queries.NamesExcept(null))
+        {
+            XamlRoot = XamlRoot,
+        };
+
+        if (await dialog.ShowThemedAsync() == ContentDialogResult.Primary && dialog.Result is { } result)
+        {
+            queries.Save(null, result);
+        }
+    }
+
+    Task IConsoleDialogs.ShowMessageAsync(string title, string text)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = title,
+            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = Loc.Get("Console", "MessageClose"),
+        };
+        return dialog.ShowThemedAsync();
+    }
+
+    private void Tabs_TabCloseRequested(TabView sender, TabViewTabCloseRequestedEventArgs args)
+    {
+        if (args.Item is ConsoleTabItem tab)
+        {
+            _ = ViewModel.CloseTabAsync(tab);
+        }
+    }
+
+    private void RunAll_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        Invoke(args, "run", ViewModel.CanRun);
+
+    private void RunCurrent_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        Invoke(args, "run-current", ViewModel.CanRun);
+
+    private void Save_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
+        Invoke(args, "save", ViewModel.CanEdit);
+
+    private void New_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (ViewModel.CanEdit)
+        {
+            ViewModel.NewTabCommand.Execute(null);
+        }
+    }
+
+    private void Open_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        if (ViewModel.CanEdit)
+        {
+            ViewModel.OpenCommand.Execute(null);
+        }
+    }
+
+    private void Invoke(KeyboardAcceleratorInvokedEventArgs args, string action, bool allowed)
+    {
+        args.Handled = true;
+        if (allowed)
+        {
+            ViewModel.InvokeCommand.Execute(action);
+        }
+    }
+
     private async void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
         ViewModel.SetTheme(ActualTheme == ElementTheme.Dark);
-        if (!ViewModel.ShowsBrowser)
+        await ViewModel.InitializeAsync();
+        if (!ViewModel.ShowsBrowser || _closed)
         {
             return;
         }

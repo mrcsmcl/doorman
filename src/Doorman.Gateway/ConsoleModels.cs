@@ -16,6 +16,18 @@ public sealed record ConsoleRequest
     /// with <see cref="ConsoleService.RecordReveal"/> when the owner confirms it. Compared without case.
     /// </summary>
     public IReadOnlyCollection<string> RevealedColumns { get; init; } = [];
+
+    /// <summary>
+    /// Values for the statement's named parameters (<c>:name</c> / <c>@name</c>), by name without the prefix. The provider
+    /// binds them; they are never written into the SQL and never recorded.
+    /// </summary>
+    public IReadOnlyDictionary<string, object?> Parameters { get; init; } = new Dictionary<string, object?>();
+
+    /// <summary>
+    /// Rows to read per result set instead of the Console setting ("Buscar mais"), at most
+    /// <see cref="ConsoleService.MaxRowsCeiling"/>. Null: the setting.
+    /// </summary>
+    public int? MaxRows { get; init; }
 }
 
 /// <summary>The outcome of one Console execution, as the page shows it.</summary>
@@ -36,6 +48,21 @@ public sealed record ConsoleResult
 
     /// <summary>True when the request was treated as a write (anything but plain reads).</summary>
     public bool IsWrite { get; init; }
+
+    /// <summary>The plan, for <see cref="ConsoleService.ExplainAsync"/>: one column "PLAN", one line per row.</summary>
+    public QueryResult? Plan { get; init; }
+
+    /// <summary>For a database error: the 0-based index of the statement that failed, when the provider said.</summary>
+    public int? ErrorStatement { get; init; }
+
+    /// <summary>For a database error: the 1-based line within the failing statement, when the database said.</summary>
+    public int? ErrorLine { get; init; }
+
+    /// <summary>For a database error: the 1-based character within the failing statement, when the database said.</summary>
+    public int? ErrorPosition { get; init; }
+
+    /// <summary>Rows per result set this execution read at most (the setting or the request's override).</summary>
+    public int MaxRows { get; init; }
 
     public bool IsSuccess => Outcome == RequestOutcome.Executed;
 }

@@ -177,7 +177,17 @@ internal static class ExecutionRunner
         for (var index = 0; index < request.Statements.Count; index++)
         {
             var statement = request.Statements[index];
-            var result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+            StatementResult result;
+            try
+            {
+                result = await RunStatementAsync(connection, transaction, request, index, dialect, ct);
+            }
+            catch (DbException ex) when (DatabaseErrorData.Annotate(ex, index))
+            {
+                // Never reached: Annotate only records where the error happened and returns false.
+                throw;
+            }
+
             results.Add(result);
 
             if (!request.ReadOnly && CountsAsAffected(statement.Kind) && result.AffectedRows is { } affected)

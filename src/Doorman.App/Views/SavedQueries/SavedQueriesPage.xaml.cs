@@ -15,6 +15,7 @@ public sealed partial class SavedQueriesPage : Page
         ViewModel = App.Current.Services.Get<SavedQueriesViewModel>();
         ViewModel.EditRequested += (_, item) => _ = EditAsync(item);
         ViewModel.DeleteRequested += (_, item) => _ = DeleteAsync(item);
+        ViewModel.OpenInConsoleRequested += (_, item) => OpenInConsole(item);
         InitializeComponent();
     }
 
@@ -66,6 +67,18 @@ public sealed partial class SavedQueriesPage : Page
         {
             ViewModel.Save(item.Id, result);
         }
+    }
+
+    /// <summary>"Abrir no Console": a new Console tab with the query's SQL and connection.</summary>
+    private void OpenInConsole(SavedQueryItemViewModel item)
+    {
+        if (ViewModel.Find(item.Id) is not { } query)
+        {
+            return;
+        }
+
+        App.Current.Services.Get<ConsoleWorkspace>().RequestOpen(new ConsoleOpenRequest(query.Name, query.Sql, query.ConnectionId));
+        ShellPage.Current?.NavigateTo("Console");
     }
 
     private async Task DeleteAsync(SavedQueryItemViewModel item)

@@ -7,8 +7,18 @@
     xmlns:vm="using:Doorman.App.ViewModels"
     Background="Transparent">
 
-  <Grid Padding="{StaticResource PageContentPadding}" RowSpacing="12">
+  <Page.KeyboardAccelerators>
+    <KeyboardAccelerator Key="F5" Invoked="RunAll_Invoked" />
+    <KeyboardAccelerator Key="Enter" Modifiers="Control" Invoked="RunCurrent_Invoked" />
+    <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="Save_Invoked" />
+    <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="New_Invoked" />
+    <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="Open_Invoked" />
+  </Page.KeyboardAccelerators>
+
+  <Grid Padding="{StaticResource PageContentPadding}" RowSpacing="8">
     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
@@ -57,8 +67,61 @@
         IsClosable="False"
         IsOpen="{x:Bind ViewModel.IsProduction, Mode=OneWay}" />
 
-    <Border
+    <!-- Files, run and tools. The editor's own shortcuts (F5, Ctrl+Enter, Ctrl+S, Shift+Alt+F) do the same. -->
+    <CommandBar
         Grid.Row="2"
+        HorizontalAlignment="Left"
+        DefaultLabelPosition="Right"
+        IsDynamicOverflowEnabled="True"
+        Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}">
+      <AppBarButton x:Uid="/Console/CommandNew" Icon="Add" Command="{x:Bind ViewModel.NewTabCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandOpen" Icon="OpenFile" Command="{x:Bind ViewModel.OpenCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandSave" Icon="Save" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarSeparator />
+      <AppBarButton x:Uid="/Console/CommandRun" Icon="Play" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandRunCurrent" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run-current" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
+        <AppBarButton.Icon>
+          <FontIcon Glyph="&#xE768;" />
+        </AppBarButton.Icon>
+      </AppBarButton>
+      <AppBarButton x:Uid="/Console/CommandCancel" Icon="Stop" Command="{x:Bind ViewModel.CancelRunCommand}" IsEnabled="{x:Bind ViewModel.IsRunning, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandPlan" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="explain" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
+        <AppBarButton.Icon>
+          <FontIcon Glyph="&#xE9D9;" />
+        </AppBarButton.Icon>
+      </AppBarButton>
+      <CommandBar.SecondaryCommands>
+        <AppBarButton x:Uid="/Console/CommandSaveAs" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-as" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarButton x:Uid="/Console/CommandFormat" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="format" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarButton x:Uid="/Console/CommandSaveQuery" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-query" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      </CommandBar.SecondaryCommands>
+    </CommandBar>
+
+    <!-- Editor tabs: the text lives in the page's editor; "•" marks changes not saved -->
+    <TabView
+        Grid.Row="3"
+        x:Uid="/Console/Tabs"
+        TabItemsSource="{x:Bind ViewModel.Tabs}"
+        SelectedItem="{x:Bind ViewModel.SelectedTab, Mode=TwoWay}"
+        IsAddTabButtonVisible="False"
+        CanReorderTabs="False"
+        CanDragTabs="False"
+        TabWidthMode="SizeToContent"
+        TabCloseRequested="Tabs_TabCloseRequested"
+        Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}">
+      <TabView.TabItemTemplate>
+        <DataTemplate x:DataType="vm:ConsoleTabItem">
+          <TabViewItem Header="{x:Bind Header, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Location, Mode=OneWay}">
+            <TabViewItem.IconSource>
+              <FontIconSource Glyph="&#xE8A5;" />
+            </TabViewItem.IconSource>
+          </TabViewItem>
+        </DataTemplate>
+      </TabView.TabItemTemplate>
+    </TabView>
+
+    <Border
+        Grid.Row="4"
         CornerRadius="{StaticResource CardCornerRadius}"
         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
         BorderThickness="1"

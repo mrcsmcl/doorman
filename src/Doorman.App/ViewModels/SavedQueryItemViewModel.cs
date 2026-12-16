@@ -79,5 +79,8 @@ public sealed partial class SavedQueryItemViewModel : ObservableObject
     private void Edit() => _owner.RequestEdit(this);
 
     [RelayCommand]
+    private void OpenInConsole() => _owner.RequestOpenInConsole(this);
+
+    [RelayCommand]
     private void Delete() => _owner.RequestDelete(this);
 }
