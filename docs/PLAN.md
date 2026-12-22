@@ -455,8 +455,8 @@ Fonte de SQL: Cascadia Mono.
    esquemas, tabelas bloqueadas, aprovações e limite de pedidos não se aplicam). O analisador do dialeto da conexão
    decide: só leituras simples → usuário principal em transação somente leitura; qualquer outra coisa (inclusive o
    que o analisador recusaria mas o provedor roda) → gravação numa transação, com o usuário de gravação se houver.
-   Sem instrução reconhecida → `ParseError`; `COMMIT`/`ROLLBACK`/`SET`... → `StatementNotAllowed` (transações
-   manuais ficam para a 4.3). Gravação em conexão de **produção** só roda depois do "sim" do confirmador (diálogo com o
+   Sem instrução reconhecida → `ParseError`; `COMMIT`/`ROLLBACK`/`SET`... → `StatementNotAllowed` (a
+   mensagem aponta os botões do modo Manual). Gravação em conexão de **produção** só roda depois do "sim" do confirmador (diálogo com o
    SQL); "não" não roda nada (`Denied`/`ApprovalDenied`). Limites das Configurações → Console (padrão 1.000 linhas e
    60 s), sem limite de linhas afetadas. Máscara por coluna e por conteúdo como para as IAs, menos as colunas
    reveladas (`RevealedColumns`; cada **Revelar** vai para o histórico com `console_reveal` e só o nome da coluna).
@@ -501,6 +501,23 @@ Fonte de SQL: Cascadia Mono.
    como INSERT** (seleção ou tudo) usa literais, sem colunas geradas, mascaradas, LOB ou binárias. Mensagens da
    ponte: `result-edit`, `edit-invalid`, `edit-saved` (app → página); `edit-save` (em partes, com token), `reveal`,
    `copy-insert` (página → app).
+   **Transações (4.3)**: seletor **Automático** (padrão ao abrir a tela: cada execução grava) ou **Manual**. Há no
+   máximo uma transação aberta, para o Console inteiro (uma segunda poderia esperar para sempre pela primeira). No
+   Manual, leituras antes da primeira gravação rodam como no Automático (usuário principal, somente leitura). A
+   primeira gravação (inclusive salvar a grade) abre a transação, com o usuário de gravação se houver; daí em diante
+   tudo nessa conexão, leituras também, roda nela com esse usuário, e as Mensagens dizem isso. A estrutura para editar
+   a grade e o **Plano** continuam em conexão própria, como usuário principal; com DDL pendente são recusados. Gravar
+   em outra conexão com a transação aberta: recusado. **Commit** e **Rollback** só ficam ligados com transação aberta,
+   com o tempo ao lado; aos 5 min (`LongTransactionAfter`), aviso. Em produção cada gravação confirma antes de rodar;
+   o Commit não pergunta. Cada execução roda depois de um savepoint: erro, cancelamento ou grade que não afetou
+   exatamente 1 linha desfaz só ela. Estado incerto (conexão caiu, código que encerrou a transação) nunca grava: tudo
+   é desfeito e a tela mostra que acabou. SQL Server: `XACT_ABORT OFF`; transação condenada (3998) acaba. PostgreSQL: o
+   savepoint tira a transação do estado abortado. Oracle: DDL faz commit, então roda sozinha e, com transação aberta,
+   só depois de "Commit e executar" (commit explícito e DDL à parte). Trocar de conexão ou voltar ao Automático,
+   fechar a aba que participou, sair da tela, fechar ou esconder a janela, atualizar e bloquear o cofre perguntam
+   Commit/Rollback/Cancelar. Bloqueio do cofre sem resposta em 30 s (`AnswerTimeout`): Rollback; no automático não há
+   Cancelar. Queda do app: o banco desfaz. Histórico: `console_commit` e `console_rollback`, sem SQL nem valores. Um
+   banco novo entra implementando `ITransactionalDatabaseProvider` (Core) com um `TransactionDialect` (Providers).
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).

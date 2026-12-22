@@ -12,6 +12,7 @@ public partial class App : Application
 {
     private DispatcherQueue? _dispatcher;
     private bool _shuttingDown;
+    private bool _askingToQuit;
 
     public App()
     {
@@ -114,12 +115,34 @@ public partial class App : Application
         Window.Activate();
     }
 
-    /// <summary>Stops the MCP server, releases resources and ends the process ("Sair").</summary>
-    public async Task ShutdownAsync()
+    /// <summary>
+    /// Stops the MCP server, releases resources and ends the process ("Sair"). With a transaction open in the Console it asks
+    /// first, and <paramref name="canCancel"/> says whether the owner may stay.
+    /// </summary>
+    public async Task ShutdownAsync(bool canCancel = true)
     {
-        if (_shuttingDown)
+        if (_shuttingDown || _askingToQuit)
         {
             return;
+        }
+
+        var console = Services.Get<ConsoleService>();
+        if (console.Transaction is not null)
+        {
+            _askingToQuit = true;
+            try
+            {
+                // "Sair" in the tray menu may come with the window hidden: the question needs it.
+                ShowWindow();
+                if (!await console.LeaveAsync(canCancel ? ConsoleTransactionCause.AppClose : ConsoleTransactionCause.AppUpdate))
+                {
+                    return;
+                }
+            }
+            finally
+            {
+                _askingToQuit = false;
+            }
         }
 
         _shuttingDown = true;

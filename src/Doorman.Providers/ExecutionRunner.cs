@@ -159,12 +159,17 @@ internal static class ExecutionRunner
         }
     }
 
-    private static async Task<IReadOnlyList<StatementResult>> RunStatementsAsync(
+    /// <summary>
+    /// The statement loop, inside a transaction the caller ends. <paramref name="beforeEach"/> is called before every statement
+    /// (<see cref="ManualTransaction"/> stops there when the transaction is gone).
+    /// </summary>
+    internal static async Task<IReadOnlyList<StatementResult>> RunStatementsAsync(
         DbConnection connection,
         DbTransaction transaction,
         ExecutionRequest request,
         ExecutionDialect dialect,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action? beforeEach = null)
     {
         var results = new List<StatementResult>(request.Statements.Count);
 
@@ -176,6 +181,7 @@ internal static class ExecutionRunner
         long totalAffected = 0;
         for (var index = 0; index < request.Statements.Count; index++)
         {
+            beforeEach?.Invoke();
             var statement = request.Statements[index];
             StatementResult result;
             try

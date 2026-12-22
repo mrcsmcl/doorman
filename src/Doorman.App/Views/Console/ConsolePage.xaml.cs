@@ -13,7 +13,7 @@ using Microsoft.UI.Xaml.Navigation;
 namespace Doorman.App.Views;
 
 /// <summary>
-/// Console (phases 4.0 to 4.2): connection picker, production banner, toolbar, editor tabs and the WebView2 with the local
+/// Console (phases 4.0 to 4.3): connection picker, production banner, toolbar, editor tabs and the WebView2 with the local
 /// page (editor and results). The browser is set up by <see cref="ConsoleWebView"/>; messages go both ways through the view
 /// model, which validates them. This page shows the Console's dialogs.
 /// </summary>

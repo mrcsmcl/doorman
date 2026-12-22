@@ -15,7 +15,8 @@ using Microsoft.Extensions.Logging;
 /// (column patterns and value kinds), except the columns the owner revealed. Limits come from the Console settings,
 /// not from the connection. Every execution goes to the history with <see cref="RequestOrigin.Console"/>, the SQL and the
 /// database error encrypted, never values. Public methods never throw, except <see cref="OperationCanceledException"/>
-/// for a token cancelled before any work started.
+/// for a token cancelled before any work started. In the manual mode, writes go to a transaction that stays open (see
+/// ConsoleService.Transactions.cs).
 /// </summary>
 public sealed partial class ConsoleService
 {
@@ -61,7 +62,8 @@ public sealed partial class ConsoleService
         IConsoleWriteConfirmer confirmer,
         ConsoleServiceOptions options,
         TimeProvider timeProvider,
-        ILogger<ConsoleService> logger)
+        ILogger<ConsoleService> logger,
+        IConsoleTransactionPrompt? transactionPrompt = null)
     {
         ArgumentNullException.ThrowIfNull(vault);
         ArgumentNullException.ThrowIfNull(connections);
@@ -84,6 +86,8 @@ public sealed partial class ConsoleService
         _options = options;
         _clock = timeProvider;
         _logger = logger;
+        _prompt = transactionPrompt;
+        _vault.StateChanged += OnVaultStateChanged;
     }
 
     /// <summary>The client every Console request is recorded under.</summary>
@@ -140,6 +144,19 @@ public sealed partial class ConsoleService
             var readOnly = analysis.IsReadOnly;
             isWrite = !readOnly;
 
+            var (route, refusal) = RouteFor(profile, request.Manual, readOnly);
+            if (refusal != ConsoleTransactionNote.None)
+            {
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.StatementNotAllowed, isWrite, note: refusal);
+            }
+
+            var commitsByItself = route is not null && CommitsByItself(profile, analysis.Statements);
+            if (commitsByItself && analysis.Statements.Any(statement => statement.Kind != StatementKind.Ddl))
+            {
+                // Mixed with other statements, part would be committed and part pending.
+                return Fail(trace, RequestOutcome.Blocked, BlockReason.DdlMustBeAlone, isWrite);
+            }
+
             if (isWrite && profile.Environment == EnvironmentKind.Production)
             {
                 var confirmation = new ConsoleWriteConfirmation
@@ -153,6 +170,18 @@ public sealed partial class ConsoleService
                 {
                     return Fail(trace, RequestOutcome.Denied, BlockReason.ApprovalDenied, isWrite);
                 }
+            }
+
+            if (commitsByItself)
+            {
+                // The engine would commit what is pending anyway: the owner agrees first, then it is an explicit commit and the
+                // DDL runs on its own, so the state is always known.
+                if (route!.Joined is { } pending && !await CommitForDdlAsync(pending, cancellationToken).ConfigureAwait(false))
+                {
+                    return Fail(trace, RequestOutcome.Denied, BlockReason.ApprovalDenied, isWrite);
+                }
+
+                route = null;
             }
 
             var settings = _settings.Load();
@@ -172,15 +201,28 @@ public sealed partial class ConsoleService
                 MaxAffectedRows = int.MaxValue,
             };
 
-            var (result, failure, place) = await RunAsync(
-                profile,
-                ConnectionCredentials.For(profile, readOnly),
-                timeoutSeconds,
-                (provider, target, password, token) => provider.ExecuteAsync(target, password, execution, token),
-                cancellationToken).ConfigureAwait(false);
+            ExecutionResult? result;
+            Denial? failure;
+            ErrorPlace place;
+            var note = ConsoleTransactionNote.None;
+            if (route is null)
+            {
+                (result, failure, place) = await RunAsync(
+                    profile,
+                    ConnectionCredentials.For(profile, readOnly),
+                    timeoutSeconds,
+                    (provider, target, password, token) => provider.ExecuteAsync(target, password, execution, token),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                var ran = await RunInTransactionAsync(profile, route, execution, accept: null, cancellationToken).ConfigureAwait(false);
+                (result, failure, place, note) = (ran.Run?.Result, ran.Failure, ran.Place, ran.Note);
+            }
+
             if (failure is not null || result is null)
             {
-                return Failed(trace, failure, place, isWrite);
+                return Failed(trace, failure, place, isWrite) with { InTransaction = route?.Joined is not null, Transaction = note };
             }
 
             var masked = Mask(profile, result, request.RevealedColumns);
@@ -190,7 +232,7 @@ public sealed partial class ConsoleService
                 .ToArray();
             trace.AffectedRows = affected.Length > 0 ? affected.Sum() : null;
             trace.Complete(RequestOutcome.Executed);
-            return new ConsoleResult { Outcome = RequestOutcome.Executed, Execution = masked, IsWrite = isWrite, MaxRows = maxRows };
+            return new ConsoleResult { Outcome = RequestOutcome.Executed, Execution = masked, IsWrite = isWrite, MaxRows = maxRows, InTransaction = route is not null, Transaction = note };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -240,6 +282,12 @@ public sealed partial class ConsoleService
             if (analysis.Statements.Count != 1 || !analysis.IsReadOnly)
             {
                 return Fail(trace, RequestOutcome.Blocked, BlockReason.RunQueryRequiresSingleSelect, isWrite: !analysis.IsReadOnly);
+            }
+
+            if (StructureChangedIn(profile.Id))
+            {
+                return Fail(
+                    trace, RequestOutcome.Blocked, BlockReason.StatementNotAllowed, isWrite: false, note: ConsoleTransactionNote.StructureChanged);
             }
 
             var statement = analysis.Statements[0];
@@ -306,12 +354,19 @@ public sealed partial class ConsoleService
     {
         var password = target.UseWallet || target.EncryptedPassword is null ? null : _vault.Decrypt(target.EncryptedPassword);
         var provider = _providers.Get(profile.Kind);
+        return await GuardAsync(profile, timeoutSeconds, token => call(provider, target, password, token), callerToken).ConfigureAwait(false);
+    }
 
+    /// <summary>Runs a provider call with the Console timeout and turns its exceptions into what the page and the history show.</summary>
+    private async Task<(T? Value, Denial? Failure, ErrorPlace Place)> GuardAsync<T>(
+        ConnectionProfile profile, int timeoutSeconds, Func<CancellationToken, Task<T>> call, CancellationToken callerToken)
+        where T : class
+    {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(timeoutSeconds + CancelGraceSeconds), _clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(callerToken, timeout.Token);
         try
         {
-            return (await call(provider, target, password, linked.Token).ConfigureAwait(false), null, default);
+            return (await call(linked.Token).ConfigureAwait(false), null, default);
         }
         catch (OperationCanceledException) when (!callerToken.IsCancellationRequested && timeout.IsCancellationRequested)
         {
@@ -394,9 +449,14 @@ public sealed partial class ConsoleService
     /// analyzer message (it may quote the SQL).
     /// </summary>
     private static ConsoleResult Fail(
-        RequestTrace trace, RequestOutcome outcome, BlockReason reason, bool isWrite, string? shownDetail = null)
+        RequestTrace trace,
+        RequestOutcome outcome,
+        BlockReason reason,
+        bool isWrite,
+        string? shownDetail = null,
+        ConsoleTransactionNote note = ConsoleTransactionNote.None)
     {
         trace.Complete(outcome, reason);
-        return new ConsoleResult { Outcome = outcome, Reason = reason, Detail = shownDetail, IsWrite = isWrite };
+        return new ConsoleResult { Outcome = outcome, Reason = reason, Detail = shownDetail, IsWrite = isWrite, Transaction = note };
     }
 }

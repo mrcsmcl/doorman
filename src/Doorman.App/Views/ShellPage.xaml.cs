@@ -1,5 +1,6 @@
 using Doorman.App.ViewModels;
 using Doorman.App.Services;
+using Doorman.Gateway;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -80,6 +81,12 @@ public sealed partial class ShellPage : Page
             return;
         }
 
+        // Installing closes the app: a transaction open in the Console is resolved before, while staying is still possible.
+        if (!await App.Current.Services.Get<ConsoleService>().LeaveAsync(ConsoleTransactionCause.AppClose))
+        {
+            return;
+        }
+
         var dialog = new UpdateDialog(new UpdateDialogViewModel(App.Current.Services.Get<UpdateService>(), release), XamlRoot);
         await dialog.ShowThemedAsync();
     }
@@ -94,6 +101,36 @@ public sealed partial class ShellPage : Page
 
     private void Navigate(string tag)
     {
+        if (ContentFrame.Content is ConsolePage { ViewModel.HasTransaction: true } console && Pages[tag] != typeof(ConsolePage))
+        {
+            _ = LeaveConsoleAsync(console, tag);
+            return;
+        }
+
+        Open(tag);
+    }
+
+    /// <summary>The Console has a transaction open: the owner resolves it before another screen opens, or stays.</summary>
+    private async Task LeaveConsoleAsync(ConsolePage console, string tag)
+    {
+        var left = await console.ViewModel.LeaveAsync(ConsoleTransactionCause.PageClose);
+        if (!ReferenceEquals(ContentFrame.Content, console))
+        {
+            return;
+        }
+
+        if (left)
+        {
+            Open(tag);
+        }
+        else
+        {
+            SelectMenuItem("Console");
+        }
+    }
+
+    private void Open(string tag)
+    {
         var pageType = Pages[tag];
         if (ContentFrame.SourcePageType != pageType)
         {
@@ -101,7 +138,11 @@ public sealed partial class ShellPage : Page
         }
 
         ViewModel.ShowPage(tag);
+        SelectMenuItem(tag);
+    }
 
+    private void SelectMenuItem(string tag)
+    {
         var item = Nav.MenuItems.Concat(Nav.FooterMenuItems)
             .OfType<NavigationViewItem>()
             .FirstOrDefault(i => i.Tag as string == tag);

@@ -62,6 +62,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private readonly ISettingsStore _settings;
     private readonly IVault _vault;
+    private readonly VaultLocker _locker;
     private readonly IMcpServer _server;
     private readonly IHistoryRepository _history;
     private readonly IEventLog _events;
@@ -80,6 +81,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public SettingsViewModel(
         ISettingsStore settings,
         IVault vault,
+        VaultLocker locker,
         IMcpServer server,
         IHistoryRepository history,
         IEventLog events,
@@ -92,6 +94,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         _settings = settings;
         _vault = vault;
+        _locker = locker;
         _server = server;
         _history = history;
         _events = events;
@@ -731,7 +734,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _vault.Lock();
+        _ = _locker.LockAsync(automatic: false);
     }
 
     [RelayCommand]

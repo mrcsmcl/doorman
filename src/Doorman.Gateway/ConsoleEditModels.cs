@@ -41,6 +41,9 @@ public enum ConsoleEditRefusal
 
     /// <summary>The table could not be described (database error, timeout).</summary>
     MetadataFailed,
+
+    /// <summary>The open manual transaction changed the structure: reading the catalog from another connection would wait for it.</summary>
+    StructureChanged,
 }
 
 /// <summary>How the grid edits a column's values and the app binds them.</summary>
@@ -235,6 +238,11 @@ public sealed record ConsoleSaveResult
 
     /// <summary>Rows the failing statement affected, when it ran but did not affect exactly one.</summary>
     public int? FailedRows { get; init; }
+
+    /// <summary>Saved in the manual transaction (pending until its commit), or failed there, undoing only these changes.</summary>
+    public bool InTransaction { get; init; }
+
+    public ConsoleTransactionNote Transaction { get; init; }
 
     public bool IsSuccess => Outcome == RequestOutcome.Executed;
 }
