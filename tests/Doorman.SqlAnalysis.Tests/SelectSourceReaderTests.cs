@@ -13,6 +13,11 @@ public sealed class SelectSourceReaderTests
     [InlineData(DatabaseKind.SqlServer, "SELECT ID FROM CLIENTES c OPTION (RECOMPILE)", "CLIENTES")]
     [InlineData(DatabaseKind.PostgreSql, "SELECT id, nome FROM \"Vendas\".\"Clientes\" AS c WHERE id IN (SELECT cliente_id FROM pedidos) LIMIT 10", "\"Vendas\".\"Clientes\"")]
     [InlineData(DatabaseKind.Oracle, "SELECT ID FROM CLIENTES FETCH FIRST 10 ROWS ONLY", "CLIENTES")]
+    [InlineData(DatabaseKind.Oracle, "SELECT ID FROM A START WITH ID IN (1, 2) CONNECT BY PRIOR ID = PAI ORDER SIBLINGS BY ID, PAI", "A")]
+    [InlineData(DatabaseKind.SqlServer, "SELECT ID FROM A WHERE X IS DISTINCT FROM Y AND Z IS NOT DISTINCT FROM 1 ORDER BY ID, X", "A")]
+    [InlineData(DatabaseKind.SqlServer, "SELECT ID FROM A WHERE ID IN (SELECT ID FROM B start, C)", "A")]
+    [InlineData(DatabaseKind.PostgreSql, "SELECT id FROM a WHERE x IS DISTINCT FROM y ORDER BY id, x LIMIT 10 OFFSET 5", "a")]
+    [InlineData(DatabaseKind.MySql, "SELECT id FROM a ORDER BY id, x LIMIT 10, 5", "a")]
     public void Reads_one_table(DatabaseKind dialect, string sql, string table)
     {
         var source = SelectSourceReader.Read(sql, dialect);
@@ -50,6 +55,12 @@ public sealed class SelectSourceReaderTests
     [InlineData(DatabaseKind.Oracle, "SELECT * FROM A a LEFT OUTER JOIN B b ON a.ID = b.ID", SelectSourceRefusal.Join)]
     [InlineData(DatabaseKind.SqlServer, "SELECT * FROM A CROSS APPLY F(A.ID)", SelectSourceRefusal.Join)]
     [InlineData(DatabaseKind.Oracle, "SELECT * FROM A, B WHERE A.ID = B.ID", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.SqlServer, "SELECT * FROM B start, SECRET", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.SqlServer, "SELECT * FROM B limit, SECRET", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.SqlServer, "SELECT * FROM B start JOIN SECRET ON 1 = 1", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.Oracle, "SELECT * FROM B offset, SECRET", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.PostgreSql, "SELECT * FROM b start, secret", SelectSourceRefusal.MultipleTables)]
+    [InlineData(DatabaseKind.MySql, "SELECT * FROM b start, secret", SelectSourceRefusal.MultipleTables)]
     [InlineData(DatabaseKind.Oracle, "SELECT TIPO, COUNT(*) FROM A GROUP BY TIPO", SelectSourceRefusal.GroupBy)]
     [InlineData(DatabaseKind.PostgreSql, "SELECT id FROM a HAVING count(*) > 1", SelectSourceRefusal.GroupBy)]
     [InlineData(DatabaseKind.Oracle, "SELECT DISTINCT TIPO FROM A", SelectSourceRefusal.Distinct)]

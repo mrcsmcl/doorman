@@ -177,7 +177,7 @@ desligado) e **Pedir aprovação** (padrão ao ligar: marcado).
 | `Delete` | Excluir registros | DELETE |
 | `Merge` | Mesclar registros | MERGE |
 | `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server e do PostgreSQL (no MySQL é recusado) |
-| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL`; no PostgreSQL `DO`, e no PostgreSQL e no MySQL chamada de função que não está na lista das embutidas |
+| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL`; no PostgreSQL `DO`, e no PostgreSQL e no MySQL chamada de função que não está na lista das embutidas; no Oracle e no SQL Server, funções que alcançam dados por texto (seção 9) |
 | `MultipleStatements` | Várias instruções por chamada | Mais de uma instrução no mesmo `sql` |
 | `RowLocking` | Travar registros | `SELECT ... FOR UPDATE` (no PostgreSQL também `FOR NO KEY UPDATE`/`SHARE`/`KEY SHARE` e `pg_advisory_*`; no MySQL também `FOR SHARE`, `LOCK IN SHARE MODE` e `GET_LOCK`), dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
 | `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE`; no PostgreSQL `dblink*` e FDW (`SERVER`, `FOREIGN TABLE`, `USER MAPPING`, `IMPORT FOREIGN SCHEMA`); no MySQL tabela `FEDERATED`/`CONNECTION` e `SERVER` |
@@ -267,7 +267,9 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 6. Limite de pedidos por minuto (janela deslizante de 60 s, por conexão) → `RateLimited`
 7. SQL analisado sem erro → `ParseError` / `StatementNotAllowed`
 8. `run_query` só aceita um único SELECT de leitura → `RunQueryRequiresSingleSelect`
-9. Esquemas permitidos e tabelas bloqueadas → `SchemaNotAllowed` / `TableBlocked`
+9. Esquemas permitidos e tabelas bloqueadas → `SchemaNotAllowed` / `TableBlocked`. Regra com esquema (`VENDAS.SEGREDO`, ou
+   `BANCO.VENDAS.SEGREDO`) barra também o nome sem ele (`SEGREDO`, `BANCO..SEGREDO`): a parte que falta pode ser aquela, e a
+   recusa pede o nome completo. Outro esquema escrito (`RH.SEGREDO`) passa. `VENDAS.*` barra todo nome sem esquema, menos `DUAL`
 10. DDL sozinha → `DdlMustBeAlone`
 11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
 12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`. Uma liberação ativa que cobre o pedido (seção 7)
@@ -334,8 +336,24 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
   sem `EXPLAIN FORMAT=TREE`, o plano vem do `EXPLAIN` comum.
 - **Objetos referenciados:** identificadores depois de `FROM`, `JOIN`, `INTO`, `UPDATE`,
   `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e todos os itens das listas com vírgula no `FROM` (também depois
-  de subconsulta, função ou `TABLESAMPLE`); sem nomes de CTE (no lugar delas, as tabelas de dentro).
+  de subconsulta, função ou `TABLESAMPLE`) e as junções entre parênteses, em qualquer nível. Um nome de CTE só some da
+  lista onde o servidor usa a CTE (`CteScopes`: escopo, ordem na lista, `RECURSIVE`, autorreferência); fora dali, ou com
+  esquema, é a tabela. Só palavra reservada do banco termina a lista (`FROM a start, b` no SQL Server tem duas tabelas).
+  O que não for entendido numa posição de `FROM`/`JOIN` recusa o comando (`StatementNotAllowed`).
   Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas, minúsculas para PostgreSQL, como escrito no MySQL).
+- **Funções que alcançam dados por texto** são código, e um SELECT com elas deixa de ser leitura. Oracle (`OracleFunctions`):
+  `PACOTE.F(...)` e `ESQUEMA.F(...)` fora da lista das inofensivas (um sinônimo pode dar qualquer nome ao `DBMS_XMLGEN`);
+  sem ponto, só as embutidas perigosas (`DBURITYPE`, `BFILENAME`, `EXTERNAL`...), o XQuery que chama `collection`, `doc` ou
+  `view`, e função direto no `FROM` (macro SQL, polimórfica; os nomes passados a ela são listados). Chamada sem argumento
+  nunca é código. Função do usuário sem ponto continua leitura, como uma view. SQL Server (`SqlServerFunctions`):
+  histograma de estatística, log de transações, índice de texto, descrição de consulta em texto e leitura de arquivos.
+- **Mesma divisão do servidor:** SQL Server aninha `/* */`, termina `--` em CR, lê `0x1JOIN` como `0x1 JOIN`, aceita
+  `db..t`, `..t` e nome com espaço no fim ou letras de largura inteira. São recusados: `U&"..."` (PostgreSQL), número colado
+  a palavra quando é ambíguo e CR solto em `--` (Oracle), caractere de controle fora de texto e mais de 500 parênteses
+  aninhados.
+- **Comando colado sem `;`** (SQL Server): depois de um SELECT ou de uma gravação, `DBCC`, `WAITFOR`, `BACKUP`, `KILL`,
+  `RECONFIGURE` e afins, e `SET` depois de um SELECT, são recusados, como já eram `EXEC` e as gravações.
+- **Gravação dentro do `FROM`** (SQL Server, `FROM (DELETE t OUTPUT ...) d`): código, e exige também a permissão dela.
 - **Tabela gravada:** sempre na lista. SQL Server: lida da palavra principal (`INSERT` sem `INTO`, `TOP (n)
   [PERCENT]`, `MERGE` sem `INTO`); alias de `UPDATE`/`DELETE` vira a tabela do `FROM` do mesmo nível só quando é
   certo (senão o nome fica como escrito); alvo que é CTE vale pelas tabelas dela; lote procedural também lista o

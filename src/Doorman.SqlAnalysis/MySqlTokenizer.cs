@@ -70,6 +70,9 @@ internal static class MySqlTokenizer
                     tokens.Add(Make(TokenKind.Semicolon, sql, i, ++i, depth));
                     continue;
 
+                case '(' when depth == SqlTokenizer.MaxDepth:
+                    throw new SqlSyntaxException("Too many nested parentheses.");
+
                 case '(':
                     tokens.Add(Make(TokenKind.Punctuation, sql, i, ++i, depth++));
                     continue;

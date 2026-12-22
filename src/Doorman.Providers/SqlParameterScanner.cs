@@ -99,7 +99,11 @@ public static partial class SqlParameterScanner
 
             if (c == '-' && i + 1 < n && sql[i + 1] == '-')
             {
-                i = SkipLine(sql, i);
+                i = SkipLine(sql, i, kind);
+            }
+            else if (c == '/' && i + 1 < n && sql[i + 1] == '*' && kind == DatabaseKind.SqlServer)
+            {
+                i = SkipNestedComment(sql, i);
             }
             else if (c == '/' && i + 1 < n && sql[i + 1] == '*')
             {
@@ -383,9 +387,10 @@ public static partial class SqlParameterScanner
 
     private static bool IsNameChar(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '#' || c == '$';
 
-    private static int SkipLine(string sql, int index)
+    /// <summary>Skips a line comment; SQL Server ends it at CR as well as at LF.</summary>
+    private static int SkipLine(string sql, int index, DatabaseKind kind)
     {
-        var end = sql.IndexOf('\n', index);
+        var end = kind == DatabaseKind.SqlServer ? sql.IndexOfAny(['\n', '\r'], index) : sql.IndexOf('\n', index);
         return end < 0 ? sql.Length : end + 1;
     }
 
