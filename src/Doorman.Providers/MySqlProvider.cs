@@ -28,9 +28,16 @@ public sealed partial class MySqlProvider : IDatabaseProvider
 
     /// <summary>
     /// START TRANSACTION READ ONLY ends the (still empty) transaction the driver has just opened; the driver's rollback
-    /// then ends this one.
+    /// then ends this one. It does not stop DDL by itself: see <see cref="ReadOnlySessionStatement"/>.
     /// </summary>
     internal const string ReadOnlyStatement = "START TRANSACTION READ ONLY";
+
+    /// <summary>
+    /// Run on every connection opened to read. DDL commits the open transaction before the server checks whether it is
+    /// read-only, and what follows takes the mode of the session: with this one it is refused too. The driver resets the
+    /// session before the connection is reused, so a later write does not inherit it.
+    /// </summary>
+    internal const string ReadOnlySessionStatement = "SET SESSION TRANSACTION READ ONLY";
 
     private static readonly ExecutionDialect Dialect = new(
         ReadOnlyStatement: ReadOnlyStatement,
@@ -147,7 +154,7 @@ public sealed partial class MySqlProvider : IDatabaseProvider
     public async Task<string> TestConnectionAsync(
         ConnectionProfile profile, string? password, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
         return connection.ServerVersion;
     }
 
@@ -156,8 +163,8 @@ public sealed partial class MySqlProvider : IDatabaseProvider
         ConnectionProfile profile, string? password, ExecutionRequest request, CancellationToken cancellationToken)
     {
         ExecutionRunner.Validate(request);
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
-        await RequireTransactionalTargetsAsync(connection, request, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, request.ReadOnly, cancellationToken);
+        await RequireTransactionalTargetsAsync(connection, null, request, cancellationToken);
         return await ExecutionRunner.RunAsync(connection, request, Dialect, cancellationToken);
     }
 
@@ -168,8 +175,8 @@ public sealed partial class MySqlProvider : IDatabaseProvider
     {
         ExecutionRunner.ValidateWriteOnly(request);
         ArgumentNullException.ThrowIfNull(confirm);
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
-        await RequireTransactionalTargetsAsync(connection, request, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: false, cancellationToken);
+        await RequireTransactionalTargetsAsync(connection, null, request, cancellationToken);
         return await ExecutionRunner.RunWithConfirmationAsync(connection, request, Dialect, confirm, cancellationToken);
     }
 
@@ -179,7 +186,7 @@ public sealed partial class MySqlProvider : IDatabaseProvider
     /// the engine of its tables, so a write through one is not checked.
     /// </summary>
     private static async Task RequireTransactionalTargetsAsync(
-        MySqlConnection connection, ExecutionRequest request, CancellationToken cancellationToken)
+        DbConnection connection, DbTransaction? transaction, ExecutionRequest request, CancellationToken cancellationToken)
     {
         if (request.ReadOnly)
         {
@@ -215,7 +222,8 @@ public sealed partial class MySqlProvider : IDatabaseProvider
                 [("@schema", table.Schema), ("@name", table.Name)],
                 r => r.GetString(0),
                 cancellationToken,
-                PrepareCommand);
+                PrepareCommand,
+                transaction);
             if (engines.Count > 0)
             {
                 throw new MySqlRefusalException(
@@ -228,13 +236,18 @@ public sealed partial class MySqlProvider : IDatabaseProvider
     private static void PrepareCommand(DbCommand command) => command.Prepare();
 
     private async Task<MySqlConnection> OpenAsync(
-        ConnectionProfile profile, string? password, CancellationToken cancellationToken)
+        ConnectionProfile profile, string? password, bool readOnly, CancellationToken cancellationToken)
     {
         var connection = new MySqlConnection(BuildConnectionString(profile, password));
         try
         {
             await connection.OpenAsync(cancellationToken);
             await ExecuteSetupAsync(connection, null, SessionStatement, ConnectTimeoutSeconds, cancellationToken);
+            if (readOnly)
+            {
+                await ExecuteSetupAsync(connection, null, ReadOnlySessionStatement, ConnectTimeoutSeconds, cancellationToken);
+            }
+
             return connection;
         }
         catch

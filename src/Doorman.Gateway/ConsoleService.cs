@@ -222,7 +222,7 @@ public sealed partial class ConsoleService
 
             if (failure is not null || result is null)
             {
-                return Failed(trace, failure, place, isWrite) with { InTransaction = route?.Joined is not null, Transaction = note };
+                return Failed(trace, failure, place, isWrite) with { InTransaction = route?.Joined is not null || note == ConsoleTransactionNote.Ended, Transaction = note };
             }
 
             var masked = Mask(profile, result, request.RevealedColumns);

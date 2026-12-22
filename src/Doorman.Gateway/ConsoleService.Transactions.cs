@@ -389,7 +389,8 @@ public sealed partial class ConsoleService : IAsyncDisposable
 
     /// <summary>
     /// Runs the request inside the manual transaction, opening it when the route says so. When the run that opened it fails,
-    /// nothing is pending and it is closed again, without a word. Holds the gate all along.
+    /// nothing is pending and it is closed again, without a word, unless the database had already ended it: code that committed
+    /// before failing left something behind. Holds the gate all along.
     /// </summary>
     private async Task<TransactionRunResult> RunInTransactionAsync(
         ConnectionProfile profile,
@@ -458,7 +459,7 @@ public sealed partial class ConsoleService : IAsyncDisposable
 
             if (done is null || !done.Accepted)
             {
-                if (opened)
+                if (opened && open.Session.IsOpen)
                 {
                     await open.Session.RollbackAsync().ConfigureAwait(false);
                     Forget(open);

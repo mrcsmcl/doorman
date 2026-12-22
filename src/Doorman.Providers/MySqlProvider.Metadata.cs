@@ -73,7 +73,7 @@ public sealed partial class MySqlProvider
             throw new ArgumentOutOfRangeException(nameof(maxResults), "maxResults must be at least 1.");
         }
 
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
         return await MetadataQuery.ListAsync(
             connection,
             ListTablesSql,
@@ -88,7 +88,7 @@ public sealed partial class MySqlProvider
         ConnectionProfile profile, string? password, string table, CancellationToken cancellationToken)
     {
         var name = TableNameParser.Parse(table, DatabaseKind.MySql);
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
 
         var found = await MetadataQuery.ListAsync(
             connection,
@@ -154,7 +154,7 @@ public sealed partial class MySqlProvider
     public async Task<PrivilegeReport> CheckPrivilegesAsync(
         ConnectionProfile profile, string? password, CancellationToken cancellationToken)
     {
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
         var grants = await MetadataQuery.ListAsync(
             connection, "SHOW GRANTS", [], r => r.GetString(0), cancellationToken);
         var findings = grants.Select(WritePrivileges).OfType<string>().Distinct(StringComparer.Ordinal).ToList();

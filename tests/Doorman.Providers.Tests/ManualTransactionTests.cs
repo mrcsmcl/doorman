@@ -10,7 +10,7 @@ namespace Doorman.Providers.Tests;
 /// What a manual transaction sends to Oracle and PostgreSQL, and what it concludes from the answers, on a scripted connection
 /// (the SQL Server side runs on a real server in the integration tests).
 /// </summary>
-public sealed class ManualTransactionTests
+public sealed partial class ManualTransactionTests
 {
     private const string Save = "SAVEPOINT doorman_run";
     private const string Restore = "ROLLBACK TO SAVEPOINT doorman_run";
@@ -187,6 +187,9 @@ public sealed class ManualTransactionTests
         /// <summary>Called when a statement of a request (not one of the transaction's own) runs.</summary>
         public Action<string>? OnRun { get; set; }
 
+        /// <summary>The rows a query returns; none by default.</summary>
+        public Func<string, DataTable> Rows { get; init; } = _ => new DataTable();
+
         [AllowNull]
         public override string ConnectionString { get; set; } = "";
 
@@ -262,6 +265,9 @@ public sealed class ManualTransactionTests
 
     private sealed class ScriptedCommand(ScriptedConnection connection) : DbCommand
     {
+        /// <summary>Only a place to keep the parameters.</summary>
+        private readonly Microsoft.Data.SqlClient.SqlCommand _holder = new();
+
         [AllowNull]
         public override string CommandText { get; set; } = "";
 
@@ -275,7 +281,7 @@ public sealed class ManualTransactionTests
 
         protected override DbConnection? DbConnection { get; set; } = connection;
 
-        protected override DbParameterCollection DbParameterCollection => throw new NotSupportedException();
+        protected override DbParameterCollection DbParameterCollection => _holder.Parameters;
 
         protected override DbTransaction? DbTransaction { get; set; }
 
@@ -295,12 +301,12 @@ public sealed class ManualTransactionTests
         {
         }
 
-        protected override DbParameter CreateDbParameter() => throw new NotSupportedException();
+        protected override DbParameter CreateDbParameter() => _holder.CreateParameter();
 
         protected override DbDataReader ExecuteDbDataReader(CommandBehavior behavior)
         {
             connection.Run(CommandText);
-            return new DataTable().CreateDataReader();
+            return connection.Rows(CommandText).CreateDataReader();
         }
     }
 }

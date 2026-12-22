@@ -95,8 +95,14 @@ internal sealed class ManualTransaction : IDatabaseTransaction
         try
         {
             // Never read-only here: SET TRANSACTION READ ONLY would hit the open transaction.
+            var writable = request with { ReadOnly = false };
+            if (_statements.BeforeRequest is { } prepare)
+            {
+                await prepare(_connection, _transaction, writable, cancellationToken);
+            }
+
             var results = await ExecutionRunner.RunStatementsAsync(
-                _connection, _transaction, request with { ReadOnly = false }, _dialect, cancellationToken, ThrowIfEnded);
+                _connection, _transaction, writable, _dialect, cancellationToken, ThrowIfEnded);
             executed = new ExecutionResult { Statements = results };
         }
         catch (Exception)
@@ -134,11 +140,13 @@ internal sealed class ManualTransaction : IDatabaseTransaction
             }
             catch (Exception)
             {
+                // The mark went with the transaction (code that committed, in MySQL), or the connection is gone.
                 await EndAsync();
+                return new DatabaseTransactionRun(executed, Accepted: accept is null);
             }
         }
 
-        return new DatabaseTransactionRun(executed, Accepted: IsOpen);
+        return new DatabaseTransactionRun(executed, Accepted: true);
     }
 
     /// <inheritdoc />
@@ -336,7 +344,8 @@ internal sealed class ManualTransaction : IDatabaseTransaction
     private static bool IsTimeout(Exception exception) =>
         exception is TimeoutException
         || exception.InnerException is TimeoutException
-        || exception is Microsoft.Data.SqlClient.SqlException { Number: -2 };
+        || exception is Microsoft.Data.SqlClient.SqlException { Number: -2 }
+        || MySqlProvider.IsInterrupted(exception);
 
     private async Task<string?> IdentityAsync() =>
         _statements.IdentityQuery is { } query && await ScalarAsync(query) is { } value and not DBNull

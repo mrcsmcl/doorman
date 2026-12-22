@@ -197,7 +197,7 @@ public sealed partial class ConsoleService
                 var ran = await RunInTransactionAsync(profile, route, request, OneRowEach, cancellationToken).ConfigureAwait(false);
                 (result, failure, place, note) = (ran.Run?.Result, ran.Failure, ran.Place, ran.Note);
                 saved = ran.Run?.Accepted == true && note != ConsoleTransactionNote.Ended;
-                inTransaction = saved || route.Joined is not null;
+                inTransaction = saved || route.Joined is not null || note == ConsoleTransactionNote.Ended;
             }
 
             if (failure is not null || result is null)

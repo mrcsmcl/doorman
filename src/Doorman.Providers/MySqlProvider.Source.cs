@@ -36,7 +36,7 @@ public sealed partial class MySqlProvider
             throw new ArgumentOutOfRangeException(nameof(limit), "limit must be at least 1.");
         }
 
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
         return await MetadataQuery.ListAsync(
             connection,
             FindColumnsSql,
@@ -55,7 +55,7 @@ public sealed partial class MySqlProvider
         ConnectionProfile profile, string? password, string objectName, CancellationToken cancellationToken)
     {
         var name = TableNameParser.Parse(objectName, DatabaseKind.MySql);
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using var connection = await OpenAsync(profile, password, readOnly: true, cancellationToken);
         foreach (var (type, sql, definitionColumn) in SourceTypes)
         {
             var found = await MetadataQuery.ListAsync(

@@ -548,7 +548,7 @@
     <value>A conexão caiu durante o commit. Confira se os dados foram gravados.</value>
   </data>
   <data name="LogTxEnded" xml:space="preserve">
-    <value>A transação acabou: foi encerrada pelo banco ou a conexão caiu. Confira os dados.</value>
+    <value>A transação acabou: o banco a encerrou (com commit ou rollback) ou a conexão caiu. Confira os dados.</value>
   </data>
   <data name="LogTxRestarted" xml:space="preserve">
     <value>O código executado encerrou a transação anterior. Confira os dados; o que veio depois continua pendente.</value>
