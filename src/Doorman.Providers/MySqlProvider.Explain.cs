@@ -19,7 +19,7 @@ public sealed partial class MySqlProvider
     };
 
     /// <summary>
-    /// Plans the statement without running it, inside a transaction that is rolled back: read-only except for INSERT, UPDATE
+    /// Plans the statement without running it, inside a transaction that is rolled back: read-only (the session too) except for INSERT, UPDATE
     /// and DELETE, whose tables the server may refuse to open for a plan in a read-only one.
     /// </summary>
     /// <inheritdoc />
@@ -127,11 +127,12 @@ public sealed partial class MySqlProvider
         // EXPLAIN has no parameters to bind; Rewrite refuses a @name and a second statement.
         var (text, _) = MySqlStatements.Rewrite(statement.Text, new Dictionary<string, object?>());
 
-        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        var readOnly = statement.Kind is not (StatementKind.Insert or StatementKind.Update or StatementKind.Delete);
+        await using var connection = await OpenAsync(profile, password, readOnly, cancellationToken);
         await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
         try
         {
-            if (statement.Kind is not (StatementKind.Insert or StatementKind.Update or StatementKind.Delete))
+            if (readOnly)
             {
                 await ExecuteSetupAsync(connection, transaction, ReadOnlyStatement, timeoutSeconds, cancellationToken);
             }

@@ -53,18 +53,63 @@ public sealed class MySqlProviderTests
     }
 
     [MySqlFact]
-    public async Task A_write_or_ddl_in_a_read_only_transaction_is_refused_by_the_server()
+    public async Task An_insert_in_a_read_only_request_is_refused_by_the_server()
     {
         await using var db = await TempMySqlDatabase.CreateAsync();
 
-        var insert = await Assert.ThrowsAsync<MySqlException>(
+        var error = await Assert.ThrowsAsync<MySqlException>(
             () => ExecuteAsync(db, true, Statement("INSERT INTO items VALUES (10, 'x')", StatementKind.Insert, "items")));
-        var ddl = await Assert.ThrowsAsync<MySqlException>(
-            () => ExecuteAsync(db, true, Statement("DROP TABLE items", StatementKind.Ddl, "items")));
 
-        Assert.Equal(1792, insert.Number);
-        Assert.Equal(1792, ddl.Number);
+        Assert.Equal(1792, error.Number);
         Assert.Equal("3", await db.ScalarAsync("SELECT COUNT(*) FROM items"));
+    }
+
+    [MySqlFact]
+    public async Task Ddl_in_a_read_only_request_is_refused_by_the_server()
+    {
+        await using var db = await TempMySqlDatabase.CreateAsync();
+
+        var error = await Record.ExceptionAsync(() => ExecuteAsync(db, true, Statement("DROP TABLE items", StatementKind.Ddl, "items")));
+
+        Assert.Equal("1", await db.ScalarAsync(
+            "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items'"));
+        Assert.Equal(1792, Assert.IsType<MySqlException>(error).Number);
+    }
+
+    [MySqlFact]
+    public async Task A_connection_reused_after_a_read_can_write_and_after_a_write_cannot()
+    {
+        await using var db = await TempMySqlDatabase.CreateAsync();
+        var profile = Profile(db);
+        profile = profile with { ExtraOptions = profile.ExtraOptions + ";Maximum Pool Size=1" }; // always the same connection
+        Task<ExecutionResult> RunAsync(bool readOnly, params SqlStatement[] statements) => Provider.ExecuteAsync(
+            profile, Password, new ExecutionRequest { ReadOnly = readOnly, Statements = statements, MaxAffectedRows = 10 }, CancellationToken.None);
+        var id = Statement("SELECT CONNECTION_ID()", StatementKind.Select);
+
+        var read = await RunAsync(true, id);
+        var write = await RunAsync(false, id, Statement("UPDATE items SET name = 'x' WHERE id = 1", StatementKind.Update, "items"));
+        await Provider.DescribeTableAsync(profile, Password, "items", CancellationToken.None);
+        await using (var transaction = await Provider.BeginTransactionAsync(profile, Password, CancellationToken.None))
+        {
+            await transaction.ExecuteAsync(
+                new ExecutionRequest { Statements = [Statement("UPDATE items SET name = 'y' WHERE id = 2", StatementKind.Update, "items")], MaxAffectedRows = 10 },
+                null,
+                CancellationToken.None);
+            var inside = await transaction.ExecuteAsync(
+                new ExecutionRequest { ReadOnly = true, Statements = [Statement("SELECT name FROM items WHERE id = 2", StatementKind.Select)] },
+                null,
+                CancellationToken.None);
+            Assert.Equal("y", inside.Result.Statements[0].Result!.Rows[0][0]);
+            await transaction.CommitAsync();
+        }
+
+        var error = await Assert.ThrowsAsync<MySqlException>(
+            () => RunAsync(true, Statement("INSERT INTO items VALUES (10, 'z')", StatementKind.Insert, "items")));
+
+        Assert.Equal(read.Statements[0].Result!.Rows[0][0], write.Statements[0].Result!.Rows[0][0]);
+        Assert.True(write.Committed);
+        Assert.Equal(1792, error.Number);
+        Assert.Equal("x,y,c", await db.ScalarAsync("SELECT GROUP_CONCAT(name ORDER BY id) FROM items"));
     }
 
     [MySqlFact]

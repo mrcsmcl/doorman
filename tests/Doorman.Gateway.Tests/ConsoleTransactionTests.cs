@@ -366,6 +366,37 @@ public sealed class ConsoleTransactionTests
     }
 
     [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task A_first_run_that_ended_its_own_transaction_is_not_reported_as_undone(bool fails, bool cancelled)
+    {
+        // A MySQL procedure that commits, then fails, succeeds or is cancelled.
+        var fx = new Fixture();
+        using var cts = new CancellationTokenSource();
+        fx.Provider.OnRun = (transaction, _, token) =>
+        {
+            transaction.Lose();
+            if (cancelled)
+            {
+                cts.Cancel();
+                token.ThrowIfCancellationRequested();
+            }
+
+            return fails ? throw new FakeDbException("x") : Task.FromResult(new ExecutionResult());
+        };
+
+        var result = await fx.Run(fx.Add(), UpdateSql, token: cts.Token);
+
+        Assert.Equal(!fails, result.IsSuccess);
+        Assert.Equal(ConsoleTransactionNote.Ended, result.Transaction);
+        Assert.True(result.InTransaction);
+        Assert.Null(fx.Service.Transaction);
+        var end = Assert.Single(fx.Ends);
+        Assert.Equal((ConsoleTransactionOutcome.Unknown, ConsoleTransactionCause.Database), (end.Outcome, end.Cause));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task A_failed_commit_says_whether_the_outcome_is_known(bool refused)
@@ -582,6 +613,49 @@ public sealed class ConsoleTransactionTests
         fx.Provider.DdlCommits = true;
         fx.Prompt.DdlAnswer = false;
         fx.Analyzer.Register(sql, new SqlAnalyzer().Analyze(sql, DatabaseKind.Oracle));
+        var profile = await fx.OpenAsync();
+
+        var result = await fx.Run(profile, sql);
+
+        Assert.False(result.IsSuccess);
+        Assert.True(fx.Prompt.DdlAsked == 1 || result.Reason is BlockReason.StatementNotAllowed or BlockReason.ParseError, result.Reason.ToString());
+        Assert.Equal([UpdateSql], fx.Transaction.Pending);
+        Assert.NotNull(fx.Service.Transaction);
+    }
+
+    [Theory]
+    [InlineData("CREATE TABLE t (a INT)")]
+    [InlineData("CREATE TEMPORARY TABLE t (a INT)")]
+    [InlineData("CREATE TABLE t AS SELECT * FROM u")]
+    [InlineData("ALTER TABLE t ADD c INT")]
+    [InlineData("DROP TABLE t")]
+    [InlineData("TRUNCATE t")]
+    [InlineData("RENAME TABLE t TO u")]
+    [InlineData("CREATE INDEX i ON t (a)")]
+    [InlineData("GRANT SELECT ON t TO u")]
+    [InlineData("REVOKE SELECT ON t FROM u")]
+    [InlineData("CREATE USER u")]
+    [InlineData("ALTER USER u ACCOUNT LOCK")]
+    [InlineData("SET PASSWORD = 'x'")]
+    [InlineData("ANALYZE TABLE t")]
+    [InlineData("OPTIMIZE TABLE t")]
+    [InlineData("REPAIR TABLE t")]
+    [InlineData("CHECK TABLE t")]
+    [InlineData("CACHE INDEX t IN c")]
+    [InlineData("FLUSH TABLES")]
+    [InlineData("RESET MASTER")]
+    [InlineData("INSTALL PLUGIN p SONAME 'x'")]
+    [InlineData("LOCK TABLES t WRITE")]
+    [InlineData("UNLOCK TABLES")]
+    [InlineData("START TRANSACTION")]
+    [InlineData("SET autocommit = 1")]
+    [InlineData("LOAD DATA INFILE 'x' INTO TABLE t")]
+    public async Task MySql_statements_that_commit_never_join_the_transaction(string sql)
+    {
+        var fx = new Fixture();
+        fx.Provider.DdlCommits = true;
+        fx.Prompt.DdlAnswer = false;
+        fx.Analyzer.Register(sql, new SqlAnalyzer().Analyze(sql, DatabaseKind.MySql));
         var profile = await fx.OpenAsync();
 
         var result = await fx.Run(profile, sql);

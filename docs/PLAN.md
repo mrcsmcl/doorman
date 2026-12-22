@@ -183,7 +183,8 @@ desligado) e **Pedir aprovação** (padrão ao ligar: marcado).
 
 Regras de execução:
 
-- **Uma chamada = uma transação.** Leitura: Oracle e PostgreSQL `SET TRANSACTION READ ONLY` + rollback; MySQL `START TRANSACTION READ ONLY` + rollback;
+- **Uma chamada = uma transação.** Leitura: Oracle e PostgreSQL `SET TRANSACTION READ ONLY` + rollback; MySQL `START TRANSACTION READ ONLY` + rollback, numa
+  sessão também somente leitura (a DDL faz commit antes da checagem, então só a transação não a barra);
   SQL Server transação + rollback. Escrita: transação; commit só se tudo deu certo.
 - **Máx. de linhas afetadas** (regra da conexão, padrão 100): somando as instruções, se passar,
   rollback de tudo e recusa com `AffectedRowsLimitExceeded`.
@@ -521,7 +522,10 @@ Fonte de SQL: Cascadia Mono.
    exatamente 1 linha desfaz só ela. Estado incerto (conexão caiu, código que encerrou a transação) nunca grava: tudo
    é desfeito e a tela mostra que acabou. SQL Server: `XACT_ABORT OFF`; transação condenada (3998) acaba. PostgreSQL: o
    savepoint tira a transação do estado abortado. Oracle: DDL faz commit, então roda sozinha e, com transação aberta,
-   só depois de "Commit e executar" (commit explícito e DDL à parte). Trocar de conexão ou voltar ao Automático,
+   só depois de "Commit e executar" (commit explícito e DDL à parte). MySQL: DDL como no Oracle; deadlock ou
+   procedure com commit leva o savepoint junto, e a falta dele encerra a transação como resultado desconhecido (nunca
+   "desfeita"); espera por trava esgotada desfaz só a execução. Com `autocommit` desligado, o que rodou depois do fim é
+   desfeito. Trocar de conexão ou voltar ao Automático,
    fechar a aba que participou, sair da tela, fechar ou esconder a janela, atualizar e bloquear o cofre perguntam
    Commit/Rollback/Cancelar. Bloqueio do cofre sem resposta em 30 s (`AnswerTimeout`): Rollback; no automático não há
    Cancelar. Queda do app: o banco desfaz. Histórico: `console_commit` e `console_rollback`, sem SQL nem valores. Um

@@ -1,3 +1,6 @@
+using System.Data.Common;
+using Doorman.Core;
+
 namespace Doorman.Providers;
 
 /// <summary>
@@ -16,7 +19,12 @@ namespace Doorman.Providers;
 /// <param name="BeforeCommit">Run right before the commit; null when not needed.</param>
 /// <param name="Savepoint">Marks the start of a request.</param>
 /// <param name="Restore">Undoes everything after the mark.</param>
-/// <param name="Release">Forgets the mark; null when a new one simply replaces it.</param>
+/// <param name="Release">
+/// Forgets the mark; null when a new one simply replaces it. Failing means the transaction it was in is over.
+/// </param>
+/// <param name="BeforeRequest">
+/// Run after the mark, before the statements of each request; throwing refuses the request. Null when not needed.
+/// </param>
 internal sealed record TransactionDialect(
     string StateQuery,
     string? Setup = null,
@@ -24,4 +32,5 @@ internal sealed record TransactionDialect(
     string? BeforeCommit = null,
     string Savepoint = "SAVEPOINT doorman_run",
     string Restore = "ROLLBACK TO SAVEPOINT doorman_run",
-    string? Release = null);
+    string? Release = null,
+    Func<DbConnection, DbTransaction, ExecutionRequest, CancellationToken, Task>? BeforeRequest = null);

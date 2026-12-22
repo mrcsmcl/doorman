@@ -15,9 +15,10 @@ internal static class MetadataQuery
         IReadOnlyList<(string Name, object? Value)> parameters,
         Func<DbDataReader, T> map,
         CancellationToken ct,
-        Action<DbCommand>? configure = null)
+        Action<DbCommand>? configure = null,
+        DbTransaction? transaction = null)
     {
-        using DbCommand command = CreateCommand(connection, sql, parameters);
+        using DbCommand command = CreateCommand(connection, sql, parameters, transaction);
         configure?.Invoke(command);
         using var registration = DbCommands.CancelOnCancellation(command, ct);
         using DbDataReader reader = await command.ExecuteReaderAsync(ct);
@@ -44,9 +45,12 @@ internal static class MetadataQuery
     }
 
     private static DbCommand CreateCommand(
-        DbConnection connection, string sql, IReadOnlyList<(string Name, object? Value)> parameters)
+        DbConnection connection,
+        string sql,
+        IReadOnlyList<(string Name, object? Value)> parameters,
+        DbTransaction? transaction = null)
     {
-        DbCommand command = DbCommands.Create(connection, sql, TimeoutSeconds);
+        DbCommand command = DbCommands.Create(connection, sql, TimeoutSeconds, transaction);
         foreach (var (name, value) in parameters)
         {
             DbCommands.AddParameter(command, name, value ?? DBNull.Value);
