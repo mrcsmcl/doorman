@@ -14,12 +14,40 @@
       IsSettingsVisible="False"
       ItemInvoked="NavigationView_ItemInvoked">
 
+    <!-- Day to day, SQL, and what the AI may reach. -->
     <NavigationView.MenuItems>
       <NavigationViewItem x:Uid="/Shell/NavDashboard" Tag="Dashboard">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE80F;" />
         </NavigationViewItem.Icon>
       </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavActivity" Tag="Activity">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE9D9;" />
+        </NavigationViewItem.Icon>
+        <NavigationViewItem.InfoBadge>
+          <InfoBadge
+              Value="{x:Bind ViewModel.Status.PendingApprovals, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Status.HasPendingApprovals), Mode=OneWay}" />
+        </NavigationViewItem.InfoBadge>
+      </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavHistory" Tag="History">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE81C;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
+      <NavigationViewItemSeparator />
+      <NavigationViewItem x:Uid="/Shell/NavConsole" Tag="Console">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE756;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
+      <NavigationViewItem x:Uid="/Shell/NavSavedQueries" Tag="SavedQueries">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="&#xE8F1;" />
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
+      <NavigationViewItemSeparator />
       <NavigationViewItem x:Uid="/Shell/NavConnections" Tag="Connections">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE968;" />
@@ -33,31 +61,6 @@
       <NavigationViewItem x:Uid="/Shell/NavClients" Tag="Clients">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="&#xE77B;" />
-        </NavigationViewItem.Icon>
-      </NavigationViewItem>
-      <NavigationViewItem x:Uid="/Shell/NavActivity" Tag="Activity">
-        <NavigationViewItem.Icon>
-          <FontIcon Glyph="&#xE9D9;" />
-        </NavigationViewItem.Icon>
-        <NavigationViewItem.InfoBadge>
-          <InfoBadge
-              Value="{x:Bind ViewModel.Status.PendingApprovals, Mode=OneWay}"
-              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Status.HasPendingApprovals), Mode=OneWay}" />
-        </NavigationViewItem.InfoBadge>
-      </NavigationViewItem>
-      <NavigationViewItem x:Uid="/Shell/NavSavedQueries" Tag="SavedQueries">
-        <NavigationViewItem.Icon>
-          <FontIcon Glyph="&#xE8F1;" />
-        </NavigationViewItem.Icon>
-      </NavigationViewItem>
-      <NavigationViewItem x:Uid="/Shell/NavConsole" Tag="Console">
-        <NavigationViewItem.Icon>
-          <FontIcon Glyph="&#xE756;" />
-        </NavigationViewItem.Icon>
-      </NavigationViewItem>
-      <NavigationViewItem x:Uid="/Shell/NavHistory" Tag="History">
-        <NavigationViewItem.Icon>
-          <FontIcon Glyph="&#xE81C;" />
         </NavigationViewItem.Icon>
       </NavigationViewItem>
     </NavigationView.MenuItems>
@@ -78,9 +81,14 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <Grid Padding="{StaticResource PageHeaderPadding}" ColumnSpacing="8">
+      <Grid x:Name="Header" Padding="{StaticResource PageHeaderPadding}" ColumnSpacing="8" SizeChanged="Header_SizeChanged">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
@@ -89,16 +97,23 @@
             Grid.Column="0"
             Text="{x:Bind ViewModel.PageTitle, Mode=OneWay}"
             Style="{StaticResource TitleTextBlockStyle}"
+            TextWrapping="NoWrap"
+            TextTrimming="CharacterEllipsis"
             VerticalAlignment="Center" />
 
+        <!-- The buttons of the page on screen (PageHeader.Actions); under the title when the window is narrow. -->
+        <StackPanel x:Name="PageActions" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Visibility="Collapsed">
+          <ContentPresenter x:Name="PageActionsHost" SizeChanged="PageActionsHost_SizeChanged" />
+          <Border x:Name="PageActionsDivider" Width="1" Height="20" Margin="12,0,4,0" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+        </StackPanel>
+
         <Button
-            Grid.Column="1"
+            Grid.Column="2"
             Content="{x:Bind ViewModel.Status.PauseText, Mode=OneWay}"
             Command="{x:Bind ViewModel.Status.TogglePauseCommand}" />
 
         <Button
-            Grid.Column="2"
-           
+            Grid.Column="3"
             Command="{x:Bind ViewModel.Status.LockCommand}">
           <Button.Content>
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -116,6 +131,7 @@
           Severity="Informational"
           IsClosable="True"
           IsOpen="{x:Bind ViewModel.IsUpdateBarOpen, Mode=OneWay}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsUpdateBarOpen), Mode=OneWay}"
           Message="{x:Bind ViewModel.UpdateBarText, Mode=OneWay}"
           CloseButtonClick="UpdateBar_CloseButtonClick">
         <InfoBar.ActionButton>
@@ -130,11 +146,12 @@
           Severity="Error"
           IsClosable="True"
           IsOpen="{x:Bind ViewModel.IsBackupFailureOpen, Mode=OneWay}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsBackupFailureOpen), Mode=OneWay}"
           Message="{x:Bind ViewModel.BackupFailureText, Mode=OneWay}"
           CloseButtonClick="BackupFailureBar_CloseButtonClick" />
 
       <!-- Pages slide in with the standard Fluent entrance. -->
-      <Frame x:Name="ContentFrame" Grid.Row="3">
+      <Frame x:Name="ContentFrame" Grid.Row="3" Navigated="ContentFrame_Navigated">
         <Frame.ContentTransitions>
           <TransitionCollection>
             <NavigationThemeTransition>

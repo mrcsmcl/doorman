@@ -11,6 +11,10 @@ public static class ViewHelpers
 
     public static Visibility ToInverseVisibility(bool visible) => visible ? Visibility.Collapsed : Visibility.Visible;
 
+    /// <summary>Visible when none of them is true: the empty state of a page with several sections.</summary>
+    public static Visibility ToVisibilityWhenNone(bool first, bool second, bool third, bool fourth) =>
+        ToVisibility(!(first || second || third || fourth));
+
     /// <summary>Theme-aware status color (green, amber, gray, red) for the status dot.</summary>
     public static Brush StatusBrush(AppStatusKind kind)
     {

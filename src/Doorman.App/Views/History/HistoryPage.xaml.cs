@@ -61,6 +61,12 @@ public sealed partial class HistoryPage : Page
         }
     }
 
+    private void CloseDetail_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.SelectedEntry = null;
+        EntriesList.Focus(FocusState.Programmatic);
+    }
+
     private async void Export_Click(object sender, RoutedEventArgs e)
     {
         var (fileName, content) = await ViewModel.BuildExportAsync();

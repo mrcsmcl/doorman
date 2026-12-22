@@ -3,6 +3,7 @@ using Doorman.App.Services;
 using Doorman.Gateway;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 
 namespace Doorman.App.Views;
 
@@ -90,6 +91,32 @@ public sealed partial class ShellPage : Page
         var dialog = new UpdateDialog(new UpdateDialogViewModel(App.Current.Services.Get<UpdateService>(), release), XamlRoot);
         await dialog.ShowThemedAsync();
     }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        var actions = e.Content is Page page ? PageHeader.GetActions(page) : null;
+        PageActionsHost.Content = actions;
+        PageActions.Visibility = ViewHelpers.ToVisibility(actions is not null);
+    }
+
+    /// <summary>Below this the title, the page buttons and the two global buttons do not fit in one row.</summary>
+    private const double OneRowHeaderWidth = 860;
+
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var oneRow = e.NewSize.Width >= OneRowHeaderWidth;
+        Grid.SetRow(PageActions, oneRow ? 0 : 1);
+        Grid.SetColumn(PageActions, oneRow ? 1 : 0);
+        Grid.SetColumnSpan(PageActions, oneRow ? 1 : 4);
+        PageActions.Margin = new Thickness(0, oneRow ? 0 : 12, 0, 0);
+        ShowActionsDivider();
+    }
+
+    private void PageActionsHost_SizeChanged(object sender, SizeChangedEventArgs e) => ShowActionsDivider();
+
+    /// <summary>Between the page's buttons and the global ones: only in one row, and not while the page hides its buttons.</summary>
+    private void ShowActionsDivider() =>
+        PageActionsDivider.Visibility = ViewHelpers.ToVisibility(Grid.GetRow(PageActions) == 0 && PageActionsHost.ActualWidth > 0);
 
     private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {

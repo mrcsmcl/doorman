@@ -130,4 +130,10 @@
   <data name="NoteMultiple" xml:space="preserve">
     <value>Tudo numa transação.</value>
   </data>
+  <data name="SectionRead.Text" xml:space="preserve">
+    <value>Leitura</value>
+  </data>
+  <data name="SectionWrite.Text" xml:space="preserve">
+    <value>Gravação e código</value>
+  </data>
 </root>

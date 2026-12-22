@@ -8,6 +8,13 @@
     xmlns:shared="using:Doorman.App.Views.Shared"
     Background="Transparent">
 
+  <local:PageHeader.Actions>
+    <Button
+        x:Uid="/Clients/NewClient"
+        Style="{StaticResource AccentButtonStyle}"
+        Click="NewClient_Click" />
+  </local:PageHeader.Actions>
+
   <Page.Resources>
     <DataTemplate x:Key="ClientCardTemplate" x:DataType="vm:ClientItemViewModel">
       <Border Style="{StaticResource CardBorderStyle}">
@@ -62,7 +69,7 @@
             <TextBlock
                 Text="{x:Bind LastSeenText, Mode=OneWay}"
                 Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock
                 Text="{x:Bind ConnectionsText, Mode=OneWay}"
                 Style="{StaticResource CaptionTextBlockStyle}"
@@ -78,10 +85,11 @@
               VerticalAlignment="Center">
             <ToggleSwitch
                 x:Uid="/Clients/ActiveSwitch"
+                MinWidth="112"
                 IsOn="{x:Bind IsEnabled, Mode=OneWay}"
                 Toggled="ActiveSwitch_Toggled" />
 
-            <Button Padding="10,6">
+            <Button x:Uid="/Connections/MoreButton" Padding="10,6">
               <FontIcon Glyph="&#xE712;" FontSize="14" />
               <Button.Flyout>
                 <MenuFlyout>
@@ -140,14 +148,6 @@
           Severity="Warning"
           IsClosable="False"
           IsOpen="{x:Bind ViewModel.ShowTokenWarning, Mode=OneWay}" />
-
-      <Grid>
-        <Button
-            x:Uid="/Clients/NewClient"
-            HorizontalAlignment="Right"
-            Style="{StaticResource AccentButtonStyle}"
-            Click="NewClient_Click" />
-      </Grid>
 
       <!-- Empty state -->
       <StackPanel

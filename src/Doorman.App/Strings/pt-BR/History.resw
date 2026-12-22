@@ -29,7 +29,6 @@
   <data name="LabelAffected.Text" xml:space="preserve"><value>Linhas alteradas</value></data>
   <data name="LabelReason.Text" xml:space="preserve"><value>Motivo</value></data>
   <data name="LabelReasonDetail.Text" xml:space="preserve"><value>Detalhe</value></data>
-  <data name="DetailEmpty.Text" xml:space="preserve"><value>Selecione um pedido.</value></data>
   <data name="ColTime.Text" xml:space="preserve"><value>Data e hora</value></data>
   <data name="ColOutcome.Text" xml:space="preserve"><value>Situação</value></data>
   <data name="ColClient.Text" xml:space="preserve"><value>Cliente</value></data>
@@ -83,4 +82,10 @@
   <data name="CsvSent" xml:space="preserve"><value>Caracteres enviados</value></data>
   <data name="CsvReceived" xml:space="preserve"><value>Caracteres recebidos</value></data>
   <data name="CsvCost" xml:space="preserve"><value>Custo estimado (US$)</value></data>
+  <data name="CloseDetail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Fechar</value>
+  </data>
+  <data name="CloseDetail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Fechar o detalhe</value>
+  </data>
 </root>

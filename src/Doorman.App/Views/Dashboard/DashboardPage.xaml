@@ -363,7 +363,7 @@
               </StackPanel>
             </Button>
 
-            <Button x:Name="Kpi3" Grid.Column="2" Style="{StaticResource CardButtonStyle}" Click="Kpi_Click">
+            <Button x:Name="Kpi3" x:Uid="/Dashboard/KpiBlockedTile" Grid.Column="2" Style="{StaticResource CardButtonStyle}" Click="Kpi_Click">
               <StackPanel Spacing="4">
                 <Grid Width="28" Height="28" HorizontalAlignment="Left">
                   <Ellipse Fill="{ThemeResource DoormanCautionBrush}" Opacity="0.16" />
@@ -374,7 +374,7 @@
               </StackPanel>
             </Button>
 
-            <Button x:Name="Kpi4" Grid.Column="3" Style="{StaticResource CardButtonStyle}" Click="Kpi_Click">
+            <Button x:Name="Kpi4" x:Uid="/Dashboard/KpiDeniedTile" Grid.Column="3" Style="{StaticResource CardButtonStyle}" Click="Kpi_Click">
               <StackPanel Spacing="4">
                 <Grid Width="28" Height="28" HorizontalAlignment="Left">
                   <Ellipse Fill="{ThemeResource DoormanCautionBrush}" Opacity="0.16" />
