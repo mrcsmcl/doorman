@@ -66,4 +66,10 @@
   <data name="SlowestEmpty.Text" xml:space="preserve"><value>Nenhum pedido executado hoje.</value></data>
   <data name="BlockedByClientTitle.Text" xml:space="preserve"><value>Bloqueios por cliente</value></data>
   <data name="BlockedByClientEmpty.Text" xml:space="preserve"><value>Nenhum bloqueio hoje.</value></data>
+  <data name="KpiBlockedTile.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Barradas por uma regra do Doorman.</value>
+  </data>
+  <data name="KpiDeniedTile.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve">
+    <value>Você negou ou não respondeu a tempo.</value>
+  </data>
 </root>

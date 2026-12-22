@@ -14,6 +14,41 @@
     <KeyboardAccelerator Key="Escape" Invoked="Escape_Invoked" />
   </Page.KeyboardAccelerators>
 
+  <local:PageHeader.Actions>
+    <StackPanel
+        Orientation="Horizontal"
+        Spacing="8"
+        VerticalAlignment="Center"
+        Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
+      <Button
+          x:Name="SelectButton"
+          x:Uid="/Connections/SelectButton"
+          Command="{x:Bind ViewModel.StartSelectionCommand}"
+          Click="Select_Click" />
+      <DropDownButton x:Uid="/Connections/ExportButton">
+        <DropDownButton.Flyout>
+          <MenuFlyout Placement="Bottom">
+            <MenuFlyoutItem x:Uid="/Connections/ExportMenuDoorman" Click="Export_Click" />
+            <MenuFlyoutItem x:Uid="/Connections/ExportMenuJson" Click="ExportJson_Click" />
+          </MenuFlyout>
+        </DropDownButton.Flyout>
+      </DropDownButton>
+      <DropDownButton x:Uid="/Connections/ImportButton">
+        <DropDownButton.Flyout>
+          <MenuFlyout Placement="Bottom">
+            <MenuFlyoutItem x:Uid="/Connections/ImportMenuDoorman" Click="ImportDoorman_Click" />
+            <MenuFlyoutItem x:Uid="/Connections/ImportMenuTns" Click="ImportTns_Click" />
+            <MenuFlyoutItem x:Uid="/Connections/ImportMenuJson" Click="ImportJson_Click" />
+          </MenuFlyout>
+        </DropDownButton.Flyout>
+      </DropDownButton>
+      <Button
+          x:Uid="/Connections/NewConnection"
+          Style="{StaticResource AccentButtonStyle}"
+          Click="NewConnection_Click" />
+    </StackPanel>
+  </local:PageHeader.Actions>
+
   <Page.Resources>
     <DataTemplate x:Key="ConnectionCardTemplate" x:DataType="vm:ConnectionItemViewModel">
       <Border Style="{StaticResource CardBorderStyle}">
@@ -74,12 +109,12 @@
             <TextBlock
                 Text="{x:Bind LastUsedText, Mode=OneWay}"
                 Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             <TextBlock
                 Text="{x:Bind StatusText, Mode=OneWay}"
                 Style="{StaticResource CaptionTextBlockStyle}"
                 Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                Visibility="{x:Bind local:ViewHelpers.ToVisibility(IsActive), Mode=OneWay}" />
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(HasExpiry), Mode=OneWay}" />
 
             <!-- Connection test: running, then the result; the full error is in the tooltip -->
             <Grid
@@ -125,6 +160,7 @@
               Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(IsSelectionMode), Mode=OneWay}">
             <ToggleSwitch
                 x:Uid="/Connections/ActiveSwitch"
+                MinWidth="112"
                 IsOn="{x:Bind IsActive, Mode=OneWay}"
                 Toggled="ActiveSwitch_Toggled" />
 
@@ -234,46 +270,10 @@
         </TransitionCollection>
       </StackPanel.ChildrenTransitions>
 
-      <!-- Top buttons; in selection mode the selection bar takes their place -->
-      <Grid MinHeight="40">
-        <StackPanel
-            Orientation="Horizontal"
-            Spacing="8"
-            HorizontalAlignment="Right"
-            VerticalAlignment="Center"
-            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
-          <Button
-              x:Name="SelectButton"
-              x:Uid="/Connections/SelectButton"
-              Command="{x:Bind ViewModel.StartSelectionCommand}"
-              Click="Select_Click" />
-          <DropDownButton x:Uid="/Connections/ExportButton">
-            <DropDownButton.Flyout>
-              <MenuFlyout Placement="Bottom">
-                <MenuFlyoutItem x:Uid="/Connections/ExportMenuDoorman" Click="Export_Click" />
-                <MenuFlyoutItem x:Uid="/Connections/ExportMenuJson" Click="ExportJson_Click" />
-              </MenuFlyout>
-            </DropDownButton.Flyout>
-          </DropDownButton>
-          <DropDownButton x:Uid="/Connections/ImportButton">
-            <DropDownButton.Flyout>
-              <MenuFlyout Placement="Bottom">
-                <MenuFlyoutItem x:Uid="/Connections/ImportMenuDoorman" Click="ImportDoorman_Click" />
-                <MenuFlyoutItem x:Uid="/Connections/ImportMenuTns" Click="ImportTns_Click" />
-                <MenuFlyoutItem x:Uid="/Connections/ImportMenuJson" Click="ImportJson_Click" />
-              </MenuFlyout>
-            </DropDownButton.Flyout>
-          </DropDownButton>
-          <Button
-              x:Uid="/Connections/NewConnection"
-              Style="{StaticResource AccentButtonStyle}"
-              Click="NewConnection_Click" />
-        </StackPanel>
-
+      <!-- In selection mode the buttons of the title row give place to this bar -->
+      <Grid MinHeight="40" Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
         <!-- Selection bar: select all, counter, bulk actions (they overflow into "..." when narrow), Cancelar -->
-        <Grid
-            ColumnSpacing="16"
-            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsSelectionMode), Mode=OneWay}">
+        <Grid ColumnSpacing="16">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="Auto" />

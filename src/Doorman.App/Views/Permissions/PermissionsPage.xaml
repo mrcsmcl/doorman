@@ -19,13 +19,13 @@
             <FontIcon Glyph="{x:Bind Glyph, Mode=OneTime}" />
           </toolkit:SettingsCard.HeaderIcon>
           <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
-            <ToggleSwitch
-                x:Uid="/Permissions/AllowSwitch"
-                IsOn="{x:Bind IsAllowed, Mode=TwoWay}" />
             <CheckBox
                 x:Uid="/Permissions/RequireApproval"
                 IsChecked="{x:Bind RequiresApproval, Mode=TwoWay}"
-                IsEnabled="{x:Bind IsAllowed, Mode=OneWay}" />
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(IsAllowed), Mode=OneWay}" />
+            <ToggleSwitch
+                x:Uid="/Permissions/AllowSwitch"
+                IsOn="{x:Bind IsAllowed, Mode=TwoWay}" />
           </StackPanel>
         </toolkit:SettingsCard>
         <InfoBar
@@ -125,7 +125,7 @@
             Text="{x:Bind ViewModel.CheckedAtText, Mode=OneWay}"
             Visibility="{x:Bind shared:UiBindings.TextToVisibility(ViewModel.CheckedAtText), Mode=OneWay}"
             Style="{StaticResource CaptionTextBlockStyle}"
-            Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
         <!-- Production without approval -->
         <InfoBar
@@ -136,6 +136,7 @@
             Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowProductionWarning), Mode=OneWay}" />
 
         <!-- Read rule -->
+        <TextBlock x:Uid="/Permissions/SectionRead" Style="{StaticResource SectionTitleTextStyle}" Margin="0,12,0,0" />
         <toolkit:SettingsCard
             x:Uid="/Permissions/ReadCard">
           <toolkit:SettingsCard.HeaderIcon>
@@ -176,6 +177,7 @@
         </toolkit:SettingsCard>
 
         <!-- One card per SqlPermission -->
+        <TextBlock x:Uid="/Permissions/SectionWrite" Style="{StaticResource SectionTitleTextStyle}" Margin="0,12,0,0" />
         <ItemsControl
             ItemsSource="{x:Bind ViewModel.Items}"
             ItemTemplate="{StaticResource PermissionCardTemplate}">

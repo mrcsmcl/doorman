@@ -6,12 +6,9 @@
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
 
   <data name="PendingTitle.Text" xml:space="preserve"><value>Aprovações pendentes</value></data>
-  <data name="PendingEmpty.Text" xml:space="preserve"><value>Nenhuma aprovação pendente.</value></data>
   <data name="GrantsTitle.Text" xml:space="preserve"><value>Liberações</value></data>
   <data name="RunningTitle.Text" xml:space="preserve"><value>Consultas em execução</value></data>
-  <data name="RunningEmpty.Text" xml:space="preserve"><value>Nenhuma consulta em execução.</value></data>
   <data name="SessionsTitle.Text" xml:space="preserve"><value>Clientes conectados</value></data>
-  <data name="SessionsEmpty.Text" xml:space="preserve"><value>Nenhum cliente conectado.</value></data>
 
   <data name="DenyRequest.Content" xml:space="preserve"><value>Negar</value></data>
   <data name="ApproveRequest.Content" xml:space="preserve"><value>Aprovar</value></data>
@@ -21,4 +18,10 @@
   <data name="ConnectedSince" xml:space="preserve"><value>Conectado desde {0}</value></data>
   <data name="RequestCount" xml:space="preserve"><value>Pedidos: {0}</value></data>
   <data name="LastActivity" xml:space="preserve"><value>Última atividade: {0}</value></data>
+  <data name="IdleTitle.Text" xml:space="preserve">
+    <value>Nada em andamento</value>
+  </data>
+  <data name="IdleText.Text" xml:space="preserve">
+    <value>Aprovações, consultas em execução e clientes conectados aparecem aqui.</value>
+  </data>
 </root>

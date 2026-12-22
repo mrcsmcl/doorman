@@ -68,6 +68,10 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string StatusText { get; set; } = "";
 
+    /// <summary>Active only for a while: the card says until when. Otherwise the switch already tells the state.</summary>
+    [ObservableProperty]
+    public partial bool HasExpiry { get; set; }
+
     [ObservableProperty]
     public partial string LastUsedText { get; set; } = "";
 
@@ -128,6 +132,7 @@ public sealed partial class ConnectionItemViewModel : ObservableObject
         EnvironmentBackground = UiBindings.EnvironmentBackground(profile.Environment);
         EnvironmentForeground = UiBindings.EnvironmentForeground(profile.Environment);
         IsActive = profile.IsActiveAt(now);
+        HasExpiry = IsActive && profile.EnabledUntil is not null;
         StatusText = IsActive ? ActiveStatus(profile.EnabledUntil, now) : Loc.Get("Connections", "StatusInactive");
         LastUsedText = profile.LastUsedAt is { } used
             ? Loc.Format("Connections", "LastUsed", RelativeTime.Describe(used, now))
