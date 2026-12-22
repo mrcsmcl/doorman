@@ -70,6 +70,13 @@ internal sealed class ApprovalNotifier : IDisposable
             builder.AddText(preview);
         }
 
+        // Never together with the preview (reads have none): a notification holds three lines of text.
+        var estimate = ApprovalItemViewModel.EstimatedRowsText(request);
+        if (estimate.Length > 0)
+        {
+            builder.AddText(estimate);
+        }
+
         builder
             .AddButton(new AppNotificationButton(Loc.Get("Approvals", "ApproveButton"))
                 .AddArgument(ActionKey, "approve")

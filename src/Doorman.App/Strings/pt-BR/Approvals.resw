@@ -11,6 +11,9 @@
   <data name="ApproveSimilarButton" xml:space="preserve"><value>Aprovar e liberar parecidas por {0} min</value></data>
   <data name="PreviewRowsOne" xml:space="preserve"><value>Vai alterar 1 linha</value></data>
   <data name="PreviewRowsMany" xml:space="preserve"><value>Vai alterar {0} linhas</value></data>
+  <data name="EstimateRowsOne" xml:space="preserve"><value>Estimativa: 1 linha</value></data>
+  <data name="EstimateRowsMany" xml:space="preserve"><value>Estimativa: {0} linhas</value></data>
+  <data name="EstimateFailed" xml:space="preserve"><value>A estimativa de linhas falhou</value></data>
   <data name="Countdown" xml:space="preserve"><value>expira em {0}</value></data>
   <data name="ClientLabel.Text" xml:space="preserve"><value>Cliente</value></data>
   <data name="ConnectionLabel.Text" xml:space="preserve"><value>Conexão</value></data>

@@ -57,6 +57,9 @@ internal sealed class RequestTrace
     /// <summary>Total rows affected, when the call ran DML.</summary>
     public int? AffectedRows { get; set; }
 
+    /// <summary>Rows the optimizer expects the read to return, when the connection limits them and it gave an estimate.</summary>
+    public long? EstimatedRows { get; set; }
+
     /// <summary>The approval step was skipped because an active grant covered the request.</summary>
     public bool ViaGrant { get; set; }
 
@@ -106,6 +109,7 @@ internal sealed class RequestTrace
                 Reason = reason,
                 ReasonDetail = detail,
                 EncryptedError = Encrypt(databaseMessage),
+                EstimatedRows = EstimatedRows,
                 ViaGrant = ViaGrant,
                 Origin = Origin,
             });

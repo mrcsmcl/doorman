@@ -336,4 +336,10 @@
   <data name="SavedQueryParameterType_Date" xml:space="preserve">
     <value>Data</value>
   </data>
+  <data name="EstimateFailureAction_Run" xml:space="preserve">
+    <value>Rodar mesmo assim</value>
+  </data>
+  <data name="EstimateFailureAction_AskApproval" xml:space="preserve">
+    <value>Pedir aprovação</value>
+  </data>
 </root>

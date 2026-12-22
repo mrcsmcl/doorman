@@ -146,6 +146,35 @@
               IsChecked="{x:Bind ViewModel.RequireApprovalForReads, Mode=TwoWay}" />
         </toolkit:SettingsCard>
 
+        <!-- Row limit of reads: ask above N estimated rows, and what to do without an estimate -->
+        <toolkit:SettingsCard x:Uid="/Permissions/EstimateCard">
+          <toolkit:SettingsCard.HeaderIcon>
+            <FontIcon Glyph="&#xE9D9;" />
+          </toolkit:SettingsCard.HeaderIcon>
+          <StackPanel Orientation="Horizontal" Spacing="24" VerticalAlignment="Center">
+            <NumberBox
+                x:Uid="/Permissions/EstimateLimit"
+                Width="160"
+                Minimum="0"
+                SmallChange="1000"
+                LargeChange="10000"
+                SpinButtonPlacementMode="Inline"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.LimitEstimatedRows), Mode=OneWay}"
+                Value="{x:Bind ViewModel.EstimateLimit, Mode=TwoWay}" />
+            <ToggleSwitch
+                x:Uid="/Permissions/EstimateSwitch"
+                IsOn="{x:Bind ViewModel.LimitEstimatedRows, Mode=TwoWay}" />
+          </StackPanel>
+        </toolkit:SettingsCard>
+        <toolkit:SettingsCard
+            x:Uid="/Permissions/EstimateFailureCard"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.LimitEstimatedRows), Mode=OneWay}">
+          <ComboBox
+              Width="200"
+              ItemsSource="{x:Bind ViewModel.EstimateFailureTexts}"
+              SelectedIndex="{x:Bind ViewModel.EstimateFailureIndex, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
         <!-- One card per SqlPermission -->
         <ItemsControl
             ItemsSource="{x:Bind ViewModel.Items}"
