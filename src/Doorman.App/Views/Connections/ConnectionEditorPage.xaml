@@ -316,7 +316,8 @@
           <ToggleSwitch IsOn="{x:Bind ViewModel.RequireApprovalForReads, Mode=TwoWay}" />
         </toolkit:SettingsCard>
 
-        <toolkit:SettingsCard x:Uid="/Connections/AssistantAllowed">
+        <!-- Hidden until the Console can use the assistant (4.6) -->
+        <toolkit:SettingsCard x:Uid="/Connections/AssistantAllowed" Visibility="Collapsed">
           <ToggleSwitch IsOn="{x:Bind ViewModel.AssistantAllowed, Mode=TwoWay}" />
         </toolkit:SettingsCard>
 

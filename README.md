@@ -22,6 +22,8 @@ IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ─�
 - O Doorman só escuta em `127.0.0.1`. Cada IA tem o seu **token** (tela **Clientes de IA**); um cliente
   pode ser **somente leitura**, mesmo onde a conexão permite gravar.
 - Conexões Oracle podem usar a **wallet do Oracle**: o Doorman não guarda senha nenhuma.
+- O **Console** é a sua área de SQL: editor com autocomplete, grade com edição de dados e transações manuais
+  (Commit e Rollback). As IAs não têm acesso a ele.
 
 ## Instalar
 
@@ -127,7 +129,7 @@ colunas pelo nome), `get_source` (código de views, procedures, functions, packa
 | `src/Doorman.Storage` | SQLite (`doorman.db`) |
 | `src/Doorman.Providers` | Oracle (ODP.NET), SQL Server (SqlClient), PostgreSQL (Npgsql) e MySQL (MySqlConnector) |
 | `src/Doorman.Gateway` | Regras, permissões, aprovação, máscara, histórico |
-| `src/Doorman.Assistant` | Assistente de IA do dono (Anthropic ou compatível com OpenAI) |
+| `src/Doorman.Assistant` | Assistente de IA do dono (Anthropic ou compatível com OpenAI); ainda sem tela |
 | `src/Doorman.Mcp` | Servidor MCP HTTP, autenticação por token |
 | `src/Doorman.App` | Interface WinUI 3 (textos em `Strings/pt-BR/*.resw`) |
 | `src/Doorman.Bridge` | Ponte stdio ↔ HTTP |

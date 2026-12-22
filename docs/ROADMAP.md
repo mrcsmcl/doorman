@@ -28,6 +28,14 @@
   (transações manuais, autocomplete, assistente de IA).
 - Correções continuam entrando na 0.3.
 
+## Escopo da 0.4.0 (decisão de 22/12)
+
+- **Entram**: 3.13 (trava de custo), 3.15 (MySQL), 4.3 (transações manuais), 4.4 (autocomplete), a correção das
+  tabelas bloqueadas e a melhoria visual das telas.
+- **Ficam para depois**: 3.16 (inglês), 4.6 e 4.7 (assistente no editor, na branch `feature/assistente-console`) e
+  as atualizações do Dependabot. A 4.5 (configuração do assistente) está no código, com as telas escondidas
+  (`Visibility="Collapsed"` em `SettingsPage.xaml` e `ConnectionEditorPage.xaml`) até a 4.6 entrar.
+
 ## Pendente de decisão do dono
 
 - **winget** (fase 3.17): identificador do pacote; a primeira PR no repositório de manifestos e o token são do dono.
