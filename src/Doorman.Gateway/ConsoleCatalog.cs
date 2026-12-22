@@ -179,7 +179,16 @@ public sealed class ConsoleCatalog : IDisposable
 
                 _ = LoadSchemas(entry, sql);
                 _ = LoadShapes(entry, SqlCompletion.FindUnloaded(sql, entry.Profile.Kind, catalog, MaxAhead));
-                var missing = await ConfirmMissingAsync(entry, problems, cancellationToken).ConfigureAwait(false);
+                HashSet<string> missing;
+                try
+                {
+                    missing = await ConfirmMissingAsync(entry, problems, cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    missing = []; // the names started over meanwhile: no mark now, and a new check when they arrive
+                }
+
                 cancellationToken.ThrowIfCancellationRequested();
                 return problems.Where(problem => problem.Kind != SqlProblemKind.UnknownTable || missing.Contains(Key(problem.Parts!))).ToArray();
             },

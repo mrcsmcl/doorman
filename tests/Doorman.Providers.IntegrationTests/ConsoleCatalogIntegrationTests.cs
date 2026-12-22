@@ -195,7 +195,7 @@ public sealed class ConsoleCatalogIntegrationTests
         await harness.LoadAsync();
 
         var tables = (await harness.CompleteAsync("select * from |")).Select(item => item.Insert).ToArray();
-        Assert.Equal(["item_names", "items", "pedidos"], tables[..3]);
+        Assert.Equal(["items", "item_names", "pedidos"], tables[..3]);
         Assert.Contains("estoque.lotes", tables);
         var columns = await harness.CompleteAsync("select p.| from pedidos p");
         Assert.Equal(["id", "item_id", "total", "\"Valor Bruto\""], columns.Select(item => item.Insert));

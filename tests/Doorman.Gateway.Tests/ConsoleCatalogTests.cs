@@ -579,7 +579,36 @@ public sealed class ConsoleCatalogTests
         fx.Tables.Add("NOVA");
         await fx.Service.CommitAsync();
         await WaitUntil(() => fx.Catalog.Peek(fx.Profile.Id)?.Find(["NOVA"]) is not null);
-        Assert.Single(await fx.CheckAsync("SELECT * FROM NADA"));
+
+        // The commit can start the names over twice; a check caught in between marks nothing.
+        var limit = DateTime.UtcNow + RealLimit;
+        while ((await fx.CheckAsync("SELECT * FROM NADA")).Count == 0)
+        {
+            Assert.True(DateTime.UtcNow < limit, "Timed out.");
+            await Task.Delay(5);
+        }
+    }
+
+    [Fact]
+    public async Task A_check_caught_by_a_reload_marks_nothing_and_does_not_throw()
+    {
+        using var fx = new Fixture();
+        await fx.LoadAsync();
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fx.Before = (sql, token) =>
+        {
+            if (!Fixture.IsLookup(sql))
+            {
+                return Task.CompletedTask;
+            }
+
+            asked.TrySetResult();
+            return Task.Delay(Timeout.Infinite, token);
+        };
+        var check = fx.CheckAsync("SELECT * FROM NADA");
+        await asked.Task.WaitAsync(RealLimit);
+        fx.Catalog.Reload(fx.Profile.Id);
+        Assert.Empty(await check.WaitAsync(RealLimit));
     }
 
     [Fact]
