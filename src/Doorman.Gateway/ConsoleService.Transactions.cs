@@ -46,6 +46,9 @@ public sealed partial class ConsoleService : IAsyncDisposable
     /// <summary>The transaction opened, became long or ended. Raised on any thread.</summary>
     public event EventHandler? TransactionChanged;
 
+    /// <summary>Something that ran, and is committed, changed (or may have changed) the tables of a connection. Raised on any thread.</summary>
+    public event EventHandler<ConsoleStructureChange>? StructureChanged;
+
     /// <summary>The transaction ended, for whatever cause. Raised on any thread, after <see cref="Transaction"/> became null.</summary>
     public event EventHandler<ConsoleTransactionEnd>? TransactionEnded;
 
@@ -281,6 +284,11 @@ public sealed partial class ConsoleService : IAsyncDisposable
         }
 
         Finish(open, trace, new ConsoleTransactionEnd(open.Info, outcome, cause, message));
+        if (open.StructureChanged && outcome != ConsoleTransactionOutcome.RolledBack)
+        {
+            RaiseStructureChanged(open.Info.ConnectionId, isCertain: true);
+        }
+
         return outcome;
     }
 
@@ -303,6 +311,22 @@ public sealed partial class ConsoleService : IAsyncDisposable
         _open = null;
         Raise(() => TransactionChanged?.Invoke(this, EventArgs.Empty));
     }
+
+    /// <summary>After a run that is already committed: DDL for certain, code perhaps.</summary>
+    private void NoteStructure(Guid connectionId, IReadOnlyList<SqlStatement> statements)
+    {
+        if (statements.Any(statement => statement.Kind == StatementKind.Ddl || statement.IsSelectInto))
+        {
+            RaiseStructureChanged(connectionId, isCertain: true);
+        }
+        else if (statements.Any(statement => statement.Kind is StatementKind.ProceduralBlock or StatementKind.Execute))
+        {
+            RaiseStructureChanged(connectionId, isCertain: false);
+        }
+    }
+
+    private void RaiseStructureChanged(Guid connectionId, bool isCertain) =>
+        Raise(() => StructureChanged?.Invoke(this, new ConsoleStructureChange(connectionId, isCertain)));
 
     private void Raise(Action raise)
     {
@@ -527,11 +551,15 @@ public sealed partial class ConsoleService : IAsyncDisposable
     }
 
     /// <summary>True when the open transaction changed the structure of this connection's database: a read of the catalog would wait.</summary>
-    private bool StructureChangedIn(Guid connectionId) =>
+    internal bool StructureChangedIn(Guid connectionId) =>
         _open is { StructureChanged: true } open && open.Info.ConnectionId == connectionId;
 
+    /// <summary>Everything run on the connection now, reads included, goes in a transaction of the write user.</summary>
+    internal bool RunsAsWriteUser(Guid connectionId) =>
+        _open is { Info.UsesWriteUser: true } open && open.Info.ConnectionId == connectionId;
+
     /// <summary>Seconds a catalog read by another connection may take, less when the open transaction may be blocking it.</summary>
-    private int CatalogTimeout(Guid connectionId, int timeoutSeconds) =>
+    internal int CatalogTimeout(Guid connectionId, int timeoutSeconds) =>
         _open is { } open && open.Info.ConnectionId == connectionId ? Math.Min(timeoutSeconds, CatalogTimeoutSeconds) : timeoutSeconds;
 
     /// <summary>The transaction and the profile it was opened with (its credentials stay the same until it ends).</summary>

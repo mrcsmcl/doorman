@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Doorman.Core;
+using Doorman.SqlAnalysis.Completion;
 
 /// <summary>Marks a test that runs the page's bridge.js under Node.js; skipped (not failed) when Node is not installed.</summary>
 public sealed class NodeFactAttribute : FactAttribute
@@ -56,6 +57,16 @@ public sealed class ConsoleBridgeScriptTests
             ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", 3, -1, "Linha não encontrada.")),
             ConsoleBridge.Serialize(new ConsoleHostEditInvalid(null, "t1", "r1", 0, 2, "Número inválido.")),
             ConsoleBridge.Serialize(new ConsoleHostEditSaved(null, "t1", "r1")),
+            ConsoleBridge.Serialize(ConsoleBridge.FitCompletions("c1", SqlCompletionResult.None)),
+            ConsoleBridge.Serialize(ConsoleBridge.FitCompletions("c2", new SqlCompletionResult
+            {
+                Start = 3,
+                End = 5,
+                IsIncomplete = true,
+                Items = Enum.GetValues<SqlSuggestionKind>().Select(kind => new SqlSuggestion("AÇÃO" + kind, "\"Ação\"", kind, null, kind == SqlSuggestionKind.Snippet)).ToArray(),
+            })),
+            ConsoleBridge.Serialize(ConsoleBridge.FitProblems(null, "t1", [])),
+            ConsoleBridge.Serialize(ConsoleBridge.FitProblems("v3", "t1", [new(0, 1, false, "Falta fechar o texto."), new(4, 9, true, "Tabela não encontrada: X")])),
         };
         host.AddRange(ConsoleBridge.SerializeText("t1", string.Concat(Enumerable.Repeat("SELECT 'ç😀' FROM DUAL;\n", 3000)), replace: true));
         host.AddRange(ConsoleBridge.SerializeResult("t1", "r1", "Resultado 1", result, true, value => ConsoleExport.Display(value, PtBr)));
@@ -104,6 +115,17 @@ public sealed class ConsoleBridgeScriptTests
             """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":0,"column":-2,"text":"x"}}""",
             """{"v":1,"type":"edit-invalid","payload":{"tab":"t1","result":"r1","change":0,"column":0}}""",
             """{"v":1,"type":"edit-saved","payload":{"tab":"t1"}}""",
+            """{"v":1,"type":"completions","id":"c1","payload":{"start":0,"end":0,"items":[]}}""",
+            """{"v":1,"type":"completions","id":"c1","payload":{"start":2,"end":1,"incomplete":false,"items":[]}}""",
+            """{"v":1,"type":"completions","id":"c1","payload":{"start":0,"end":0,"incomplete":false,"items":[{"label":"A","insert":"A","kind":"html","detail":"","snippet":false}]}}""",
+            """{"v":1,"type":"completions","id":"c1","payload":{"start":0,"end":0,"incomplete":false,"items":[{"label":"A","insert":"A","kind":"table","detail":null,"snippet":false}]}}""",
+            """{"v":1,"type":"completions","id":"c1","payload":{"start":0,"end":0,"incomplete":false,"items":[{"label":"A","insert":"A","kind":"table","detail":"","snippet":false,"command":"x"}]}}""",
+            "{\"v\":1,\"type\":\"completions\",\"id\":\"c1\",\"payload\":{\"start\":0,\"end\":0,\"incomplete\":false,\"items\":["
+                + string.Join(',', Enumerable.Repeat("""{"label":"A","insert":"A","kind":"table","detail":"","snippet":false}""", ConsoleBridge.MaxCompletions + 1)) + "]}}",
+            """{"v":1,"type":"problems","payload":{"items":[]}}""",
+            """{"v":1,"type":"problems","payload":{"tab":"t1","items":[{"start":5,"end":4,"kind":"table","text":""}]}}""",
+            """{"v":1,"type":"problems","payload":{"tab":"t1","items":[{"start":0,"end":4,"kind":"fatal","text":""}]}}""",
+            """{"v":1,"type":"problems","payload":{"tab":"t1","items":[{"start":0,"end":4,"kind":"table"}]}}""",
         ];
 
         var output = NodeRunner.Run(new { host, page = Array.Empty<object>() });
@@ -130,6 +152,7 @@ public sealed class ConsoleBridgeScriptTests
             new { type = "copy-rows", payload = new { tab = "t1", result = "r1", from = 0, to = 9 } },
             new { type = "reveal", payload = new { tab = "t1", result = "r1", column = 1 } },
             new { type = "copy-insert", payload = new { tab = "t1", result = "r1", from = 0, to = 9 } },
+            new { type = "complete", id = "c1", payload = new { tab = "t1", offset = 12, auto = true } },
         ];
 
         var output = NodeRunner.Run(new { host = Array.Empty<string>(), page, text = new { tab = "t1", value = text } });
@@ -255,14 +278,17 @@ internal static class NodeRunner
 
     public static readonly bool IsAvailable = Probe();
 
-    public static JsonElement Run(object request)
+    public static JsonElement Run(object request) => Run(Harness, request, "bridge.js");
+
+    /// <summary>Runs <paramref name="script"/> with the paths of the page's files, in order, from argv[2] on.</summary>
+    public static JsonElement Run(string script, object request, params string[] files)
     {
         var folder = Path.Combine(Path.GetTempPath(), "doorman-bridge-js-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
         {
             var harness = Path.Combine(folder, "harness.js");
-            File.WriteAllText(harness, Harness, new UTF8Encoding(false));
+            File.WriteAllText(harness, script, new UTF8Encoding(false));
             var start = new ProcessStartInfo("node")
             {
                 RedirectStandardInput = true,
@@ -274,7 +300,10 @@ internal static class NodeRunner
                 WorkingDirectory = folder,
             };
             start.ArgumentList.Add(harness);
-            start.ArgumentList.Add(BridgeScript);
+            foreach (var file in files)
+            {
+                start.ArgumentList.Add(FindScript(file));
+            }
 
             using var process = Process.Start(start)!;
             var output = process.StandardOutput.ReadToEndAsync();
@@ -296,18 +325,18 @@ internal static class NodeRunner
         }
     }
 
-    /// <summary>bridge.js of the app, found above the test output or, when the output lives elsewhere, above this source file.</summary>
-    private static string BridgeScript => FindBridgeScript(AppContext.BaseDirectory) ?? FindBridgeScript(SourceFolder())
-        ?? throw new FileNotFoundException("bridge.js not found above the test output or the test source.");
+    /// <summary>A script of the Console page, found above the test output or, when the output lives elsewhere, above this source file.</summary>
+    private static string FindScript(string name) => FindScript(AppContext.BaseDirectory, name) ?? FindScript(SourceFolder(), name)
+        ?? throw new FileNotFoundException(name + " not found above the test output or the test source.");
 
     private static string SourceFolder([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path) ?? "";
 
-    private static string? FindBridgeScript(string start)
+    private static string? FindScript(string start, string name)
     {
         {
             for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
             {
-                var candidate = Path.Combine(folder.FullName, "src", "Doorman.App", "Web", "Console", "bridge.js");
+                var candidate = Path.Combine(folder.FullName, "src", "Doorman.App", "Web", "Console", name);
                 if (File.Exists(candidate))
                 {
                     return candidate;

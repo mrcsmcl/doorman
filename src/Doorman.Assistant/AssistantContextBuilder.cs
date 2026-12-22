@@ -106,7 +106,7 @@ internal sealed class AssistantContextBuilder(IVault vault, ISqlAnalyzer analyze
     private async Task<Structure> DescribeAsync(
         AssistantRequest request, ConnectionProfile profile, string? password, CancellationToken cancellationToken)
     {
-        var analysis = string.IsNullOrWhiteSpace(request.Sql) ? new SqlAnalysis() : analyzer.Analyze(request.Sql, profile.Kind);
+        var analysis = string.IsNullOrWhiteSpace(request.Sql) ? new Core.SqlAnalysis() : analyzer.Analyze(request.Sql, profile.Kind);
         var fromSql = analysis.Statements.SelectMany(statement => statement.ReferencedObjects).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var names = fromSql.Concat(request.Tables).Where(name => !string.IsNullOrWhiteSpace(name))
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();

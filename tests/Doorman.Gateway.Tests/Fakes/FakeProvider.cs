@@ -58,9 +58,14 @@ internal sealed class FakeProvider : IDatabaseProvider
     public async Task<ExecutionResult> ExecuteAsync(
         ConnectionProfile profile, string? password, ExecutionRequest request, CancellationToken cancellationToken)
     {
-        Requests.Add(request);
-        Passwords.Add(password);
-        Calls.Add((nameof(ExecuteAsync), profile, password));
+        lock (Requests)
+        {
+            // The Console catalog reads on more than one connection at once.
+            Requests.Add(request);
+            Passwords.Add(password);
+            Calls.Add((nameof(ExecuteAsync), profile, password));
+        }
+
         if (OnExecute is not null)
         {
             return await OnExecute(request, cancellationToken).ConfigureAwait(false);

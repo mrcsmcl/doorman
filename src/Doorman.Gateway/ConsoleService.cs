@@ -225,6 +225,11 @@ public sealed partial class ConsoleService
                 return Failed(trace, failure, place, isWrite) with { InTransaction = route?.Joined is not null || note == ConsoleTransactionNote.Ended, Transaction = note };
             }
 
+            if (route is null)
+            {
+                NoteStructure(profile.Id, analysis.Statements);
+            }
+
             var masked = Mask(profile, result, request.RevealedColumns);
             trace.RowCount = masked.Statements.Sum(statement => statement.Result?.Rows.Count ?? 0);
             var affected = masked.Statements.Where(statement => statement.AffectedRows is not null)

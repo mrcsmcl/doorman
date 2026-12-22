@@ -221,6 +221,7 @@ public sealed partial class ConsoleViewModel
         {
             case ConsoleTransactionNote.Opened:
                 Log(tabId, false, Loc.Get("Console", _console.Transaction?.UsesWriteUser == true ? "LogTxOpenedWriteUser" : "LogTxOpened"));
+                ScheduleCheck();
                 break;
 
             case ConsoleTransactionNote.Restarted:

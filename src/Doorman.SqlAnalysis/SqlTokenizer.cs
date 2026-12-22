@@ -51,6 +51,21 @@ internal static class SqlTokenizer
         var tokens = new List<Token>();
         int depth = 0;
         int i = 0;
+        Scan(sql, dialect, tokens, ref i, ref depth);
+        if (depth != 0)
+        {
+            throw new SqlSyntaxException("Unbalanced parentheses.");
+        }
+
+        return tokens;
+    }
+
+    /// <summary>
+    /// Adds the tokens from <paramref name="i"/> on. When it throws, <paramref name="i"/> is the start of what could not be
+    /// read and <paramref name="tokens"/> holds everything before it, so a tolerant reader can go on from there.
+    /// </summary>
+    internal static void Scan(string sql, DatabaseKind dialect, List<Token> tokens, ref int i, ref int depth)
+    {
         int n = sql.Length;
 
         while (i < n)
@@ -208,13 +223,6 @@ internal static class SqlTokenizer
             tokens.Add(Make(TokenKind.Punctuation, sql, i, i + 1, depth));
             i++;
         }
-
-        if (depth != 0)
-        {
-            throw new SqlSyntaxException("Unbalanced parentheses.");
-        }
-
-        return tokens;
     }
 
     /// <summary>

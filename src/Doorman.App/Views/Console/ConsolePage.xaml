@@ -130,6 +130,8 @@
         <AppBarButton x:Uid="/Console/CommandSaveAs" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-as" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
         <AppBarButton x:Uid="/Console/CommandFormat" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="format" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
         <AppBarButton x:Uid="/Console/CommandSaveQuery" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-query" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarSeparator />
+        <AppBarButton x:Uid="/Console/CommandReload" Command="{x:Bind ViewModel.ReloadNamesCommand}" IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}" />
       </CommandBar.SecondaryCommands>
     </CommandBar>
 

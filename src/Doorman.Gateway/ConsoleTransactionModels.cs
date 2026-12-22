@@ -124,3 +124,7 @@ public interface IConsoleTransactionPrompt
     /// <summary>True only when the owner agreed to run DDL that commits the open transaction.</summary>
     Task<bool> ConfirmDdlCommitAsync(ConsoleTransactionInfo transaction, CancellationToken cancellationToken);
 }
+
+/// <summary>Tables were created, changed or dropped on a connection.</summary>
+/// <param name="IsCertain">True for DDL; false for code, which may have done it.</param>
+public sealed record ConsoleStructureChange(Guid ConnectionId, bool IsCertain);
