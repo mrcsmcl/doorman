@@ -29,7 +29,7 @@ public static class SqlDiagnostics
         }
 
         var read = TolerantSql.Read(sql, dialect);
-        if (read.Problems.Count > 0 || catalog is null)
+        if (read.Problems.Count > 0 || read.HasUnread || catalog is null)
         {
             return read.Problems.Take(MaxProblems).ToArray();
         }
@@ -51,11 +51,17 @@ public static class SqlDiagnostics
         private readonly List<SqlProblem> _problems = [];
         private readonly HashSet<string> _created = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>The tables the analyzer read in the statement being checked; null when it is not asked (only MySQL is).</summary>
+        private HashSet<string>? _references;
+
         public IReadOnlyList<SqlProblem> Run()
         {
-            if (_t.Exists(token => token.Kind == TokenKind.Word && ChangesNames.Contains(token.Upper)))
+            for (var k = 0; k < _t.Count; k++)
             {
-                return [];
+                if (_t[k].Kind == TokenKind.Word && (ChangesNames.Contains(_t[k].Upper) || IsMySqlCall(k)) && !IsIndexHint(k))
+                {
+                    return [];
+                }
             }
 
             FindCreated();
@@ -77,10 +83,30 @@ public static class SqlDiagnostics
             return _problems;
         }
 
+        /// <summary>MySQL: FROM t USE INDEX (...).</summary>
+        private bool IsIndexHint(int k) =>
+            read.Dialect == DatabaseKind.MySql && _t[k].IsWord("USE")
+            && (_reader.IsWordAt(k + 1, _t.Count, "INDEX") || _reader.IsWordAt(k + 1, _t.Count, "KEY"));
+
+        /// <summary>MySQL: a procedure often leaves its result in a temporary table, which only its own session sees.</summary>
+        private bool IsMySqlCall(int k) =>
+            read.Dialect == DatabaseKind.MySql && _t[k].IsWord("CALL") && (k == 0 || _t[k - 1].Kind == TokenKind.Semicolon);
+
         private bool IsChecked(Chunk chunk)
         {
-            var classified = StatementClassifier.Classify(
-                read.Text[chunk.TextStart..chunk.TextEnd].Trim(), _t, chunk, read.Dialect);
+            var text = read.Text[chunk.TextStart..chunk.TextEnd].Trim();
+            var tokens = _t;
+            if (read.Dialect == DatabaseKind.MySql)
+            {
+                // These tokens are not the ones the classifier knows (@name is one word here).
+                tokens = SqlTokenizer.Tokenize(text, read.Dialect);
+                chunk = new Chunk(0, tokens.Count, 0, text.Length, ChunkKind.Plain);
+            }
+
+            var classified = StatementClassifier.Classify(text, tokens, chunk, read.Dialect);
+            _references = read.Dialect == DatabaseKind.MySql
+                ? new HashSet<string>(classified.Statement.ReferencedObjects, StringComparer.OrdinalIgnoreCase)
+                : null;
             return classified.Rejection is null && (classified.Statement.Kind == StatementKind.Select
                 || (!skipWrites && classified.Statement.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge));
         }
@@ -97,8 +123,12 @@ public static class SqlDiagnostics
 
                 // CREATE [words] schema.name: every identifier up to the first thing that is not one.
                 var last = _t[k].IsWord("INTO") && _reader.StatementAt(_t[k].Start + 1) is var statement
-                    && _t[statement.First].Upper is "INSERT" or "MERGE" ? k : Math.Min(k + 12, _t.Count - 1);
-                for (var i = k + 1; i <= last && (_t[i].IsIdentifier || _t[i].IsPunctuation('.')); i++)
+                    && _t[statement.First].Upper is "INSERT" or "MERGE" or "REPLACE" ? k : Math.Min(k + 12, _t.Count - 1);
+
+                // MySQL: RENAME TABLE a TO b, c TO d
+                var isList = read.Dialect == DatabaseKind.MySql && _t[k].IsWord("RENAME");
+                last = isList ? _t.Count - 1 : last;
+                for (var i = k + 1; i <= last && (_t[i].IsIdentifier || _t[i].IsPunctuation('.') || (isList && _t[i].IsPunctuation(','))); i++)
                 {
                     if (_t[i].IsIdentifier)
                     {
@@ -132,6 +162,7 @@ public static class SqlDiagnostics
                 if (source.Parts.Count is 1 or 2 && !source.IsFunction && !source.IsRemote && !IsSpecial(source)
                     && !(source.Parts.Count == 1 && (ctes.Contains(source.Parts[0]) || aliases.Contains(source.Parts[0])))
                     && !_created.Contains(source.Parts[^1])
+                    && _references?.Contains(string.Join('.', source.Parts)) != false
                     && catalog.Judge(source.Parts) == SqlNameVerdict.Missing)
                 {
                     _problems.Add(new SqlProblem(SqlProblemKind.UnknownTable, source.Start, source.End, source.Written, source.Parts));
@@ -148,6 +179,11 @@ public static class SqlDiagnostics
                 return true;
             }
 
+            if (read.Dialect == DatabaseKind.MySql && IsSequenceTable(name))
+            {
+                return true;
+            }
+
             if (source.Parts.Count > 1)
             {
                 return false;
@@ -159,8 +195,18 @@ public static class SqlDiagnostics
                     || StartsWith(name, "ALL_", "USER_", "DBA_", "CDB_", "NLS_", "SESSION_", "ROLE_"),
                 DatabaseKind.SqlServer => StartsWith(name, "sys", "inserted", "deleted"),
                 DatabaseKind.PostgreSql => StartsWith(name, "pg_", "excluded", "current_", "session_user", "localtime"),
+                DatabaseKind.MySql => name.Equals("DUAL", StringComparison.OrdinalIgnoreCase),
                 _ => true,
             } || (vocabulary.IsReserved(name) && !vocabulary.IsNameQuote(source.Written[0]));
+        }
+
+        /// <summary>MariaDB: seq_1_to_10 and seq_1_to_10_step_2 are tables made on the spot, in no list.</summary>
+        private static bool IsSequenceTable(string name)
+        {
+            var parts = name.Split('_');
+            return parts.Length is 4 or 6 && parts[0].Equals("seq", StringComparison.OrdinalIgnoreCase)
+                && parts[2].Equals("to", StringComparison.OrdinalIgnoreCase)
+                && parts[1].All(char.IsAsciiDigit) && parts[3].All(char.IsAsciiDigit);
         }
 
         private static bool StartsWith(string name, params string[] starts) =>

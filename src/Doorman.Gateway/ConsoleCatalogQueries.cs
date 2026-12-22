@@ -27,6 +27,7 @@ internal abstract class ConsoleCatalogQueries
         DatabaseKind.Oracle => new Oracle(),
         DatabaseKind.SqlServer => new SqlServer(),
         DatabaseKind.PostgreSql => new PostgreSql(),
+        DatabaseKind.MySql => new MySql(),
         _ => null,
     };
 
@@ -74,20 +75,29 @@ internal abstract class ConsoleCatalogQueries
             parameters[$"doorman_t{i}"] = tables[i].Name;
         }
 
-        return ([Columns(Filter(ColumnsKey)), PrimaryKeys(Filter(PrimaryKeysKey)), ForeignKeys(Filter(ForeignKeysKey))], parameters);
-
-        string Filter((string Schema, string Table) key)
-        {
-            var filter = new StringBuilder("(");
-            for (var i = 0; i < tables.Count; i++)
-            {
-                filter.Append(i == 0 ? "" : " OR ")
-                    .Append($"({key.Schema} = {Prefix}doorman_s{i} AND {key.Table} = {Prefix}doorman_t{i})");
-            }
-
-            return filter.Append(')').ToString();
-        }
+        return (
+            [
+                ForTables(Columns, ColumnsKey, tables.Count),
+                ForTables(PrimaryKeys, PrimaryKeysKey, tables.Count),
+                ForTables(ForeignKeys, ForeignKeysKey, tables.Count),
+            ],
+            parameters);
     }
+
+    /// <summary>One query for the first <paramref name="count"/> tables of the parameters.</summary>
+    protected virtual string ForTables(Func<string, string> query, (string Schema, string Table) key, int count)
+    {
+        var filter = new StringBuilder("(");
+        for (var i = 0; i < count; i++)
+        {
+            filter.Append(i == 0 ? "" : " OR ").Append($"({OneTable(key, i)})");
+        }
+
+        return query(filter.Append(')').ToString());
+    }
+
+    protected string OneTable((string Schema, string Table) key, int index) =>
+        $"{key.Schema} = {Prefix}doorman_s{index} AND {key.Table} = {Prefix}doorman_t{index}";
 
     protected virtual char Prefix => '@';
 
@@ -354,6 +364,86 @@ internal abstract class ConsoleCatalogQueries
                   JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
                   WHERE p.prokind IN ('p', 'f') AND {schemas}) x
             ORDER BY x.place, x.nspname, x.name
+            """;
+    }
+
+    /// <summary>
+    /// MySQL and MariaDB: a schema is a database, and an unqualified name is only looked for in the current one. The names are
+    /// compared by the server, with case or without it as it is configured (lower_case_table_names).
+    /// </summary>
+    private sealed class MySql : ConsoleCatalogQueries
+    {
+        private const string NotSystem = "NOT IN ('information_schema', 'mysql', 'performance_schema', 'sys')";
+
+        // No row when the connection has no database: then nothing can be said about an unqualified name.
+        public override string Path => "SELECT s.SCHEMA_NAME FROM information_schema.SCHEMATA s WHERE s.SCHEMA_NAME = DATABASE()";
+
+        public override string Schemas =>
+            $"SELECT s.SCHEMA_NAME FROM information_schema.SCHEMATA s WHERE s.SCHEMA_NAME {NotSystem} ORDER BY s.SCHEMA_NAME";
+
+        public override string PathNames => Names("{0} = DATABASE()");
+
+        public override string OtherNames => Names($"{{0}} {NotSystem} AND NOT ({{0}} <=> DATABASE())");
+
+        protected override string OneSchemaNames => Names("{0} = @doorman_schema");
+
+        protected override (string Schema, string Table) ColumnsKey => ("c.TABLE_SCHEMA", "c.TABLE_NAME");
+
+        protected override (string Schema, string Table) PrimaryKeysKey => ("s.TABLE_SCHEMA", "s.TABLE_NAME");
+
+        protected override (string Schema, string Table) ForeignKeysKey => ("k.TABLE_SCHEMA", "k.TABLE_NAME");
+
+        /// <summary>
+        /// One query per table, joined: MariaDB and older MySQL versions build information_schema by opening every table of the
+        /// server, unless the query says one database and one table, which an OR does not. Each one brings its order as place.
+        /// </summary>
+        protected override string ForTables(Func<string, string> query, (string Schema, string Table) key, int count) =>
+            string.Join("\nUNION ALL\n", Enumerable.Range(0, count).Select(i => query(OneTable(key, i)))) + "\nORDER BY place";
+
+        // The type of an ENUM or SET lists its values: only its name is read.
+        public override string Columns(string tables) => $"""
+            SELECT c.TABLE_SCHEMA, c.TABLE_NAME, c.COLUMN_NAME,
+                   CASE WHEN c.DATA_TYPE IN ('enum', 'set') THEN CAST(c.DATA_TYPE AS CHAR) ELSE CAST(c.COLUMN_TYPE AS CHAR) END,
+                   c.ORDINAL_POSITION AS place
+            FROM information_schema.COLUMNS c
+            WHERE {tables}
+            """;
+
+        public override string PrimaryKeys(string tables) => $"""
+            SELECT s.TABLE_SCHEMA, s.TABLE_NAME, s.COLUMN_NAME, s.SEQ_IN_INDEX AS place
+            FROM information_schema.STATISTICS s
+            WHERE s.INDEX_NAME = 'PRIMARY' AND {tables}
+            """;
+
+        public override string ForeignKeys(string tables) => $"""
+            SELECT k.TABLE_SCHEMA, k.TABLE_NAME, k.CONSTRAINT_NAME, k.COLUMN_NAME,
+                   k.REFERENCED_TABLE_SCHEMA, k.REFERENCED_TABLE_NAME, k.REFERENCED_COLUMN_NAME, k.ORDINAL_POSITION AS place
+            FROM information_schema.KEY_COLUMN_USAGE k
+            WHERE k.REFERENCED_TABLE_NAME IS NOT NULL AND {tables}
+            """;
+
+        public override (string Sql, IReadOnlyDictionary<string, object?> Parameters) Exists(IReadOnlyList<string> parts)
+        {
+            const string sql = "SELECT 1 FROM information_schema.TABLES t WHERE t.TABLE_NAME = @doorman_name AND t.TABLE_SCHEMA = ";
+            return parts.Count == 1
+                ? (sql + "DATABASE()", new Dictionary<string, object?> { ["doorman_name"] = parts[0] })
+                : (sql + "@doorman_schema",
+                    new Dictionary<string, object?> { ["doorman_name"] = parts[1], [SchemaParameter] = parts[0] });
+        }
+
+        // CAST: the lists of tables and routines may compare names in different ways, which UNION refuses.
+        private static string Names(string filter) => $"""
+            SELECT x.owner_name, x.object_name, x.kind, NULL, NULL
+            FROM (SELECT CAST(t.TABLE_SCHEMA AS CHAR) AS owner_name, CAST(t.TABLE_NAME AS CHAR) AS object_name,
+                         CASE WHEN t.TABLE_TYPE LIKE '%VIEW%' THEN 'V' ELSE 'T' END AS kind, 0 AS place
+                  FROM information_schema.TABLES t
+                  WHERE {filter.Replace("{0}", "t.TABLE_SCHEMA", StringComparison.Ordinal)}
+                  UNION ALL
+                  SELECT CAST(r.ROUTINE_SCHEMA AS CHAR), CAST(r.ROUTINE_NAME AS CHAR),
+                         CASE WHEN r.ROUTINE_TYPE = 'PROCEDURE' THEN 'P' ELSE 'F' END, 1
+                  FROM information_schema.ROUTINES r
+                  WHERE r.ROUTINE_TYPE IN ('PROCEDURE', 'FUNCTION') AND {filter.Replace("{0}", "r.ROUTINE_SCHEMA", StringComparison.Ordinal)}) x
+            ORDER BY x.place, x.owner_name, x.object_name
             """;
     }
 }

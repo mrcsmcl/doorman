@@ -4,13 +4,14 @@ using Doorman.SqlAnalysis.Completion;
 namespace Doorman.SqlAnalysis.Tests.Completion;
 
 /// <summary>What is underlined and, above all, what is not.</summary>
-public sealed class SqlDiagnosticsTests
+public sealed partial class SqlDiagnosticsTests
 {
     private const DatabaseKind Oracle = DatabaseKind.Oracle;
     private const DatabaseKind SqlServer = DatabaseKind.SqlServer;
     private const DatabaseKind Postgres = DatabaseKind.PostgreSql;
+    private const DatabaseKind MySql = DatabaseKind.MySql;
 
-    public static TheoryData<DatabaseKind> Kinds => [Oracle, SqlServer, Postgres];
+    public static TheoryData<DatabaseKind> Kinds => [Oracle, SqlServer, Postgres, MySql];
 
     private static IReadOnlyList<SqlProblem> Check(DatabaseKind kind, string sql, bool skipWrites = false) =>
         SqlDiagnostics.Check(sql, kind, SqlCompletionTests.Shop(kind), skipWrites);
@@ -28,7 +29,7 @@ public sealed class SqlDiagnosticsTests
         Is("SELECT 'abc", (SqlProblemKind.OpenString, 7));
         Is("SELECT (1 + 2 FROM clientes", (SqlProblemKind.OpenParenthesis, 7));
         Is("SELECT 1) FROM clientes", (SqlProblemKind.ExtraParenthesis, 8));
-        Is("SELECT \"abc FROM clientes", (SqlProblemKind.OpenIdentifier, 7));
+        Is("SELECT \"abc FROM clientes", (kind == MySql ? SqlProblemKind.OpenString : SqlProblemKind.OpenIdentifier, 7));
         Is("SELECT 1 /* abc", (SqlProblemKind.OpenComment, 9));
         Is("SELECT (1;\nSELECT (2)", (SqlProblemKind.OpenParenthesis, 7));
         Is("SELECT 1 FROM clientes WHERE (id = 1) AND nome = 'x''y' -- (");

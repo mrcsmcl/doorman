@@ -43,6 +43,7 @@ internal sealed partial class SqlVocabulary
         DatabaseKind.Oracle => Oracle,
         DatabaseKind.SqlServer => SqlServer,
         DatabaseKind.PostgreSql => PostgreSql,
+        DatabaseKind.MySql => MySql,
         _ => null,
     };
 

@@ -5,13 +5,14 @@ using Doorman.SqlAnalysis.Completion;
 namespace Doorman.SqlAnalysis.Tests.Completion;
 
 /// <summary>What is suggested at the cursor, written as '|' in the texts.</summary>
-public sealed class SqlCompletionTests
+public sealed partial class SqlCompletionTests
 {
     private const DatabaseKind Oracle = DatabaseKind.Oracle;
     private const DatabaseKind SqlServer = DatabaseKind.SqlServer;
     private const DatabaseKind Postgres = DatabaseKind.PostgreSql;
+    private const DatabaseKind MySql = DatabaseKind.MySql;
 
-    public static TheoryData<DatabaseKind> Kinds => [Oracle, SqlServer, Postgres];
+    public static TheoryData<DatabaseKind> Kinds => [Oracle, SqlServer, Postgres, MySql];
 
     /// <summary>The same small shop in the way each dialect stores names.</summary>
     internal static SqlCatalog Shop(DatabaseKind kind, bool loaded = true)
@@ -82,7 +83,7 @@ public sealed class SqlCompletionTests
         foreach (var sql in new[]
         {
             "SELECT * FROM |", "SELECT * FROM clientes c JOIN |", "SELECT * FROM clientes c LEFT JOIN |", "INSERT INTO |", "UPDATE |",
-            "DELETE FROM |", "SELECT * FROM clientes, |", "SELECT * FROM (SELECT * FROM |) x", "MERGE INTO |", "SELECT | FROM x; SELECT * FROM |".Replace("SELECT | ", "SELECT 1 ", StringComparison.Ordinal),
+            "DELETE FROM |", "SELECT * FROM clientes, |", "SELECT * FROM (SELECT * FROM |) x", kind == MySql ? "REPLACE INTO |" : "MERGE INTO |", "SELECT | FROM x; SELECT * FROM |".Replace("SELECT | ", "SELECT 1 ", StringComparison.Ordinal),
             "SELECT 1 WHERE EXISTS (SELECT 1 FROM |", "ALTER TABLE |", "DROP TABLE |",
         })
         {
@@ -258,7 +259,7 @@ public sealed class SqlCompletionTests
         {
             "SELECT * FROM clientes WHERE nome = 'FROM |'", "SELECT * FROM clientes WHERE nome = 'FROM |", "SELECT 1 -- FROM |",
             "SELECT 1 -- FROM |\nFROM clientes", "/* SELECT * FROM | */ SELECT 1", "/* SELECT * FROM |", "SELECT 1|", "SELECT 1.|",
-            "SELECT N'c| FROM clientes",
+            "SELECT N'c| FROM clientes", "SELECT 1 -- FROM |\nFROM clientes WHERE nome = 'abc", "/* FROM | */ SELECT 'abc", "/* FROM | */ SELECT 1 /* abc",
         })
         {
             Assert.True(At(kind, sql).Items.Count == 0, sql);
@@ -378,11 +379,10 @@ public sealed class SqlCompletionTests
             SqlCompletion.FindUnloaded("SELECT * FROM cli c JOIN pedidos p ON c.id = p.id", kind, catalog, 10).Select(r => r.Name.ToLowerInvariant()));
     }
 
-    [Theory]
-    [InlineData(DatabaseKind.MySql)]
-    [InlineData((DatabaseKind)99)]
-    public void An_engine_without_a_vocabulary_gets_nothing(DatabaseKind kind)
+    [Fact]
+    public void An_engine_without_a_vocabulary_gets_nothing()
     {
+        const DatabaseKind kind = (DatabaseKind)99;
         Assert.Empty(SqlCompletion.Complete("SELECT * FROM ", 14, kind, Shop(Postgres)).Items);
         Assert.Empty(SqlDiagnostics.Check("SELECT ( FROM x", kind, Shop(Postgres)));
     }
@@ -395,6 +395,7 @@ public sealed class SqlCompletionTests
         [
             "WITH a (x) AS (SELECT TOP (5) c.*, [d e], \"f\" FROM dbo.clientes c), b AS (SELECT 1) INSERT INTO t (a, b) SELECT * FROM a, (b JOIN c ON b.x = c.y) PIVOT (sum(x) FOR y IN (1)) p WHERE x = 'a''b' -- c\nGO\nUPDATE t SET a = $1, b = @c;",
             "MERGE INTO clientes c USING (SELECT * FROM pedidos@link) p ON (c.id = p.id) WHEN MATCHED THEN UPDATE SET c.nome = p.nome WHEN NOT MATCHED THEN INSERT (id) VALUES (p.id);\n/\nBEGIN FOR r IN (SELECT 1 FROM dual) LOOP NULL; END LOOP; END;",
+            "INSERT IGNORE INTO `a``b`.`` (`x`, y) VALUES ('it\\'s', \"a\\\"\", ?), (N'x', 1.5e) # c `\n AS new ON DUPLICATE KEY UPDATE y = new.y, x = @a := 1; SELECT /*+ x */ /*! y */ (1; DELETE a, `b`.* FROM t a STRAIGHT_JOIN b USE INDEX FOR JOIN (i) WHERE a.from = @@global.x -- d\n--\u00e9 {} \\ $x 1e5x `c`.1d `\u0130` /*! z",
             ")))((('\"[$$/*", "SELECT ... FROM ..a..b. JOIN , ON . = ) SELECT WITH AS (", "SELECT a.b.c.d.* FROM (((", "",
         ];
         foreach (var text in texts)

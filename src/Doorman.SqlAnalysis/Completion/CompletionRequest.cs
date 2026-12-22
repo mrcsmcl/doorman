@@ -19,6 +19,12 @@ internal sealed class CompletionRequest
         "OUTPUT", "TOP", "UNIQUE", "SET", "UNTIL", "PRINT", "FROM",
     };
 
+    /// <summary>MySQL has more of them, and the options of SELECT.</summary>
+    private static readonly HashSet<string> MySqlBeforeExpression = new(SqlVocabulary.MySqlSelectOptions, StringComparer.Ordinal)
+    {
+        "XOR", "DIV", "MOD", "REGEXP", "RLIKE", "BINARY", "INTERVAL",
+    };
+
     /// <summary>Words that almost always come next, offered before the other keywords.</summary>
     private static readonly Dictionary<string, string[]> Followers = new(StringComparer.Ordinal)
     {
@@ -48,13 +54,17 @@ internal sealed class CompletionRequest
         ["TRUNCATE"] = ["TABLE"],
         ["PRIMARY"] = ["KEY"],
         ["FOREIGN"] = ["KEY"],
+        ["DUPLICATE"] = ["KEY"],
     };
 
     private static readonly string[] StatementWords =
         ["SELECT", "INSERT", "UPDATE", "DELETE", "MERGE", "WITH", "CREATE", "ALTER", "DROP", "TRUNCATE", "EXEC", "CALL", "BEGIN", "DECLARE", "EXPLAIN", "GRANT", "REVOKE"];
 
+    private static readonly string[] MySqlStatementWords =
+        ["SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE", "WITH", "CALL", "CREATE", "ALTER", "DROP", "TRUNCATE", "EXPLAIN", "GRANT", "REVOKE"];
+
     private static readonly string[] AfterSource =
-        ["WHERE", "JOIN", "INNER", "LEFT", "ON", "ORDER", "GROUP", "RIGHT", "CROSS", "FULL", "UNION", "SET"];
+        ["WHERE", "JOIN", "INNER", "LEFT", "ON", "ORDER", "GROUP", "RIGHT", "CROSS", "FULL", "UNION", "SET", "LIMIT"];
 
     private static readonly string[] AfterOperand =
         ["FROM", "AND", "OR", "AS", "IS", "IN", "LIKE", "BETWEEN", "NOT", "ORDER", "GROUP", "ASC", "DESC", "THEN", "ELSE", "END"];
@@ -134,6 +144,8 @@ internal sealed class CompletionRequest
     }
 
     private int Previous => _at - 1;
+
+    private bool IsMySql => _read.Dialect == DatabaseKind.MySql;
 
     public SqlCompletionResult Run()
     {
@@ -261,7 +273,7 @@ internal sealed class CompletionRequest
             }
             else
             {
-                AddRoutines(parts[0], _ => true);
+                AddRoutines(parts[0], CanCall(first - 1));
                 AddMembers(parts[0]);
             }
 
@@ -310,14 +322,69 @@ internal sealed class CompletionRequest
         }
     }
 
-    /// <summary>inserted and deleted (T-SQL), excluded (PostgreSQL): the table being written.</summary>
+    /// <summary>
+    /// inserted and deleted (T-SQL), excluded (PostgreSQL), the alias of the new row (MySQL: VALUES (...) AS name): the table
+    /// being written.
+    /// </summary>
     private ScopeSource? TargetOfPseudoTable(string name)
     {
+        if (IsMySql)
+        {
+            return IsNewRow(name) ? InsertTarget() : null;
+        }
+
         var fits = _read.Dialect == DatabaseKind.SqlServer
             ? Same(name, "inserted") || Same(name, "deleted")
             : _read.Dialect == DatabaseKind.PostgreSql && Same(name, "excluded");
         return fits ? _reader.Sources(_regions[^1]).FirstOrDefault() : null;
     }
+
+    /// <summary>MySQL: the table of the INSERT the cursor is in.</summary>
+    private ScopeSource? InsertTarget() => _reader.Sources(_regions[^1]).FirstOrDefault(source => source.IsTarget);
+
+    /// <summary>MySQL: INSERT INTO t VALUES (...) AS name ON DUPLICATE KEY UPDATE; with (a, b) after it the columns have other names.</summary>
+    private bool IsNewRow(string name)
+    {
+        for (var k = _statement.First + 1; k + 1 < _at; k++)
+        {
+            if (_t[k].IsWord("AS") && _reader.Depth(k) == 0 && _t[k + 1].IsIdentifier)
+            {
+                return Verb(_regions[^1]) == "INSERT" && Same(_reader.Normalize(_t[k + 1]), name) && !_reader.IsPunctuationAt(k + 2, _t.Count, '(');
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>MySQL: the token comes after ON DUPLICATE KEY UPDATE.</summary>
+    private bool IsAfterDuplicateKey(int token)
+    {
+        for (var k = token; k > _statement.First; k--)
+        {
+            if (_reader.IsDuplicateKeyUpdate(k))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>MySQL: the names between DELETE and FROM, up to the token at <paramref name="k"/>.</summary>
+    private bool IsDeleteList(int k, Region region)
+    {
+        while (k > region.First && (_t[k].IsPunctuation(',') || _t[k].IsPunctuation('.') || _t[k].IsPunctuation('*') || _t[k].IsIdentifier)
+            && !_t[k].IsWord("FROM") && _reader.VerbAt(k) is null)
+        {
+            k--;
+        }
+
+        return IsMySql && k >= region.First && _reader.VerbAt(k) == "DELETE";
+    }
+
+    /// <summary>MySQL calls a procedure with CALL and a function only inside an expression.</summary>
+    private Func<SqlRoutine, bool> CanCall(int verb) =>
+        IsMySql && WordAt(verb, "CALL") ? routine => routine.Kind == SqlRoutineKind.Procedure : _ => true;
 
     private enum Position
     {
@@ -339,7 +406,18 @@ internal sealed class CompletionRequest
         var token = _t[previous];
         if (token.IsPunctuation(','))
         {
-            return IsInFrom(previous, region) ? Position.Relation : null;
+            return IsInFrom(previous, region) || IsDeleteList(previous, region) ? Position.Relation : null;
+        }
+
+        if (_reader.IsModifier(previous))
+        {
+            var verb = previous;
+            while (verb > region.First && _reader.IsModifier(verb))
+            {
+                verb--;
+            }
+
+            return _reader.VerbAt(verb) is "UPDATE" or "DELETE" ? Position.Relation : null;
         }
 
         if (token.Kind != TokenKind.Word)
@@ -351,13 +429,16 @@ internal sealed class CompletionRequest
         switch (token.Upper)
         {
             case "FROM" when !before.IsWord("DISTINCT") && !IsFunctionArgument(region):
-            case "JOIN" or "APPLY" or "STRAIGHT_JOIN" or "REFERENCES":
-            case "UPDATE" when !before.IsWord("FOR") && !before.IsWord("THEN") && !before.IsWord("DO") && !before.IsWord("ON"):
+            case "JOIN" or "APPLY" or "REFERENCES":
+            case "STRAIGHT_JOIN" when Clause(previous - 1, region) is >= 0 and var clause && !_t[clause].IsWord("SELECT"):
+            case "DESCRIBE" or "DESC" when IsMySql && previous == region.First:
+            case "UPDATE" when !before.IsWord("FOR") && !before.IsWord("THEN") && !before.IsWord("DO") && !before.IsWord("ON")
+                && !_reader.IsDuplicateKeyUpdate(previous):
             case "INTO" when Verb(region) is "INSERT" or "MERGE":
             case "USING" when Verb(region) is "MERGE" or "DELETE":
             case "TABLE" when !IsCreate(region) && !IsFunctionArgument(region):
             case "VIEW" when _t[region.First].Upper is "ALTER" or "DROP":
-            case "TRUNCATE" when _read.Dialect == DatabaseKind.PostgreSql:
+            case "TRUNCATE" when _read.Dialect is DatabaseKind.PostgreSql or DatabaseKind.MySql:
             case "ONLY" when before.IsWord("FROM") || before.IsWord("UPDATE") || before.IsWord("JOIN"):
             case "ON" when _t[region.First].Upper is "GRANT" or "REVOKE" or "CREATE" && !HasQueryVerb(region):
                 return Position.Relation;
@@ -408,15 +489,14 @@ internal sealed class CompletionRequest
         string? verb = null;
         for (var k = _reader.Branch(region, _at).First; k < _at; k++)
         {
-            if (_reader.Depth(k) == region.Depth && _t[k].Kind == TokenKind.Word
-                && _t[k].Upper is "SELECT" or "INSERT" or "UPDATE" or "DELETE" or "MERGE")
+            if (_reader.Depth(k) == region.Depth && _reader.VerbAt(k) is { } found)
             {
-                if (_t[k].Upper == "SELECT")
+                if (found == "SELECT")
                 {
                     return "SELECT";
                 }
 
-                verb ??= _t[k].Upper;
+                verb ??= found;
             }
         }
 
@@ -431,7 +511,8 @@ internal sealed class CompletionRequest
             if (_reader.Depth(k) == region.Depth && _t[k].Kind == TokenKind.Word
                 && _t[k].Upper is "SELECT" or "FROM" or "WHERE" or "ON" or "SET" or "HAVING" or "BY" or "VALUES" or "INTO" or "UPDATE"
                     or "USING" or "RETURNING" or "OUTPUT" or "LIMIT" or "JOIN" or "APPLY" or "EXEC" or "EXECUTE" or "CALL" or "DECLARE"
-                    or "TABLE" or "WITH" or "GRANT" or "REVOKE" or "CREATE" or "ALTER" or "WHEN" or "CONNECT" or "START")
+                    or "TABLE" or "WITH" or "GRANT" or "REVOKE" or "CREATE" or "ALTER" or "WHEN" or "CONNECT" or "START"
+                && !(IsMySql && _t[k].IsWord("VALUES") && IsAfterDuplicateKey(k))) // there it is the function VALUES(column)
             {
                 return k;
             }
@@ -446,7 +527,12 @@ internal sealed class CompletionRequest
         if (clause >= 0 && _t[clause].IsWord("ON"))
         {
             // FROM a JOIN b ON (...), |
-            return Verb(region) == "SELECT" && !IsCreate(region);
+            return (Verb(region) == "SELECT" || (IsMySql && Verb(region) is "UPDATE" or "DELETE")) && !IsCreate(region);
+        }
+
+        if (IsMySql && clause >= 0 && _t[clause].IsWord("UPDATE"))
+        {
+            return !_reader.IsDuplicateKeyUpdate(clause); // UPDATE a, | SET ...
         }
 
         return clause >= 0 && _t[clause].Upper is "FROM" or "JOIN" or "APPLY" or "USING" && !IsFunctionArgument(region)
@@ -463,9 +549,15 @@ internal sealed class CompletionRequest
         {
             if (position == Position.Routine)
             {
-                AddRoutines(null, _ => true);
+                AddRoutines(null, CanCall(Previous));
                 AddSchemas();
                 return true;
+            }
+
+            var isDelete = IsDeleteList(Previous, region);
+            if (isDelete)
+            {
+                AddDeletable(region);
             }
 
             AddCtes();
@@ -474,7 +566,7 @@ internal sealed class CompletionRequest
             AddSchemas();
             if (_t[Previous].Kind == TokenKind.Word)
             {
-                AddKeywords(_t[Previous].Upper == "DELETE" ? ["FROM"] : ["SELECT", "LATERAL", "ONLY", "TABLE"], onlyThese: true);
+                AddKeywords(isDelete || _t[Previous].Upper == "DELETE" ? ["FROM"] : ["SELECT", "LATERAL", "ONLY", "TABLE"], onlyThese: true);
             }
 
             return true;
@@ -491,6 +583,11 @@ internal sealed class CompletionRequest
         {
             AddAfterAs(region);
             return false;
+        }
+
+        if (IsMySql && AddMySql(region, previous))
+        {
+            return true;
         }
 
         if (token.IsWord("ON") && IsJoinCondition(previous, region))
@@ -521,7 +618,7 @@ internal sealed class CompletionRequest
             return false;
         }
 
-        if (token.Kind == TokenKind.Word && !BeforeExpression.Contains(token.Upper))
+        if (token.Kind == TokenKind.Word && !IsBeforeExpression(token.Upper))
         {
             AddKeywords([], onlyThese: false);
             return false;
@@ -531,13 +628,77 @@ internal sealed class CompletionRequest
         return token.Kind == TokenKind.Word && token.Upper is "WHERE" or "AND" or "OR" or "HAVING" or "BY" or "SET";
     }
 
+    private bool IsBeforeExpression(string upper) =>
+        BeforeExpression.Contains(upper) || (IsMySql && MySqlBeforeExpression.Contains(upper));
+
+    /// <summary>
+    /// The places only MySQL has: INSERT INTO t SET |, ON DUPLICATE KEY UPDATE | and the SET of an UPDATE of several tables.
+    /// False when it is none of them.
+    /// </summary>
+    private bool AddMySql(Region region, int previous)
+    {
+        var token = _t[previous];
+        if (token.IsWord("KEY") && WordAt(previous - 1, "DUPLICATE"))
+        {
+            AddKeywords(["UPDATE"], onlyThese: true);
+            return true;
+        }
+
+        if (token.IsWord("ON") && _t[region.First].IsWord("INSERT") && !IsJoinCondition(previous, region))
+        {
+            AddKeywords(["DUPLICATE"], onlyThese: true);
+            return true;
+        }
+
+        var clause = token.IsPunctuation(',') ? Clause(previous, region)
+            : token.IsWord("SET") || _reader.IsDuplicateKeyUpdate(previous) ? previous
+            : -1;
+        if (clause < 0 || !(_t[clause].IsWord("SET") || _reader.IsDuplicateKeyUpdate(clause)))
+        {
+            return false;
+        }
+
+        if (_reader.IsDuplicateKeyUpdate(clause) || Verb(region) == "INSERT")
+        {
+            if (InsertTarget() is { } target)
+            {
+                AddColumns(target, null, 0);
+            }
+
+            return true;
+        }
+
+        var sources = SourcesAt(region);
+        if (Verb(region) != "UPDATE" || sources.Count < 2)
+        {
+            return false;
+        }
+
+        foreach (var source in sources)
+        {
+            AddColumns(source, source.WrittenQualifier, 0);
+        }
+
+        return true;
+    }
+
+    /// <summary>MySQL: DELETE | FROM clientes c JOIN ...: the tables of the FROM, by the names they have there.</summary>
+    private void AddDeletable(Region region)
+    {
+        foreach (var source in SourcesAt(region).Where(source => source.WrittenQualifier is not null && !source.IsDerived))
+        {
+            _items.Add(
+                Unquote(source.WrittenQualifier!), source.WrittenQualifier!, SqlSuggestionKind.Alias, source.Alias is null ? null : source.Written, 0);
+        }
+    }
+
     /// <summary>The first word of a statement or of a (...).</summary>
     private bool AddAtStart(Region region)
     {
         if (region.Depth == 0)
         {
             AddSnippets();
-            AddKeywords(StatementWords, onlyThese: false);
+            AddKeywords(IsMySql ? MySqlStatementWords : StatementWords, onlyThese: false);
             return false;
         }
 
@@ -637,7 +798,7 @@ internal sealed class CompletionRequest
                 continue;
             }
 
-            if (_t[k].Upper is "JOIN" or "USING")
+            if (_t[k].Upper is "JOIN" or "USING" or "STRAIGHT_JOIN")
             {
                 return true;
             }
@@ -663,10 +824,10 @@ internal sealed class CompletionRequest
                 return true;
             case TokenKind.Punctuation when token.IsPunctuation('*'):
                 return k == region.First || _t[k - 1].IsPunctuation(',') || _t[k - 1].IsPunctuation('.')
-                    || (_t[k - 1].Kind == TokenKind.Word && BeforeExpression.Contains(_t[k - 1].Upper));
+                    || (_t[k - 1].Kind == TokenKind.Word && IsBeforeExpression(_t[k - 1].Upper));
             case TokenKind.Word:
                 return (k > region.First && _t[k - 1].IsPunctuation('.'))
-                    || (!BeforeExpression.Contains(token.Upper) && !Followers.ContainsKey(token.Upper) && !_vocabulary.IsReserved(token.Value))
+                    || (!IsBeforeExpression(token.Upper) && !Followers.ContainsKey(token.Upper) && !_vocabulary.IsReserved(token.Value))
                     || token.Upper is "END" or "NULL";
             default:
                 return false;
@@ -676,7 +837,7 @@ internal sealed class CompletionRequest
     private bool AddAfterOperand(Region region, int previous)
     {
         var clause = Clause(previous, region);
-        var word = clause >= 0 ? _t[clause].Upper : "";
+        var word = clause < 0 ? "" : _reader.IsDuplicateKeyUpdate(clause) ? "SET" : _t[clause].Upper;
         var inFrom = word is "FROM" or "JOIN" or "APPLY" or "USING" or "UPDATE" or "INTO";
         var aliasFits = inFrom || (word == "SELECT" && !_t[previous].IsPunctuation('*'));
         if (_quoted || (aliasFits && _typing && _prefix.Length < MinLettersWhereAliasFits))
@@ -691,9 +852,10 @@ internal sealed class CompletionRequest
     private void AddExpression(Region region, int rank)
     {
         var inner = true;
+        var seesTarget = Verb(_regions[^1]) == "MERGE" || (IsMySql && IsAfterDuplicateKey(Previous));
         foreach (var (sources, _) in Scopes())
         {
-            var visible = sources.Where(source => !source.IsTarget || sources.Count == 1 || Verb(_regions[^1]) == "MERGE").ToList();
+            var visible = sources.Where(source => !source.IsTarget || sources.Count == 1 || seesTarget).ToList();
             visible.RemoveAll(source => Resolve(source, visible) != source);
             foreach (var source in visible)
             {
@@ -774,7 +936,7 @@ internal sealed class CompletionRequest
     /// <summary>Tables the ones already read point at: the likely next JOIN.</summary>
     private HashSet<(string, string)>? Referenced()
     {
-        if (Previous < 0 || !_t[Previous].IsWord("JOIN"))
+        if (Previous < 0 || !(_t[Previous].IsWord("JOIN") || _t[Previous].IsWord("STRAIGHT_JOIN")))
         {
             return null;
         }
@@ -1001,7 +1163,8 @@ internal sealed class CompletionRequest
         }
 
         // The table first, then the columns: with the table known, its columns are suggested. The UPDATE brings its WHERE.
-        _items.Add("sel", Cased("SELECT") + " ${2:*}\n" + Cased("FROM") + " $1$0", SqlSuggestionKind.Snippet, "SELECT", 0, true);
+        var rows = IsMySql ? "\n" + Cased("LIMIT") + " ${3:100}$0" : "$0";
+        _items.Add("sel", Cased("SELECT") + " ${2:*}\n" + Cased("FROM") + " $1" + rows, SqlSuggestionKind.Snippet, "SELECT", 0, true);
         _items.Add(
             "upd", Cased("UPDATE") + " $1\n" + Cased("SET") + " $2\n" + Cased("WHERE") + " $0", SqlSuggestionKind.Snippet, "UPDATE", 0, true);
     }

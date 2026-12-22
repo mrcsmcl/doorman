@@ -547,11 +547,14 @@ Fonte de SQL: Cascadia Mono.
    para não travar o usuário no banco. **Recarregar estrutura** lê de novo; DDL executada no Console também. Essas
    leituras não vão para o histórico. **Sugestões** (`SqlCompletion`, sem banco): tabelas e views onde se espera uma;
    colunas por apelido, tabela, CTE e subconsulta quando a lista é certa; `ON` pelas chaves estrangeiras; esquemas;
-   palavras-chave e funções do banco; trechos `sel` e `upd`. Aspas ou colchetes só quando o nome precisa. Nada dentro
-   de texto e comentário. **Marcas** (`SqlDiagnostics`), depois de uma pausa: texto, nome, comentário ou parêntese sem
+   palavras-chave e funções do banco; trechos `sel` e `upd`. Aspas, colchetes ou crases só quando o nome precisa. Nada
+   dentro de texto e comentário. No MySQL e MariaDB o esquema é o banco: primeiro os nomes do banco atual, depois os dos
+   outros; também `UPDATE` e `DELETE` de várias tabelas, `INSERT ... ON DUPLICATE KEY UPDATE`, `REPLACE` e `CALL` (só
+   procedures), e o `sel` termina em `LIMIT`; de `ENUM` e `SET` só o tipo, nunca os valores. **Marcas** (`SqlDiagnostics`), depois de uma pausa: texto, nome, comentário ou parêntese sem
    fechar, parêntese a mais, caractere inválido e tabela inexistente. A tabela só é marcada quando o esquema está
    completo e o próprio banco, perguntado pelo nome, confirma; CTE, temporária, sinônimo, objeto remoto, visão de
-   sistema e tabela criada no mesmo texto não contam, nem gravações quando há usuário de escrita, nem nada
+   sistema e tabela criada no mesmo texto não contam (no MySQL, nem texto com `CALL`, que pode criar temporária, nem com comentário
+   executável, dica do otimizador ou `:=`, que o analisador não lê), nem gravações quando há usuário de escrita, nem nada
    numa transação aberta com ele. O nome sob o cursor
    espera. As marcas nunca impedem executar e são outras que não a do erro da execução. Mensagens da ponte: `complete`
    (página → app); `completions`, `problems` (app → página), com o id do pedido ou do texto, para descartar resposta

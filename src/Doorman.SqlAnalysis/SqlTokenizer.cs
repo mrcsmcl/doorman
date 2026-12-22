@@ -66,6 +66,12 @@ internal static class SqlTokenizer
     /// </summary>
     internal static void Scan(string sql, DatabaseKind dialect, List<Token> tokens, ref int i, ref int depth)
     {
+        if (dialect == DatabaseKind.MySql)
+        {
+            MySqlTokenizer.Scan(sql, tokens, ref i, ref depth);
+            return;
+        }
+
         int n = sql.Length;
 
         while (i < n)

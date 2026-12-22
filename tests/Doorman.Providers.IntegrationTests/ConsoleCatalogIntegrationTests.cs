@@ -9,7 +9,7 @@ namespace Doorman.Providers.IntegrationTests;
 
 /// <summary>
 /// The suggestions and marks of the Console (phase 4.4) end to end: the real catalog queries, provider and analyzer on a real
-/// SQL Server (LocalDB) and a real PostgreSQL.
+/// SQL Server (LocalDB), a real PostgreSQL and a real MySQL or MariaDB.
 /// </summary>
 public sealed class ConsoleCatalogIntegrationTests
 {
@@ -212,5 +212,87 @@ public sealed class ConsoleCatalogIntegrationTests
         Assert.Empty(await harness.UnknownAsync("SELECT * FROM Items, pg_class, information_schema.tables, estoque.lotes"));
         await db.RunAsync("CREATE TABLE nova (id integer)");
         Assert.Empty(await harness.UnknownAsync("SELECT * FROM nova"));
+    }
+
+    private static Harness MySql(string database) =>
+        new(new MySqlProvider(), MySqlServer.Profile(database), MySqlServer.Admin.Password);
+
+    [MySqlFact]
+    public async Task MySql_suggestions_come_from_the_real_catalog()
+    {
+        await using var db = await TempMySqlDatabase.CreateAsync();
+        await using var other = await TempMySqlDatabase.CreateAsync();
+        await db.RunAsync(
+            "CREATE TABLE pedidos (id INT PRIMARY KEY, item_id INT NOT NULL, total DECIMAL(10, 2), `Valor Bruto` INT, situacao ENUM('aberto', 'fechado'), "
+            + "CONSTRAINT fk_item FOREIGN KEY (item_id) REFERENCES items (id)) ENGINE = InnoDB");
+        await other.RunAsync("CREATE TABLE lotes (b INT, a INT, c VARCHAR(20), PRIMARY KEY (a, b)) ENGINE = InnoDB");
+        await other.RunAsync("CREATE TABLE saldos (lb INT, la INT, FOREIGN KEY (la, lb) REFERENCES lotes (a, b)) ENGINE = InnoDB");
+        using var harness = MySql(db.Name);
+        await harness.LoadAsync();
+
+        // The current database first, without its name; then the others, with it.
+        var tables = (await harness.CompleteAsync("SELECT * FROM |")).Where(item => item.Kind is SqlSuggestionKind.Table or SqlSuggestionKind.View).ToArray();
+        Assert.Equal(["item_names", "items", "pedidos"], tables.Take(3).Select(item => item.Insert));
+        Assert.Equal([SqlSuggestionKind.View, SqlSuggestionKind.Table, SqlSuggestionKind.Table], tables.Take(3).Select(item => item.Kind));
+        Assert.Contains($"{other.Name}.lotes", (await harness.CompleteAsync("SELECT * FROM lot|")).Select(item => item.Insert));
+        Assert.Equal(["item_names", "items", "lotes", "saldos"], await harness.LabelsAsync($"SELECT * FROM {other.Name}.|"));
+
+        var columns = await harness.CompleteAsync("SELECT p.| FROM pedidos p");
+        Assert.Equal(["id", "item_id", "total", "`Valor Bruto`", "situacao"], columns.Select(item => item.Insert));
+        Assert.StartsWith("int", columns[0].Detail);
+        Assert.Equal("decimal(10,2)", columns[2].Detail);
+        Assert.Equal("enum", columns[4].Detail);
+        Assert.Equal([SqlSuggestionKind.KeyColumn, SqlSuggestionKind.Column], columns.Take(2).Select(item => item.Kind));
+        Assert.Equal(["name"], await harness.LabelsAsync("SELECT v.| FROM item_names v"));
+
+        // Several tables in one request, and a key of two columns that are not in the order of the table.
+        Assert.Equal(["b", "a", "c"], await harness.LabelsAsync($"SELECT l.| FROM {other.Name}.lotes l JOIN pedidos p JOIN items i"));
+        Assert.Equal("p.item_id = i.id", (await harness.CompleteAsync("UPDATE items i JOIN pedidos p ON |"))[0].Insert);
+        Assert.Equal(
+            "s.la = l.a AND s.lb = l.b",
+            (await harness.CompleteAsync($"SELECT * FROM {other.Name}.lotes l JOIN {other.Name}.saldos s ON |"))[0].Insert);
+
+        var called = (await harness.CompleteAsync("CALL |")).Select(item => item.Insert).ToArray();
+        Assert.Contains("all_items", called);
+        Assert.DoesNotContain("add_one", called);
+        Assert.Contains("add_one", (await harness.CompleteAsync("SELECT add_| FROM items")).Select(item => item.Insert));
+    }
+
+    [MySqlFact]
+    public async Task MySql_marks_only_tables_that_do_not_exist()
+    {
+        await using var db = await TempMySqlDatabase.CreateAsync();
+        await using var other = await TempMySqlDatabase.CreateAsync();
+        using var harness = MySql(db.Name);
+        await harness.LoadAsync();
+
+        Assert.Equal(["nada"], await harness.UnknownAsync("SELECT * FROM nada"));
+        Assert.Equal([$"{other.Name}.nada"], await harness.UnknownAsync($"SELECT * FROM {other.Name}.nada n JOIN {other.Name}.items i ON 1 = 1"));
+        Assert.Empty(await harness.UnknownAsync("SELECT * FROM ITEMS i JOIN `item_names` n ON 1 = 1 JOIN information_schema.TABLES t ON 1 = 1"));
+        Assert.Empty(await harness.UnknownAsync("SELECT * FROM mysql.nada"));
+
+        // Created by somebody else after the names were read.
+        await db.RunAsync("CREATE TABLE nova (id INT)");
+        Assert.Empty(await harness.UnknownAsync("SELECT * FROM nova"));
+
+        // Created here: the names are read again.
+        var ran = await harness.Service.ExecuteAsync(
+            new ConsoleRequest { ConnectionId = harness.Profile.Id, Sql = "CREATE TABLE nada (id INT)" }, CancellationToken.None);
+        Assert.True(ran.IsSuccess, ran.Detail);
+        await harness.LoadedAsync();
+        Assert.Empty(await harness.UnknownAsync("SELECT * FROM nada"));
+        Assert.Equal(["id"], await harness.LabelsAsync("SELECT n.| FROM nada n"));
+    }
+
+    [MySqlFact]
+    public async Task MySql_without_a_database_nothing_is_marked()
+    {
+        await using var db = await TempMySqlDatabase.CreateAsync();
+        using var harness = MySql(string.Empty);
+        await harness.LoadAsync();
+
+        Assert.Contains($"{db.Name}.item_names", (await harness.CompleteAsync($"SELECT * FROM {db.Name}.item_n|")).Select(item => $"{db.Name}.{item.Insert}"));
+        Assert.Empty(await harness.UnknownAsync("SELECT * FROM nada"));
+        Assert.Equal([$"{db.Name}.nada"], await harness.UnknownAsync($"SELECT * FROM {db.Name}.nada"));
     }
 }
