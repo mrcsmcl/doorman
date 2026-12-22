@@ -9,7 +9,7 @@ public enum DatabaseKind
     /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
     PostgreSql,
 
-    /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
+    /// <summary>MySQL and MariaDB.</summary>
     MySql,
 }
 

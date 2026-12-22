@@ -6,7 +6,7 @@ e `docs/ROADMAP.md` (fases em andamento).
 ## Projeto
 
 App de Windows (WinUI 3, Windows App SDK, .NET 10, C#, sem pacote MSIX) que guarda credenciais de bancos
-Oracle, SQL Server e PostgreSQL e deixa IAs consultarem pelo MCP sem ver as credenciais. Projetos em `src/`, testes em
+Oracle, SQL Server, PostgreSQL e MySQL e deixa IAs consultarem pelo MCP sem ver as credenciais. Projetos em `src/`, testes em
 `tests/` (xUnit), ferramentas em `tools/`.
 
 ## Comandos

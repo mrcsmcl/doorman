@@ -26,7 +26,7 @@ public static class StatementLocator
     public static IReadOnlyList<StatementSpan> Split(string sql, DatabaseKind dialect)
     {
         ArgumentNullException.ThrowIfNull(sql);
-        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql))
         {
             return [];
         }

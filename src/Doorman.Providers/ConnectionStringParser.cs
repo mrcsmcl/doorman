@@ -9,12 +9,12 @@ using Oracle.ManagedDataAccess.Client;
 namespace Doorman.Providers;
 
 /// <summary>What a pasted connection string says, ready to fill the connection form.</summary>
-/// <param name="Kind">Oracle, SQL Server or PostgreSQL, detected from the format.</param>
+/// <param name="Kind">Oracle, SQL Server, PostgreSQL or MySQL, detected from the format.</param>
 /// <param name="DataSource">
 /// Oracle: EZConnect, descriptor or alias. SQL Server: "server", "server\instance" or "server,port".
-/// PostgreSQL: "host", "host:port" or a comma-separated list of them.
+/// PostgreSQL and MySQL: "host", "host:port" or a comma-separated list of them.
 /// </param>
-/// <param name="Database">SQL Server initial catalog or PostgreSQL database.</param>
+/// <param name="Database">SQL Server initial catalog, PostgreSQL or MySQL database.</param>
 /// <param name="Username">User, when the string has one.</param>
 /// <param name="Password">Password, when the string has one. Goes straight to the password box; never shown or logged.</param>
 /// <param name="UseWindowsAuthentication">SQL Server integrated security.</param>
@@ -42,8 +42,8 @@ public sealed record ParsedConnection(
 
 /// <summary>
 /// Reads the connection strings people copy from other tools: Oracle EZConnect and descriptor, ADO.NET (Oracle,
-/// SQL Server and Npgsql), JDBC (Oracle, SQL Server, PostgreSQL) and PostgreSQL's own URI (postgresql://) and
-/// keyword (host=... dbname=...) forms. Pure text work: nothing is connected, logged or stored.
+/// SQL Server, Npgsql and MySQL), JDBC (Oracle, SQL Server, PostgreSQL, MySQL), the PostgreSQL and MySQL URIs
+/// (postgresql://, mysql://) and PostgreSQL's keyword (host=... dbname=...) form. Pure text work: nothing is connected, logged or stored.
 /// </summary>
 public static partial class ConnectionStringParser
 {
@@ -108,6 +108,11 @@ public static partial class ConnectionStringParser
         if (PostgreSqlUri.Match(trimmed) is { Success: true } uri)
         {
             return ParsePostgreSqlUri(uri.Groups["rest"].Value, jdbc: uri.Groups["jdbc"].Success);
+        }
+
+        if (MySqlUri.Match(trimmed) is { Success: true } mySqlUri)
+        {
+            return ParseMySqlUri(mySqlUri.Groups["rest"].Value, jdbc: mySqlUri.Groups["jdbc"].Success);
         }
 
         if (trimmed.StartsWith("jdbc:", StringComparison.OrdinalIgnoreCase))
@@ -298,6 +303,11 @@ public static partial class ConnectionStringParser
         foreach (string key in parsed.Keys)
         {
             values[key] = Convert.ToString(parsed[key], CultureInfo.InvariantCulture) ?? "";
+        }
+
+        if (IsMySqlAdo(values))
+        {
+            return ParseMySqlAdo(values);
         }
 
         var dataSource = First(values, DataSourceKeys);

@@ -142,7 +142,7 @@ public sealed class ConnectionStringParserTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("hello world")]
-    [InlineData("jdbc:mysql://h/db")]
+    [InlineData("jdbc:db2://h/db")]
     [InlineData("(DESCRIPTION=(ADDRESS=")]
     [InlineData("User Id=a;Password=b")]
     public void Unrecognized_text_gives_null(string text) =>

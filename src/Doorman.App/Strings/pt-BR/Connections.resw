@@ -298,6 +298,9 @@
   <data name="DataSourcePlaceholderPostgreSql" xml:space="preserve">
     <value>servidor ou servidor:5432</value>
   </data>
+  <data name="DataSourcePlaceholderMySql" xml:space="preserve">
+    <value>servidor ou servidor:3306</value>
+  </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Não foi possível salvar: {0}</value>
   </data>

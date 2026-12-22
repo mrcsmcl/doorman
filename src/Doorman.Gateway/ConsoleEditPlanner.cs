@@ -155,11 +155,11 @@ public static class ConsoleEditPlanner
 
     /// <summary>
     /// The table column a select-list name refers to: a quoted name as written; an unquoted one folded like the server does
-    /// (Oracle upper case, PostgreSQL lower case) or without case (SQL Server).
+    /// (Oracle upper case, PostgreSQL lower case) or without case (SQL Server, and MySQL even when quoted).
     /// </summary>
     private static ColumnDescription? Find(IReadOnlyList<ColumnDescription> columns, string name, bool quoted, DatabaseKind kind)
     {
-        if (quoted)
+        if (quoted && kind != DatabaseKind.MySql)
         {
             return columns.FirstOrDefault(column => string.Equals(column.Name, name, StringComparison.Ordinal));
         }
@@ -198,6 +198,7 @@ public static class ConsoleEditTypes
             DatabaseKind.SqlServer => SqlServer(type, column.Length),
             DatabaseKind.Oracle => Oracle(type, column.Scale),
             DatabaseKind.PostgreSql => PostgreSql(type),
+            DatabaseKind.MySql => MySql(type),
             _ => (ConsoleValueKind.Other, ConsoleColumnLock.UnsupportedType),
         };
     }
@@ -274,6 +275,27 @@ public static class ConsoleEditTypes
             "money" or "tsvector" or "tsquery" or "point" or "line" or "lseg" or "box" or "path" or "polygon" or "circle"
                 or "oid" or "regclass" or "xid" or "pg_lsn" => (ConsoleValueKind.Other, ConsoleColumnLock.UnsupportedType),
             _ => (ConsoleValueKind.Other, ConsoleColumnLock.None),
+        };
+    }
+
+    private static (ConsoleValueKind, ConsoleColumnLock) MySql(string type)
+    {
+        // COLUMN_TYPE: "varchar(50)", "int unsigned", "decimal(10,2) unsigned zerofill", "enum('a','b')".
+        var end = type.AsSpan().IndexOfAny('(', ' ');
+        return (end < 0 ? type : type[..end]) switch
+        {
+            "char" or "varchar" or "tinytext" or "enum" or "set" => (ConsoleValueKind.Text, ConsoleColumnLock.None),
+            "text" or "mediumtext" or "longtext" => (ConsoleValueKind.Text, ConsoleColumnLock.Lob),
+            "tinyblob" or "blob" or "mediumblob" or "longblob" => (ConsoleValueKind.Other, ConsoleColumnLock.Lob),
+            "binary" or "varbinary" => (ConsoleValueKind.Other, ConsoleColumnLock.Binary),
+            "tinyint" or "smallint" or "mediumint" or "int" or "bigint" or "year" or "bit" => (ConsoleValueKind.Integer, ConsoleColumnLock.None),
+            "decimal" => (ConsoleValueKind.Decimal, ConsoleColumnLock.None),
+            "float" or "double" => (ConsoleValueKind.Float, ConsoleColumnLock.None),
+            "date" => (ConsoleValueKind.Date, ConsoleColumnLock.None),
+            "datetime" or "timestamp" => (ConsoleValueKind.DateTime, ConsoleColumnLock.None),
+            "time" => (ConsoleValueKind.Time, ConsoleColumnLock.None),
+            "json" or "uuid" or "inet4" or "inet6" => (ConsoleValueKind.Other, ConsoleColumnLock.None),
+            _ => (ConsoleValueKind.Other, ConsoleColumnLock.UnsupportedType),
         };
     }
 

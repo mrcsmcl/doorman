@@ -105,6 +105,6 @@ public sealed class SelectSourceReaderTests
     {
         Assert.Equal(SelectSourceRefusal.NotSingleRead, SelectSourceReader.Read("SELECT 'x FROM A", DatabaseKind.Oracle).Refusal);
         Assert.Equal(SelectSourceRefusal.NotSingleRead, SelectSourceReader.Read("", DatabaseKind.SqlServer).Refusal);
-        Assert.Equal(SelectSourceRefusal.NotSingleRead, SelectSourceReader.Read("SELECT * FROM A", DatabaseKind.MySql).Refusal);
+        Assert.Equal(SelectSourceRefusal.NotSingleRead, SelectSourceReader.Read("SELECT * FROM A", (DatabaseKind)99).Refusal);
     }
 }

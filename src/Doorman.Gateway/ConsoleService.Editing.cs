@@ -39,7 +39,7 @@ public sealed partial class ConsoleService
             return ConsoleEditPlan.Refused(connectionId, default, ConsoleEditRefusal.UnknownConnection);
         }
 
-        if (profile.Kind is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
+        if (profile.Kind is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql))
         {
             return ConsoleEditPlan.Refused(connectionId, profile.Kind, ConsoleEditRefusal.UnsupportedEngine);
         }
@@ -331,6 +331,11 @@ internal static class ConsoleColumnFlagsQuery
         DatabaseKind.Oracle => (
             "SELECT column_name, identity_column, virtual_column FROM all_tab_cols WHERE owner = :doorman_owner AND table_name = :doorman_table",
             new Dictionary<string, object?> { ["doorman_owner"] = schema, ["doorman_table"] = table }),
+        DatabaseKind.MySql => (
+            "SELECT COLUMN_NAME, EXTRA LIKE '%auto_increment%', " +
+            "EXTRA LIKE '%VIRTUAL%' OR EXTRA LIKE '%STORED GENERATED%' OR EXTRA LIKE '%PERSISTENT%' " +
+            "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @doorman_schema AND TABLE_NAME = @doorman_table",
+            new Dictionary<string, object?> { ["doorman_schema"] = schema, ["doorman_table"] = table }),
         _ => (
             "SELECT a.attname, a.attidentity <> '', a.attgenerated <> '' FROM pg_catalog.pg_attribute a " +
             "WHERE a.attrelid = CAST(@doorman_table AS regclass) AND a.attnum > 0 AND NOT a.attisdropped",

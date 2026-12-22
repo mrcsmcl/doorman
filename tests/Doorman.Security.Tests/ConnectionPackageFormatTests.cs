@@ -95,7 +95,7 @@ public sealed class ConnectionPackageFormatTests
     }
 
     [Theory]
-    [InlineData("MySql")]
+    [InlineData("Db2")]
     public void Importing_a_kind_without_a_provider_fails_with_a_clear_message(string kind)
     {
         var service = new ConnectionPackageService(new Vault(new InMemoryVaultKeyStore(), iterations: TestIterations), iterations: TestIterations);
@@ -105,7 +105,7 @@ public sealed class ConnectionPackageFormatTests
 
         var error = Assert.Throws<InvalidDataException>(() => service.Read(content, null));
 
-        Assert.Contains("does not support yet", error.Message);
+        Assert.Contains("unknown kind", error.Message);
         Assert.Contains(kind, error.Message);
     }
 

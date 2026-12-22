@@ -36,13 +36,18 @@ internal sealed class SqlSyntaxException(string message) : Exception(message);
 /// <summary>
 /// Hand-written tokenizer for Oracle, SQL Server and PostgreSQL. Comments and whitespace are skipped. PostgreSQL
 /// follows the server's lexer: nested block comments, line comments that end at CR or LF, E'' strings with
-/// backslash escapes, dollar-quoted strings ($$...$$, $tag$...$tag$) and $n parameters.
+/// backslash escapes, dollar-quoted strings ($$...$$, $tag$...$tag$) and $n parameters. MySQL has its own tokenizer.
 /// </summary>
 internal static class SqlTokenizer
 {
     /// <summary>Splits the SQL into tokens. Throws <see cref="SqlSyntaxException"/> for unterminated text.</summary>
     public static List<Token> Tokenize(string sql, DatabaseKind dialect)
     {
+        if (dialect == DatabaseKind.MySql)
+        {
+            return MySqlTokenizer.Tokenize(sql);
+        }
+
         var tokens = new List<Token>();
         int depth = 0;
         int i = 0;
@@ -465,7 +470,7 @@ internal static class SqlTokenizer
         return new Token(kind, value, upper, start, end, depth);
     }
 
-    private static string AsciiUpper(string value) =>
+    internal static string AsciiUpper(string value) =>
         string.Create(value.Length, value, static (span, source) =>
         {
             for (int k = 0; k < source.Length; k++)

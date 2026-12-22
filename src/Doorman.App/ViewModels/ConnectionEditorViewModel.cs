@@ -208,8 +208,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     /// <summary>Wallet, tnsnames aliases and descriptors exist only for Oracle.</summary>
     private bool IsOracle => SelectedKind == DatabaseKind.Oracle;
 
-    /// <summary>SQL Server and PostgreSQL name the database in a field of its own.</summary>
-    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql;
+    /// <summary>SQL Server, PostgreSQL and MySQL name the database in a field of its own.</summary>
+    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql;
 
     private DatabaseKind? SelectedKind => KindIndex >= 0 && KindIndex < _kindOrder.Length ? _kindOrder[KindIndex] : null;
 
@@ -252,6 +252,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         {
             DatabaseKind.SqlServer => "DataSourcePlaceholderSqlServer",
             DatabaseKind.PostgreSql => "DataSourcePlaceholderPostgreSql",
+            DatabaseKind.MySql => "DataSourcePlaceholderMySql",
             _ => "DataSourcePlaceholderOracle",
         });
 

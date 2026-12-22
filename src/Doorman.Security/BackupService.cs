@@ -36,7 +36,7 @@ public sealed class BackupService : IBackupService
 
     /// <summary>Kinds this version can restore: the ones with a registered provider.</summary>
     private static readonly DatabaseKind[] RestorableKinds =
-        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql];
+        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql, DatabaseKind.MySql];
 
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 
