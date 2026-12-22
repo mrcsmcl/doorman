@@ -22,6 +22,12 @@ internal sealed class ScopeColumns(ScopeReader reader, SqlCatalog catalog, SqlVo
         "AND", "OR", "NOT", "LIKE", "ILIKE", "IN", "IS", "BETWEEN", "ESCAPE", "COLLATE", "FROM", "PRIOR", "CONNECT_BY_ROOT",
     };
 
+    /// <summary>MySQL has more of them; the word after one is not an alias.</summary>
+    private static readonly HashSet<string> MySqlOperators = new(StringComparer.Ordinal)
+    {
+        "DIV", "MOD", "XOR", "REGEXP", "RLIKE", "BINARY", "OF",
+    };
+
     private readonly List<SqlRelation> _missing = [];
 
     /// <summary>Tables whose columns were needed and are not loaded.</summary>
@@ -149,6 +155,9 @@ internal sealed class ScopeColumns(ScopeReader reader, SqlCatalog catalog, SqlVo
         return columns;
     }
 
+    private bool IsOperator(string upper) =>
+        Operators.Contains(upper) || (reader.Dialect == Core.DatabaseKind.MySql && MySqlOperators.Contains(upper));
+
     private int SkipSelectOptions(int k, Region branch)
     {
         var t = reader.Tokens;
@@ -159,6 +168,12 @@ internal sealed class ScopeColumns(ScopeReader reader, SqlCatalog catalog, SqlVo
             {
                 k = reader.After(k + 1, branch.End);
             }
+        }
+
+        while (reader.Dialect == Core.DatabaseKind.MySql && k < branch.End && t[k].Kind == TokenKind.Word
+            && SqlVocabulary.MySqlSelectOptions.Contains(t[k].Upper))
+        {
+            k++;
         }
 
         if (reader.IsWordAt(k, branch.End, "TOP") && k + 1 < branch.End
@@ -237,7 +252,7 @@ internal sealed class ScopeColumns(ScopeReader reader, SqlCatalog catalog, SqlVo
         if (!isPath)
         {
             var before = t[end - 2];
-            var named = before.IsWord("AS") || (before.IsIdentifier && !(before.Kind == TokenKind.Word && Operators.Contains(before.Upper))) || before.IsPunctuation(')')
+            var named = before.IsWord("AS") || (before.IsIdentifier && !(before.Kind == TokenKind.Word && IsOperator(before.Upper))) || before.IsPunctuation(')')
                 || before.Kind is TokenKind.Text or TokenKind.Number or TokenKind.Parameter;
             if (!named || (last.Kind == TokenKind.Word && NotNames.Contains(last.Upper)))
             {

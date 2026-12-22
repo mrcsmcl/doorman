@@ -66,9 +66,11 @@ public sealed class HiddenTableLocalDbTests
         await using var db = await TempDatabase.CreateAsync();
         await db.RunAsync("CREATE TABLE SECRET (V VARCHAR(10)); INSERT INTO SECRET VALUES ('LEAK'); CREATE STATISTICS S ON SECRET (V) WITH FULLSCAN;");
 
-        foreach (var sql in new[] { histogram, log })
+        // A checkpoint empties the log of what is finished: the write stays open while the log is read.
+        const string logOfOpenWrite = "SET NOCOUNT ON; BEGIN TRAN; INSERT INTO SECRET VALUES ('LEAK'); " + log + "; ROLLBACK;";
+        foreach (var (sql, run) in new[] { (histogram, histogram), (log, logOfOpenWrite) })
         {
-            Assert.Contains("LEAK", await db.RowsAsync(sql));
+            Assert.Contains("LEAK", await db.RowsAsync(run));
             Assert.Contains(SqlPermission.ProceduralCode, new SqlAnalyzer().Analyze(sql, DatabaseKind.SqlServer).RequiredPermissions);
         }
     }

@@ -20,6 +20,21 @@ internal static class MySqlTokenizer
         var tokens = new List<Token>();
         int depth = 0;
         int i = 0;
+        Scan(sql, tokens, ref i, ref depth);
+        if (depth != 0)
+        {
+            throw new SqlSyntaxException("Unbalanced parentheses.");
+        }
+
+        return tokens;
+    }
+
+    /// <summary>
+    /// Adds the tokens from <paramref name="i"/> on. When it throws, <paramref name="i"/> is the start of what could not be
+    /// read and <paramref name="tokens"/> holds everything before it, as in <see cref="SqlTokenizer.Scan"/>.
+    /// </summary>
+    internal static void Scan(string sql, List<Token> tokens, ref int i, ref int depth)
+    {
         int n = sql.Length;
 
         while (i < n)
@@ -123,34 +138,29 @@ internal static class MySqlTokenizer
             }
 
             var kind = TokenKind.Word;
+            int end;
             if (char.IsAsciiDigit(c) && !afterNameDot)
             {
-                i = ScanNumberOrName(sql, i, out kind);
+                end = ScanNumberOrName(sql, i, out kind);
             }
             else
             {
-                i = WordEnd(sql, i);
-                if (i - start == 1 && c is 'N' or 'n' or 'X' or 'x' or 'B' or 'b' && i < n && sql[i] == '\'')
+                end = WordEnd(sql, i);
+                if (end - start == 1 && c is 'N' or 'n' or 'X' or 'x' or 'B' or 'b' && end < n && sql[end] == '\'')
                 {
-                    i = ScanString(sql, i); // N'...', X'...', B'...'
+                    end = ScanString(sql, end); // N'...', X'...', B'...'
                     kind = TokenKind.Text;
                 }
             }
 
             if (kind == TokenKind.Word)
             {
-                CheckName(sql, start, i);
+                CheckName(sql, start, end);
             }
 
-            tokens.Add(Make(kind, sql, start, i, depth));
+            tokens.Add(Make(kind, sql, start, end, depth));
+            i = end;
         }
-
-        if (depth != 0)
-        {
-            throw new SqlSyntaxException("Unbalanced parentheses.");
-        }
-
-        return tokens;
     }
 
     private static bool IsBlank(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v';

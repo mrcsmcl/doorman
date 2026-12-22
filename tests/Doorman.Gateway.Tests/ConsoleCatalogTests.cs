@@ -626,6 +626,7 @@ public sealed class ConsoleCatalogTests
     [InlineData(DatabaseKind.Oracle)]
     [InlineData(DatabaseKind.SqlServer)]
     [InlineData(DatabaseKind.PostgreSql)]
+    [InlineData(DatabaseKind.MySql)]
     public void Every_catalog_query_is_a_plain_read_with_its_parameters(DatabaseKind kind)
     {
         var queries = ConsoleCatalogQueries.For(kind)!;

@@ -56,15 +56,19 @@ internal sealed class ScopeSource
     private static int LastDot(string written)
     {
         // The dot that separates the last part: not one inside quotes.
-        var inQuotes = false;
+        var close = '\0';
         var last = -1;
         for (var i = 0; i < written.Length; i++)
         {
-            if (written[i] is '"' or '[' or ']')
+            if (close != '\0')
             {
-                inQuotes = written[i] == '[' || (written[i] == '"' && !inQuotes);
+                close = written[i] == close ? '\0' : close;
             }
-            else if (written[i] == '.' && !inQuotes)
+            else if (written[i] is '"' or '`' or '[')
+            {
+                close = written[i] == '[' ? ']' : written[i];
+            }
+            else if (written[i] == '.')
             {
                 last = i;
             }
@@ -101,6 +105,12 @@ internal sealed class ScopeReader
         "EXEC", "EXECUTE", "QUALIFY", "ADD", "DROP", "ALTER", "MODIFY", "RENAME", "CASCADE", "DO",
     };
 
+    /// <summary>MySQL: more words that may come after a source: index hints, STRAIGHT_JOIN and locks.</summary>
+    private static readonly HashSet<string> MySqlNotAlias = new(StringComparer.Ordinal)
+    {
+        "USE", "FORCE", "IGNORE", "LOCK", "STRAIGHT_JOIN", "PROCEDURE",
+    };
+
     private static readonly HashSet<string> EndsFrom = new(StringComparer.Ordinal)
     {
         "SELECT", "WHERE", "GROUP", "ORDER", "HAVING", "CONNECT", "START", "SET", "VALUES", "LIMIT", "FETCH", "OFFSET", "WINDOW",
@@ -129,6 +139,8 @@ internal sealed class ScopeReader
     }
 
     public DatabaseKind Dialect => _sql.Dialect;
+
+    private bool IsMySql => Dialect == DatabaseKind.MySql;
 
     public IReadOnlyList<Token> Tokens => _t;
 
@@ -220,12 +232,47 @@ internal sealed class ScopeReader
         return IsPunctuationAt(close, end, ')') ? close + 1 : close;
     }
 
+    /// <summary>
+    /// The verb the token is, or null. In MySQL, REPLACE counts as INSERT, INSERT() and REPLACE() are also functions, and the
+    /// UPDATE of ON DUPLICATE KEY UPDATE (or FOR UPDATE, ON UPDATE) is not a verb.
+    /// </summary>
+    public string? VerbAt(int token)
+    {
+        var word = _t[token];
+        if (word.Kind != TokenKind.Word)
+        {
+            return null;
+        }
+
+        if (!IsMySql)
+        {
+            return Verbs.Contains(word.Upper) ? word.Upper : null;
+        }
+
+        var before = token > 0 ? _t[token - 1] : default;
+        return word.Upper switch
+        {
+            "SELECT" or "DELETE" => word.Upper,
+            "UPDATE" when !before.IsWord("KEY") && !before.IsWord("FOR") && !before.IsWord("ON") => "UPDATE",
+            "INSERT" or "REPLACE" when !IsPunctuationAt(token + 1, _t.Count, '(') && !before.IsWord("OR") => "INSERT",
+            _ => null,
+        };
+    }
+
+    /// <summary>MySQL: the UPDATE of ON DUPLICATE KEY UPDATE.</summary>
+    public bool IsDuplicateKeyUpdate(int token) => IsMySql && token > 0 && _t[token].IsWord("UPDATE") && _t[token - 1].IsWord("KEY");
+
+    /// <summary>MySQL: LOW_PRIORITY, IGNORE... between the verb and the table.</summary>
+    public bool IsModifier(int token) =>
+        IsMySql && _t[token].Kind == TokenKind.Word
+        && _t[token].Upper is "LOW_PRIORITY" or "HIGH_PRIORITY" or "DELAYED" or "IGNORE" or "QUICK";
+
     /// <summary>True when the region is a query or a statement that has sources of its own.</summary>
     public bool IsQuery(Region region)
     {
         for (var k = region.First; k < region.End; k++)
         {
-            if (_depth[k] == region.Depth && _t[k].Kind == TokenKind.Word && Verbs.Contains(_t[k].Upper))
+            if (_depth[k] == region.Depth && VerbAt(k) is not null)
             {
                 return true;
             }
@@ -360,16 +407,25 @@ internal sealed class ScopeReader
                 continue;
             }
 
-            if (verb is null && Verbs.Contains(token.Upper))
+            if (verb is null && VerbAt(k) is { } found)
             {
-                verb = token.Upper;
-                if (verb == "UPDATE" || (verb == "DELETE" && !IsWordAt(k + 1, branch.End, "FROM") && !IsWordAt(k + 1, branch.End, "TOP")))
+                verb = found;
+                var next = k + 1;
+                while (next < branch.End && IsModifier(next))
                 {
-                    k = AddSource(sources, SkipTop(k + 1, branch.End), branch) - 1;
+                    next++;
                 }
-                else if (verb == "INSERT" && !IsWordAt(k + 1, branch.End, "INTO"))
+
+                // MySQL: DELETE a, b FROM ... names sources of its FROM, and UPDATE a, b SET ... has a list.
+                if (verb == "UPDATE"
+                    || (verb == "DELETE" && !IsMySql && !IsWordAt(next, branch.End, "FROM") && !IsWordAt(next, branch.End, "TOP")))
                 {
-                    k = AddSource(sources, k + 1, branch, isTarget: true) - 1; // T-SQL: INTO is optional
+                    inFrom = IsMySql;
+                    k = AddSource(sources, SkipTop(next, branch.End), branch) - 1;
+                }
+                else if (verb == "INSERT" && !IsWordAt(next, branch.End, "INTO"))
+                {
+                    k = AddSource(sources, next, branch, isTarget: true) - 1; // T-SQL and MySQL: INTO is optional
                 }
 
                 continue;
@@ -378,14 +434,19 @@ internal sealed class ScopeReader
             switch (token.Upper)
             {
                 case "FROM" when k == branch.First || !_t[k - 1].IsWord("DISTINCT"):
-                case "JOIN":
+                case "JOIN" when !IsHintScope(k):
                 case "APPLY":
-                case "STRAIGHT_JOIN":
+                case "STRAIGHT_JOIN" when inFrom: // SELECT STRAIGHT_JOIN is an option
                     inFrom = true;
                     k = AddSource(sources, k + 1, branch) - 1;
                     break;
                 case "USING" when verb == "MERGE" || (verb == "DELETE" && !IsPunctuationAt(k + 1, branch.End, '(')):
                     inFrom = verb == "DELETE";
+                    if (IsMySql)
+                    {
+                        sources.Clear(); // DELETE FROM a, b USING ...: those were names of these
+                    }
+
                     k = AddSource(sources, k + 1, branch) - 1;
                     break;
                 case "INTO" when verb is "INSERT" or "MERGE":
@@ -395,7 +456,7 @@ internal sealed class ScopeReader
                     k = AddPivot(sources, k, branch) - 1;
                     break;
                 default:
-                    if (EndsFrom.Contains(token.Upper))
+                    if (EndsFrom.Contains(token.Upper) && !IsHintScope(k) && !IsHintScope(k + 1))
                     {
                         inFrom = false;
                     }
@@ -406,6 +467,13 @@ internal sealed class ScopeReader
 
         return sources;
     }
+
+    /// <summary>MySQL: the word after FOR in USE INDEX FOR JOIN (...), FOR ORDER BY (...), FOR GROUP BY (...).</summary>
+    private bool IsHintScope(int k) =>
+        IsMySql && k > 1 && k < _t.Count && _t[k - 1].IsWord("FOR") && (_t[k - 2].IsWord("INDEX") || _t[k - 2].IsWord("KEY"));
+
+    private bool IsNotAlias(Token token) =>
+        token.Kind == TokenKind.Word && (NotAlias.Contains(token.Upper) || (IsMySql && MySqlNotAlias.Contains(token.Upper)));
 
     public string Normalize(Token token) => ReferenceCollector.NormalizeIdentifier(token, Dialect);
 
@@ -485,7 +553,7 @@ internal sealed class ScopeReader
             return ReadAlias(derived, derived.EndToken, end);
         }
 
-        if (!_t[k].IsIdentifier || (_t[k].IsWord("ROWS") && IsWordAt(k + 1, end, "FROM")) || (_t[k].Kind == TokenKind.Word && NotAlias.Contains(_t[k].Upper)))
+        if (!_t[k].IsIdentifier || (_t[k].IsWord("ROWS") && IsWordAt(k + 1, end, "FROM")) || IsNotAlias(_t[k]))
         {
             return k;
         }
@@ -526,6 +594,11 @@ internal sealed class ScopeReader
             k = After(k, end);
         }
 
+        if (IsMySql && IsWordAt(k, end, "PARTITION") && IsPunctuationAt(k + 1, end, '('))
+        {
+            k = After(k + 1, end);
+        }
+
         var source = new ScopeSource
         {
             Parts = parts,
@@ -539,7 +612,7 @@ internal sealed class ScopeReader
             IsTarget = isTarget,
         };
         sources.Add(source);
-        return isTarget && IsPunctuationAt(k, end, '(') ? k : ReadAlias(source, k, end);
+        return isTarget && (IsMySql || IsPunctuationAt(k, end, '(')) ? k : ReadAlias(source, k, end);
     }
 
     private void AddJoinGroup(List<ScopeSource> sources, Region body)
@@ -547,7 +620,8 @@ internal sealed class ScopeReader
         var k = AddSource(sources, body.First, body);
         for (; k < body.End; k++)
         {
-            if (_depth[k] == body.Depth && (_t[k].IsWord("JOIN") || _t[k].IsWord("APPLY") || _t[k].IsPunctuation(',')))
+            if (_depth[k] == body.Depth && ((_t[k].IsWord("JOIN") && !IsHintScope(k)) || _t[k].IsWord("APPLY") || _t[k].IsWord("STRAIGHT_JOIN")
+                || _t[k].IsPunctuation(',')))
             {
                 k = AddSource(sources, k + 1, body) - 1;
             }
@@ -567,7 +641,7 @@ internal sealed class ScopeReader
             k++;
         }
 
-        if (k < end && _t[k].IsIdentifier && !(_t[k].Kind == TokenKind.Word && NotAlias.Contains(_t[k].Upper)))
+        if (k < end && _t[k].IsIdentifier && !IsNotAlias(_t[k]))
         {
             source.Alias = Normalize(_t[k]);
             source.WrittenAlias = _t[k].Value;
@@ -616,7 +690,7 @@ internal sealed class ScopeReader
 
             if (depth > 0 && token.Kind == TokenKind.Word)
             {
-                if (Verbs.Contains(token.Upper) && open.Peek())
+                if (VerbAt(k) is not null && open.Peek())
                 {
                     open.Pop();
                     open.Push(false);
@@ -639,9 +713,10 @@ internal sealed class ScopeReader
                     main = null;
                 }
 
-                if (Verbs.Contains(token.Upper) || token.Upper == "VALUES")
+                var verb = VerbAt(k);
+                if (verb is not null || token.Upper == "VALUES")
                 {
-                    main = token.Upper == "VALUES" ? "VALUES" : main is null or "INSERT" ? token.Upper : main;
+                    main = verb is null ? "VALUES" : main is null or "INSERT" ? verb : main;
                 }
             }
 
@@ -685,18 +760,22 @@ internal sealed class ScopeReader
             case "SELECT":
                 return !SetOperators.Contains(before) && before is not ("ALL" or "DISTINCT" or "AS")
                     && (main is "SELECT" or "UPDATE" or "DELETE" or "MERGE" or "VALUES"
-                        || head is not ("INSERT" or "WITH" or "CREATE" or "ALTER" or "EXPLAIN"));
-            case "INSERT" or "UPDATE" or "DELETE" or "MERGE":
+                        || head is not ("INSERT" or "REPLACE" or "WITH" or "CREATE" or "ALTER" or "EXPLAIN" or "DESCRIBE" or "DESC"));
+            case "REPLACE" when !IsMySql || !IsWordAt(k + 1, _t.Count, "INTO"):
+            case "UPDATE" when IsDuplicateKeyUpdate(k):
+                return false;
+            case "INSERT" or "UPDATE" or "DELETE" or "MERGE" or "REPLACE":
                 return !(k + 1 < _t.Count && _t[k + 1].IsPunctuation('('))
                     && before is not ("THEN" or "FOR" or "ON" or "DO" or "OR" or "OF" or "AFTER" or "BEFORE" or "AS" or "LOCK")
                     && head is not ("GRANT" or "REVOKE" or "DENY")
-                    && !(head is "WITH" or "EXPLAIN" && main is null);
+                    && !(head is "WITH" or "EXPLAIN" or "DESCRIBE" or "DESC" && main is null);
             case "WITH":
                 return k + 2 < _t.Count && _t[k + 1].IsIdentifier && !_t[k + 1].IsWord("ORDINALITY") && _t[k + 2].IsWord("AS")
                     && before is not "AS" && !(head == "INSERT" && main is "INSERT");
             case "CREATE" or "ALTER" or "DROP" or "TRUNCATE":
                 return k + 1 < _t.Count && DdlObjects.Contains(_t[k + 1].Upper)
-                    && head is not ("ALTER" or "GRANT" or "REVOKE" or "DENY" or "CREATE");
+                    && head is not ("ALTER" or "GRANT" or "REVOKE" or "DENY" or "CREATE")
+                    && !(IsMySql && before == "SHOW");
             case "DECLARE" or "EXEC" or "EXECUTE":
                 return Dialect == DatabaseKind.SqlServer && head is not ("INSERT" or "GRANT" or "REVOKE" or "DENY" or "CREATE");
             default:
