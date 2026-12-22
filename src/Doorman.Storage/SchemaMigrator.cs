@@ -120,8 +120,21 @@ internal static class SchemaMigrator
         ALTER TABLE history ADD COLUMN origin TEXT NOT NULL DEFAULT 'Ai';
         """;
 
+    /// <summary>
+    /// AI assistant: whether each connection allows it (null: the environment's default, on for development only) and
+    /// the provider, model, sizes and estimated cost of each call.
+    /// </summary>
+    private const string Migration5 = """
+        ALTER TABLE connections ADD COLUMN assistant_allowed INTEGER NULL;
+        ALTER TABLE history ADD COLUMN assistant_provider TEXT NULL;
+        ALTER TABLE history ADD COLUMN assistant_model TEXT NULL;
+        ALTER TABLE history ADD COLUMN assistant_input_chars INTEGER NULL;
+        ALTER TABLE history ADD COLUMN assistant_output_chars INTEGER NULL;
+        ALTER TABLE history ADD COLUMN assistant_cost_usd REAL NULL;
+        """;
+
     private static readonly (int Version, string Sql)[] Migrations =
-        [(1, Migration1), (2, Migration2), (3, Migration3), (4, Migration4)];
+        [(1, Migration1), (2, Migration2), (3, Migration3), (4, Migration4), (5, Migration5)];
 
     /// <summary>Runs every migration newer than the recorded version, each in its own immediate transaction.</summary>
     public static void Apply(SqliteConnection connection)

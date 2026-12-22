@@ -11,18 +11,25 @@ namespace Doorman.Storage;
 /// </remarks>
 public sealed class SqliteHistoryRepository : IHistoryRepository
 {
+    private const string AssistantColumns =
+        "assistant_provider, assistant_model, assistant_input_chars, assistant_output_chars, assistant_cost_usd";
+
+    // Calls to the AI assistant are not database requests: they stay out of every number.
+    private const string InStats = "origin <> 'Assistant' AND timestamp >= @since AND timestamp < @until";
+
     private const string ColumnList =
         "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
         "encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error, " +
-        "estimated_rows, via_grant, origin";
+        "estimated_rows, via_grant, origin, " + AssistantColumns;
 
-    private const string InsertSql = """
+    private const string InsertSql = $"""
         INSERT INTO history (timestamp, client_id, client_name, connection_id, connection_name, tool, operations,
             encrypted_sql, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, encrypted_error,
-            estimated_rows, via_grant, origin)
+            estimated_rows, via_grant, origin, {AssistantColumns})
         VALUES (@timestamp, @clientId, @clientName, @connectionId, @connectionName, @tool, @operations,
             @encryptedSql, @durationMs, @rowCount, @affectedRows, @outcome, @reason, @reasonDetail,
-            @encryptedError, @estimatedRows, @viaGrant, @origin)
+            @encryptedError, @estimatedRows, @viaGrant, @origin,
+            @assistantProvider, @assistantModel, @assistantInputChars, @assistantOutputChars, @assistantCostUsd)
         """;
 
     // Same columns as ColumnList, but the encrypted SQL and error are never read: the slowest list needs only
@@ -30,7 +37,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
     private const string SlowestColumnList =
         "id, timestamp, client_id, client_name, connection_id, connection_name, tool, operations, " +
         "NULL, duration_ms, row_count, affected_rows, outcome, reason, reason_detail, NULL, " +
-        "estimated_rows, via_grant, origin";
+        "estimated_rows, via_grant, origin, " + AssistantColumns;
 
     private const int SlowestCount = 5;
 
@@ -77,7 +84,12 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
                     .WithParameter("@encryptedError", entry.EncryptedError)
                     .WithParameter("@estimatedRows", entry.EstimatedRows)
                     .WithParameter("@viaGrant", SqliteValues.FormatBool(entry.ViaGrant))
-                    .WithParameter("@origin", SqliteValues.FormatEnum(entry.Origin));
+                    .WithParameter("@origin", SqliteValues.FormatEnum(entry.Origin))
+                    .WithParameter("@assistantProvider", entry.Assistant is { } usage ? SqliteValues.FormatEnum(usage.Provider) : null)
+                    .WithParameter("@assistantModel", entry.Assistant?.Model)
+                    .WithParameter("@assistantInputChars", entry.Assistant?.InputChars)
+                    .WithParameter("@assistantOutputChars", entry.Assistant?.OutputChars)
+                    .WithParameter("@assistantCostUsd", entry.Assistant?.EstimatedCostUsd is { } cost ? (double)cost : null);
                 command.ExecuteNonQuery();
             }
 
@@ -164,7 +176,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         using (var command = connection.CreateCommand())
         {
             command.CommandText =
-                "SELECT outcome, COUNT(*) FROM history WHERE timestamp >= @since AND timestamp < @until GROUP BY outcome";
+                $"SELECT outcome, COUNT(*) FROM history WHERE {InStats} GROUP BY outcome";
             command.WithParameter("@since", from).WithParameter("@until", to);
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -177,7 +189,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         using (var command = connection.CreateCommand())
         {
             command.CommandText =
-                "SELECT AVG(duration_ms) FROM history WHERE outcome = @executed AND timestamp >= @since AND timestamp < @until";
+                $"SELECT AVG(duration_ms) FROM history WHERE outcome = @executed AND {InStats}";
             command.WithParameter("@executed", executed).WithParameter("@since", from).WithParameter("@until", to);
             var value = command.ExecuteScalar();
             average = value is null or DBNull ? 0 : Convert.ToDouble(value, CultureInfo.InvariantCulture);
@@ -189,7 +201,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         {
             command.CommandText =
                 "SELECT substr(timestamp, 1, 13), outcome, COUNT(*) FROM history " +
-                "WHERE timestamp >= @since AND timestamp < @until GROUP BY substr(timestamp, 1, 13), outcome";
+                $"WHERE {InStats} GROUP BY substr(timestamp, 1, 13), outcome";
             command.WithParameter("@since", from).WithParameter("@until", to);
             using var reader = command.ExecuteReader();
             while (reader.Read())
@@ -209,7 +221,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         {
             command.CommandText =
                 "SELECT client_name, COUNT(*) AS total FROM history " +
-                "WHERE outcome = @blocked AND timestamp >= @since AND timestamp < @until " +
+                $"WHERE outcome = @blocked AND {InStats} " +
                 "GROUP BY client_name ORDER BY total DESC, client_name";
             command.WithParameter("@blocked", nameof(RequestOutcome.Blocked)).WithParameter("@since", from).WithParameter("@until", to);
             using var reader = command.ExecuteReader();
@@ -225,7 +237,7 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         {
             command.CommandText =
                 $"SELECT {SlowestColumnList} FROM history " +
-                "WHERE outcome = @executed AND duration_ms IS NOT NULL AND timestamp >= @since AND timestamp < @until " +
+                $"WHERE outcome = @executed AND duration_ms IS NOT NULL AND {InStats} " +
                 "ORDER BY duration_ms DESC, id DESC LIMIT @take";
             command.WithParameter("@executed", executed).WithParameter("@since", from).WithParameter("@until", to)
                 .WithParameter("@take", SlowestCount);
@@ -338,5 +350,13 @@ public sealed class SqliteHistoryRepository : IHistoryRepository
         EstimatedRows = reader.GetInt64OrNull(16),
         ViaGrant = reader.GetInt64(17) != 0,
         Origin = SqliteValues.ParseEnum<RequestOrigin>(reader.GetString(18)),
+        Assistant = reader.GetEnumOrNull<AssistantProvider>(19) is { } provider
+            ? new AssistantUsage(
+                provider,
+                reader.GetString(20),
+                reader.GetInt32(21),
+                reader.GetInt32(22),
+                reader.IsDBNull(23) ? null : (decimal)reader.GetDouble(23))
+            : null,
     };
 }

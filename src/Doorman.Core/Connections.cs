@@ -164,5 +164,16 @@ public sealed record ConnectionProfile
 
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
 
+    /// <summary>
+    /// Whether the AI assistant may be used with this connection. Null means the environment's default; read it with
+    /// <see cref="AllowsAssistant"/>.
+    /// </summary>
+    public bool? AssistantAllowed { get; init; }
+
+    /// <summary>The owner's choice, or the default of the environment: on for development only.</summary>
+    public bool AllowsAssistant() => AssistantAllowed ?? AssistantDefaultFor(Environment);
+
+    public static bool AssistantDefaultFor(EnvironmentKind environment) => environment == EnvironmentKind.Development;
+
     public bool IsActiveAt(DateTimeOffset now) => IsEnabled && (EnabledUntil is null || EnabledUntil > now);
 }

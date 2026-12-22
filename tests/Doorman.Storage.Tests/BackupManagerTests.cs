@@ -144,6 +144,35 @@ public sealed class BackupManagerTests : IDisposable
     }
 
     [Fact]
+    public void The_assistant_key_travels_encrypted_in_the_full_backup_and_is_encrypted_again()
+    {
+        var key = new AssistantKey(AssistantProvider.Anthropic, "https://api.anthropic.com", "sk-chave-secreta-123");
+        var source = NewStore("senha-origem");
+        source.Assistant.SaveEncryptedKey(key.Encrypt(source.Vault));
+        var backup = source.Manager.Collect(TestData.Now);
+        var content = _files.Create(backup, FilePassword);
+        Assert.DoesNotContain(key.Key, content);
+        Assert.DoesNotContain(key.Key, backup.ToString());
+
+        var target = NewStore("outra-senha-mestra");
+        target.Manager.Restore(_files.Read(content, FilePassword));
+
+        Assert.Equal(key, AssistantKey.Decrypt(target.Vault, target.Assistant.LoadEncryptedKey()!));
+        Assert.NotEqual(source.Assistant.LoadEncryptedKey(), target.Assistant.LoadEncryptedKey());
+    }
+
+    [Fact]
+    public void A_backup_without_an_assistant_key_keeps_the_current_one()
+    {
+        var target = NewStore("senha-forte");
+        target.Assistant.SaveEncryptedKey([1, 2, 3]);
+
+        target.Manager.Restore(new FullBackup([], [], [], new AppSettings(), TestData.Now));
+
+        Assert.Equal([1, 2, 3], target.Assistant.LoadEncryptedKey());
+    }
+
+    [Fact]
     public void A_locked_vault_blocks_collect_and_restore()
     {
         var store = NewStore("senha-forte");
@@ -190,6 +219,7 @@ public sealed class BackupManagerTests : IDisposable
             Clients = new SqliteClientRepository(database);
             Queries = new SqliteSavedQueryRepository(database, vault);
             Settings = new SqliteSettingsStore(database);
+            Assistant = new SqliteAssistantStore(database);
             Manager = new BackupManager(database, vault, Connections, Clients, Queries, Settings);
         }
 
@@ -198,6 +228,7 @@ public sealed class BackupManagerTests : IDisposable
         public SqliteClientRepository Clients { get; }
         public SqliteSavedQueryRepository Queries { get; }
         public SqliteSettingsStore Settings { get; }
+        public SqliteAssistantStore Assistant { get; }
         public BackupManager Manager { get; }
 
         public ConnectionProfile AddConnection(string name, string? password, string? writePassword)

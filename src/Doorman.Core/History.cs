@@ -55,7 +55,19 @@ public enum RequestOrigin
 
     /// <summary>The owner, from the SQL Console page of the app.</summary>
     Console,
+
+    /// <summary>A call to the AI assistant made by the owner. Never counted in <see cref="HistoryStats"/>.</summary>
+    Assistant,
 }
+
+/// <summary>One call to the AI assistant: who answered and how much went through, never the content.</summary>
+/// <param name="Provider">Kind of provider.</param>
+/// <param name="Model">Model name, as configured.</param>
+/// <param name="InputChars">Characters sent.</param>
+/// <param name="OutputChars">Characters received, also when the answer was cut short.</param>
+/// <param name="EstimatedCostUsd">Null when the price is not known.</param>
+public sealed record AssistantUsage(
+    AssistantProvider Provider, string Model, int InputChars, int OutputChars, decimal? EstimatedCostUsd);
 
 /// <summary>One request made by an AI or from the Console. Query results are never stored.</summary>
 public sealed record HistoryEntry
@@ -67,7 +79,7 @@ public sealed record HistoryEntry
     public Guid? ConnectionId { get; init; }
     public string? ConnectionName { get; init; }
 
-    /// <summary>MCP tool name (list_connections, run_query, execute_sql...), or "console" / "console_reveal" for the Console.</summary>
+    /// <summary>MCP tool name (list_connections, run_query, execute_sql...), or "console" / "console_reveal" for the Console, "assistant_..." for the assistant.</summary>
     public required string Tool { get; init; }
 
     /// <summary>Comma-separated <see cref="StatementKind"/> names, e.g. "Update,Select". Empty when there was no SQL.</summary>
@@ -96,6 +108,9 @@ public sealed record HistoryEntry
 
     /// <summary>Who started the request.</summary>
     public RequestOrigin Origin { get; init; } = RequestOrigin.Ai;
+
+    /// <summary>Set only when <see cref="Origin"/> is <see cref="RequestOrigin.Assistant"/>.</summary>
+    public AssistantUsage? Assistant { get; init; }
 }
 
 public sealed record HistoryFilter
@@ -114,6 +129,7 @@ public sealed record HistoryPage(IReadOnlyList<HistoryEntry> Items, int TotalCou
 
 public sealed record HourlyBucket(DateTimeOffset HourStart, int Executed, int NotExecuted);
 
+/// <summary>Requests to the databases. Calls to the AI assistant are left out.</summary>
 public sealed record HistoryStats
 {
     public int Total { get; init; }

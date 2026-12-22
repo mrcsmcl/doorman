@@ -10,16 +10,17 @@ public sealed class SchemaV4Tests : IDisposable
 
     public void Dispose() => _test.Dispose();
 
-    /// <summary>Removes everything migration 4 added, turning the file into a version 3 database.</summary>
+    /// <summary>Removes everything migrations 4 and later added, turning the file into a version 3 database.</summary>
     internal static void DropVersion4(TestDatabase test)
     {
+        SchemaV5Tests.DropVersion5(test);
         test.Execute("ALTER TABLE history DROP COLUMN origin");
     }
 
     [Fact]
-    public void FreshDatabase_IsAtVersionFour()
+    public void FreshDatabase_IsAtCurrentVersion()
     {
-        Assert.Equal(4L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(5L, _test.Scalar("SELECT version FROM schema_version"));
     }
 
     [Theory]
@@ -57,7 +58,7 @@ public sealed class SchemaV4Tests : IDisposable
         var reopened = new DoormanDatabase(_test.Database.Path);
         reopened.Initialize();
 
-        Assert.Equal(4L, _test.Scalar("SELECT version FROM schema_version"));
+        Assert.Equal(5L, _test.Scalar("SELECT version FROM schema_version"));
         var entry = Assert.Single(new SqliteHistoryRepository(reopened).Query(new HistoryFilter()).Items);
         Assert.Equal(7L, entry.DurationMs);
         Assert.Equal(RequestOrigin.Ai, entry.Origin);
