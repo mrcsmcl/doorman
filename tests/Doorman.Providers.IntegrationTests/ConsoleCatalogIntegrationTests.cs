@@ -232,10 +232,10 @@ public sealed class ConsoleCatalogIntegrationTests
 
         // The current database first, without its name; then the others, with it.
         var tables = (await harness.CompleteAsync("SELECT * FROM |")).Where(item => item.Kind is SqlSuggestionKind.Table or SqlSuggestionKind.View).ToArray();
-        Assert.Equal(["item_names", "items", "pedidos"], tables.Take(3).Select(item => item.Insert));
+        Assert.Equal(["items", "item_names", "pedidos"], tables.Take(3).Select(item => item.Insert));
         Assert.Equal([SqlSuggestionKind.View, SqlSuggestionKind.Table, SqlSuggestionKind.Table], tables.Take(3).Select(item => item.Kind));
         Assert.Contains($"{other.Name}.lotes", (await harness.CompleteAsync("SELECT * FROM lot|")).Select(item => item.Insert));
-        Assert.Equal(["item_names", "items", "lotes", "saldos"], await harness.LabelsAsync($"SELECT * FROM {other.Name}.|"));
+        Assert.Equal(["items", "item_names", "lotes", "saldos"], await harness.LabelsAsync($"SELECT * FROM {other.Name}.|"));
 
         var columns = await harness.CompleteAsync("SELECT p.| FROM pedidos p");
         Assert.Equal(["id", "item_id", "total", "`Valor Bruto`", "situacao"], columns.Select(item => item.Insert));
