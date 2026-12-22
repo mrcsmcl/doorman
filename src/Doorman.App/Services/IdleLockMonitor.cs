@@ -15,13 +15,15 @@ internal sealed partial class IdleLockMonitor : IDisposable
     private static readonly TimeSpan CheckInterval = TimeSpan.FromSeconds(30);
 
     private readonly IVault _vault;
+    private readonly VaultLocker _locker;
     private readonly ISettingsStore _settings;
     private readonly ILogger<IdleLockMonitor> _logger;
     private Timer? _timer;
 
-    public IdleLockMonitor(IVault vault, ISettingsStore settings, ILogger<IdleLockMonitor> logger)
+    public IdleLockMonitor(IVault vault, VaultLocker locker, ISettingsStore settings, ILogger<IdleLockMonitor> logger)
     {
         _vault = vault;
+        _locker = locker;
         _settings = settings;
         _logger = logger;
     }
@@ -54,7 +56,7 @@ internal sealed partial class IdleLockMonitor : IDisposable
             if (GetIdleTime() >= TimeSpan.FromMinutes(minutes))
             {
                 _logger.LogInformation("Locking the vault after {Minutes} idle minutes", minutes);
-                _vault.Lock();
+                _ = _locker.LockAsync(automatic: true);
             }
         }
         catch (Exception ex)
@@ -68,7 +70,7 @@ internal sealed partial class IdleLockMonitor : IDisposable
         if (e.Reason == SessionSwitchReason.SessionLock && _settings.Load().LockWithWindows && LockingApplies)
         {
             _logger.LogInformation("Locking the vault because Windows was locked");
-            _vault.Lock();
+            _ = _locker.LockAsync(automatic: true);
         }
     }
 

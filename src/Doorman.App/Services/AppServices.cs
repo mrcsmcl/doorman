@@ -111,6 +111,7 @@ internal sealed class AppServices : IAsyncDisposable
 
         // SQL Console: owner-only, in the app, never over MCP
         services.AddSingleton<IConsoleWriteConfirmer, ConsoleWriteConfirmer>();
+        services.AddSingleton<IConsoleTransactionPrompt, ConsoleTransactionPrompt>();
         services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
         services.AddSingleton<ConsoleService>();
         services.AddSingleton(provider => new ConsoleWorkspace(
@@ -122,6 +123,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<AutoBackupScheduler>();
 
         // App background services
+        services.AddSingleton<VaultLocker>();
         services.AddSingleton<IdleLockMonitor>();
         services.AddSingleton<HistoryJanitor>();
         services.AddSingleton<AppEventWiring>();
