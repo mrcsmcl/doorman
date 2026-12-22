@@ -6,7 +6,7 @@
 
 ## 1. Objetivo
 
-O Doorman é um aplicativo de Windows que guarda credenciais de bancos Oracle, SQL Server e PostgreSQL e deixa
+O Doorman é um aplicativo de Windows que guarda credenciais de bancos Oracle, SQL Server, PostgreSQL e MySQL e deixa
 **qualquer IA compatível com MCP** consultar (e, se você liberar, alterar) esses bancos **sem nunca
 receber a credencial**. A IA só enxerga ferramentas (`list_connections`, `run_query`...). Quem abre
 a conexão é o Doorman, que aplica as regras, pede sua aprovação quando configurado e registra tudo.
@@ -31,7 +31,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
         │  MCP HTTP + Authorization: Bearer <token do cliente>
         ▼
  ┌──────────────────────── Doorman.exe ────────────────────────┐
- │ Doorman.Mcp ─► Doorman.Gateway ─► Doorman.Providers ─► Oracle / SQL Server / PostgreSQL
+ │ Doorman.Mcp ─► Doorman.Gateway ─► Doorman.Providers ─► Oracle / SQL Server / PostgreSQL / MySQL
  │   (auth,         (regras, permissões,  (ODP.NET,            │
  │    ferramentas)   aprovação, máscara,   SqlClient, Npgsql)  │
  │                   histórico)                                │
@@ -50,7 +50,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 | `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
 | `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
-| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`, `PostgreSqlProvider` (Npgsql com a reescrita de SQL desligada: o texto aprovado vai como está, uma instrução por comando, e toda conexão liga `standard_conforming_strings`; `SSL Mode` e afins em `ExtraOptions`). Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
+| `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`, `PostgreSqlProvider` (Npgsql com a reescrita de SQL desligada: o texto aprovado vai como está, uma instrução por comando, e toda conexão liga `standard_conforming_strings`; `SSL Mode` e afins em `ExtraOptions`), `MySqlProvider` (MySqlConnector: leitura, escrita e `CALL` são preparados no servidor, que recusa duas instruções; `;` fora de texto é recusado antes de enviar; `LOCAL INFILE` desligado; toda conexão fixa o `sql_mode`, para `"` ser texto e `\` escapar como no analisador; gravar em tabela sem transação, como MyISAM, é recusado). Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
 | `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
@@ -133,8 +133,8 @@ precisa liberar no Doorman.
 | `list_connections` | — | Conexões ativas e permitidas para este cliente: `name`, `kind`, `environment`, `description`, `instructions`, `maxRows`, `allowedOperations`, `approvalRequired`. Para cliente somente leitura, as permissões efetivas: só `SELECT`. Nunca servidor, usuário ou senha. `instructions` são as notas do usuário sobre a conexão; a descrição da ferramenta manda a IA ler e seguir. | read-only |
 | `list_tables` | `connection`, `schema?`, `nameFilter?` (com `%`) | Tabelas e views (esquema, nome, tipo, comentário), respeitando esquemas permitidos e tabelas bloqueadas. Máx. 500. | read-only |
 | `describe_table` | `connection`, `table` (`ESQUEMA.TABELA` ou `TABELA`) | Colunas (tipo, tamanho, nulo, comentário), chave primária, chaves estrangeiras, índices. | read-only |
-| `find_columns` | `connection`, `pattern` (LIKE, com `%`), `schema?` | Colunas cujo nome combina com o padrão (esquema, tabela, coluna, tipo), respeitando esquemas permitidos e tabelas bloqueadas. Padrão com no mínimo 3 caracteres fora os `%`. Máx. 200; `truncated` quando pode haver mais. Oracle: `ALL_TAB_COLUMNS`; SQL Server: `sys.columns`; PostgreSQL: `pg_attribute` (com `ILIKE`). | read-only |
-| `get_source` | `connection`, `object` (`ESQUEMA.NOME` ou `NOME`), `startLine?`, `maxLines?` | Código de view, procedure, function, package (spec e body) ou trigger: `lines`, `startLine`, `totalLines`, `nextStartLine` (quando há mais). Máx. 400 linhas por chamada. Código cifrado (Oracle `wrapped`, SQL Server `WITH ENCRYPTION`) volta com `isEncrypted: true` e sem linhas. Esquema não permitido ou tabela bloqueada é recusado. Oracle: `ALL_SOURCE` e `ALL_VIEWS.TEXT`; SQL Server: `sys.sql_modules`; PostgreSQL: `pg_get_viewdef`, `pg_get_functiondef` (todas as sobrecargas) e `pg_get_triggerdef`. | read-only |
+| `find_columns` | `connection`, `pattern` (LIKE, com `%`), `schema?` | Colunas cujo nome combina com o padrão (esquema, tabela, coluna, tipo), respeitando esquemas permitidos e tabelas bloqueadas. Padrão com no mínimo 3 caracteres fora os `%`. Máx. 200; `truncated` quando pode haver mais. Oracle: `ALL_TAB_COLUMNS`; SQL Server: `sys.columns`; PostgreSQL: `pg_attribute` (com `ILIKE`); MySQL: `information_schema.COLUMNS`. | read-only |
+| `get_source` | `connection`, `object` (`ESQUEMA.NOME` ou `NOME`), `startLine?`, `maxLines?` | Código de view, procedure, function, package (spec e body) ou trigger: `lines`, `startLine`, `totalLines`, `nextStartLine` (quando há mais). Máx. 400 linhas por chamada. Código cifrado (Oracle `wrapped`, SQL Server `WITH ENCRYPTION`) volta com `isEncrypted: true` e sem linhas. Esquema não permitido ou tabela bloqueada é recusado. Oracle: `ALL_SOURCE` e `ALL_VIEWS.TEXT`; SQL Server: `sys.sql_modules`; PostgreSQL: `pg_get_viewdef`, `pg_get_functiondef` (todas as sobrecargas) e `pg_get_triggerdef`; MySQL: `SHOW CREATE`. | read-only |
 | `run_query` | `connection`, `sql`, `maxRows?` | Exatamente **um** SELECT/WITH de leitura. Qualquer outra coisa é recusada (use `execute_sql`). | read-only |
 | `explain_query` | `connection`, `sql` | Plano de execução de **um** SELECT/WITH, sem executar. Mesmas regras do `run_query`, sem aprovação. Resposta: `{ "plan": ["linha 1", "linha 2"], "elapsedMs": 12 }`. | read-only |
 | `execute_sql` | `connection`, `sql`, `maxRows?` | Qualquer instrução **permitida** na tela Permissões. Leituras puras seguem o caminho de leitura. Cliente somente leitura: qualquer instrução que não seja leitura pura é recusada (`ClientReadOnly`). | destructive |
@@ -159,10 +159,10 @@ Formato de `execute_sql`:
 Parâmetros de `run_saved_query`: `text` aceita só texto; `number` aceita número JSON (ou texto numérico) e vai como inteiro ou
 decimal; `date` aceita texto `aaaa-MM-dd` ou `aaaa-MM-ddTHH:mm:ss`. Parâmetro obrigatório sem valor e sem padrão, valor de tipo errado
 ou nome não declarado: recusa `SavedQueryInvalid`, antes de qualquer acesso ao banco. Parâmetro opcional omitido e sem padrão vai como NULL.
-No Oracle o nome é vinculado como `:nome` (`BindByName`); no SQL Server como `@nome`; no PostgreSQL o `@nome` vira `$1`, `$2`... (fora de textos e comentários) e o valor vai posicional. Só os parâmetros que a instrução cita são vinculados.
+No Oracle o nome é vinculado como `:nome` (`BindByName`); no SQL Server como `@nome`; no PostgreSQL o `@nome` vira `$1`, `$2`... (fora de textos e comentários) e o valor vai posicional; no MySQL vira `?`, do mesmo jeito. Só os parâmetros que a instrução cita são vinculados.
 
-Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto; PostgreSQL `numeric` fora do `decimal` → `double`); datas →
-ISO 8601; PostgreSQL: arrays (`{1,2,NULL}`), bits, hstore e intervalos com meses → texto; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
+Conversão de valores: números → número JSON (Oracle `NUMBER` fora do `decimal` → texto; PostgreSQL `numeric` fora do `decimal` → `double`; MySQL `DECIMAL` fora do `decimal` → texto); datas →
+ISO 8601; PostgreSQL: arrays (`{1,2,NULL}`), bits, hstore e intervalos com meses → texto; MySQL: datas com zero (`0000-00-00`) → texto; binários → `"<binary N bytes>"`; LOB de texto → até 4.000 caracteres (com `…` se cortou).
 
 ## 7. Permissões (tela Permissões)
 
@@ -175,26 +175,27 @@ desligado) e **Pedir aprovação** (padrão ao ligar: marcado).
 | `Update` | Alterar registros | UPDATE |
 | `Delete` | Excluir registros | DELETE |
 | `Merge` | Mesclar registros | MERGE |
-| `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server e do PostgreSQL |
-| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL`; no PostgreSQL `DO` e chamada de função que não está na lista das embutidas |
+| `Ddl` | Alterar estrutura | CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT; `SELECT ... INTO` do SQL Server e do PostgreSQL (no MySQL é recusado) |
+| `ProceduralCode` | Executar código | Blocos PL/SQL (`BEGIN`/`DECLARE`), lotes T-SQL com controle de fluxo, `EXEC`/`EXECUTE`/`CALL`; no PostgreSQL `DO`, e no PostgreSQL e no MySQL chamada de função que não está na lista das embutidas |
 | `MultipleStatements` | Várias instruções por chamada | Mais de uma instrução no mesmo `sql` |
-| `RowLocking` | Travar registros | `SELECT ... FOR UPDATE` (no PostgreSQL também `FOR NO KEY UPDATE`/`SHARE`/`KEY SHARE` e `pg_advisory_*`), dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
-| `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE`; no PostgreSQL `dblink*` e FDW (`SERVER`, `FOREIGN TABLE`, `USER MAPPING`, `IMPORT FOREIGN SCHEMA`) |
+| `RowLocking` | Travar registros | `SELECT ... FOR UPDATE` (no PostgreSQL também `FOR NO KEY UPDATE`/`SHARE`/`KEY SHARE` e `pg_advisory_*`; no MySQL também `FOR SHARE`, `LOCK IN SHARE MODE` e `GET_LOCK`), dicas `UPDLOCK`/`XLOCK`/`HOLDLOCK`/`TABLOCKX` (`LOCK TABLE` é sempre recusado) |
+| `RemoteObjects` | Acessar outros bancos | database link (`tabela@link`), nome com 4 partes, `OPENQUERY`/`OPENROWSET`/`OPENDATASOURCE`; no PostgreSQL `dblink*` e FDW (`SERVER`, `FOREIGN TABLE`, `USER MAPPING`, `IMPORT FOREIGN SCHEMA`); no MySQL tabela `FEDERATED`/`CONNECTION` e `SERVER` |
 
 Regras de execução:
 
-- **Uma chamada = uma transação.** Leitura: Oracle e PostgreSQL `SET TRANSACTION READ ONLY` + rollback;
+- **Uma chamada = uma transação.** Leitura: Oracle e PostgreSQL `SET TRANSACTION READ ONLY` + rollback; MySQL `START TRANSACTION READ ONLY` + rollback;
   SQL Server transação + rollback. Escrita: transação; commit só se tudo deu certo.
 - **Máx. de linhas afetadas** (regra da conexão, padrão 100): somando as instruções, se passar,
   rollback de tudo e recusa com `AffectedRowsLimitExceeded`.
-- **DDL só sozinha** na chamada (no Oracle a DDL confirma tudo na hora e não tem como desfazer).
+- **DDL só sozinha** na chamada (no Oracle e no MySQL a DDL confirma tudo na hora e não tem como desfazer).
   A tela avisa.
 - **Executar código** não tem como ser inspecionado por dentro: o limite de linhas afetadas não se
   aplica e o bloco pode fazer commit por conta própria. A tela avisa.
 - `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `SET TRANSACTION`, `ALTER SESSION` e instruções não
   reconhecidas: **sempre recusadas** (o Doorman controla a transação). No PostgreSQL também `SET`/`RESET`
   (inclusive `SET ROLE` e `SET SESSION AUTHORIZATION`), `set_config`, `COPY`, `ALTER SYSTEM`, `LOCK`, `EXPLAIN`,
-  cursores, `PREPARE`/`EXECUTE`, `LISTEN`/`NOTIFY`, `VACUUM`/`ANALYZE`.
+  cursores, `PREPARE`/`EXECUTE`, `LISTEN`/`NOTIFY`, `VACUUM`/`ANALYZE`. No MySQL
+  também `SET`, `USE`, `SHOW`, `LOAD DATA`, `HANDLER`, `LOCK TABLES`, `DO`, `SELECT ... INTO`, `DELIMITER` e rotinas com `BEGIN ... END`.
 - Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
   "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
 - **Aprovar e liberar parecidas** (janela, notificação e Em uso): aprova o pedido e, por `GrantMinutes` (padrão 10 min),
@@ -222,7 +223,7 @@ Regras de execução:
   transação; PostgreSQL: só UPDATE/DELETE de uma tabela comum (sem view, partição-mãe, herança nem regra), lê as
   linhas-alvo com a condição do WHERE antes e, no UPDATE, relê pela chave primária depois (o UPDATE grava uma nova
   versão da linha, com outro `ctid`, e o `RETURNING` mudaria a instrução); cada leitura roda num savepoint que é
-  sempre desfeito, porque um erro aborta a transação inteira. Volta para **só a contagem** em INSERT, MERGE,
+  sempre desfeito, porque um erro aborta a transação inteira. Volta para **só a contagem** no MySQL, em INSERT, MERGE,
   lotes, tabela com trigger ativa no SQL Server (`OUTPUT` sem `INTO` falha) ou `XACT_ABORT` ligado, instrução que
   já tem `OUTPUT`/`RETURNING`, dblink, partição, subconsulta como alvo, `WITH`, `ONLY`, `UPDATE ... FROM`/`DELETE
   ... USING`, UPDATE sem chave primária ou que altera a chave (PostgreSQL), ou qualquer forma que o Doorman não saiba tratar com segurança, e também se a leitura
@@ -292,6 +293,8 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
   (`'...'` com `''`, `N'...'`, Oracle `q'[...]'`, `q'{...}'`, `q'(...)'`, `q'<...>'`, `q'!...!'`),
   identificadores entre aspas (`"..."`) e colchetes (`[...]`). PostgreSQL: `$$...$$` e `$tag$...$tag$`, `E'...'`
   (com `\'` e continuação), comentários `/* */` aninhados, `::`, parâmetros `$1`; `$` solto é erro.
+  MySQL: `` `nome` ``, `"texto"`, `\` como escape, comentário `#`, `--` só com espaço depois; `/*! ... */`, `/*+ ... */`,
+  `?` e `:=` são recusados.
 - **Separação:** `;` no nível zero. Oracle: blocos que começam com `BEGIN`, `DECLARE` ou
   `CREATE [OR REPLACE] PROCEDURE|FUNCTION|PACKAGE|TRIGGER|TYPE` vão até uma linha só com `/` ou o
   fim. SQL Server: linhas só com `GO` separam lotes; lote com `DECLARE`, `BEGIN`, `IF`, `WHILE`,
@@ -311,10 +314,15 @@ Melhor esforço, mas testado a fundo. Não substitui as permissões do usuário 
   `pg_advisory_*` são trava; `ON CONFLICT DO UPDATE` exige Alterar; chamada de função fora da lista das embutidas
   (ou de esquema que não seja `pg_catalog`) é código, e um SELECT com ela deixa de ser leitura; `dblink*` e FDW
   são outro banco. Na dúvida, a classificação mais restrita, nunca leitura.
+- **MySQL:** `REPLACE` exige Inserir e Excluir; `ON DUPLICATE KEY UPDATE` exige também Alterar; função fora da lista das
+  embutidas, com esquema, entre crases ou separada do `(` é código (`SLEEP`, `BENCHMARK`, `LOAD_FILE`, `GET_LOCK` ficam fora
+  da lista); `UPDATE a, b` e `DELETE a FROM a JOIN b` listam todas as tabelas, e o alvo do DELETE que não for uma tabela
+  do comando é recusado. Diferenças do MariaDB: `RETURNING`, `FOR SYSTEM_TIME`, `NEXT VALUE FOR` e `/*M! ... */` são recusados;
+  sem `EXPLAIN FORMAT=TREE`, o plano vem do `EXPLAIN` comum.
 - **Objetos referenciados:** identificadores depois de `FROM`, `JOIN`, `INTO`, `UPDATE`,
   `MERGE INTO`, `USING`, `DELETE [FROM]`, `TABLE` e todos os itens das listas com vírgula no `FROM` (também depois
   de subconsulta, função ou `TABLESAMPLE`); sem nomes de CTE (no lugar delas, as tabelas de dentro).
-  Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas, minúsculas para PostgreSQL).
+  Normalizados (sem aspas/colchetes; maiúsculas para nomes Oracle sem aspas, minúsculas para PostgreSQL, como escrito no MySQL).
 - **Tabela gravada:** sempre na lista. SQL Server: lida da palavra principal (`INSERT` sem `INTO`, `TOP (n)
   [PERCENT]`, `MERGE` sem `INTO`); alias de `UPDATE`/`DELETE` vira a tabela do `FROM` do mesmo nível só quando é
   certo (senão o nome fica como escrito); alvo que é CTE vale pelas tabelas dela; lote procedural também lista o
@@ -396,7 +404,7 @@ Fonte de SQL: Cascadia Mono.
    menus. **Selecionar**: caixa em cada cartão e ações em massa (testar até 4 ao mesmo
    tempo, ativar por, desativar, exportar `.doorman` ou JSON, excluir com uma confirmação).
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
-   com exemplo, banco no SQL Server e no PostgreSQL, usuário, senha — nunca reexibida, só "Trocar senha" —,
+   com exemplo, banco no SQL Server, no PostgreSQL e no MySQL, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta; **Usuário para gravar** opcional, sempre com usuário e senha, a senha pedida só depois de digitar o usuário e obrigatória sem senha salva; apagar o usuário apaga a senha ao salvar) · Regras (máx. linhas, timeout, pedidos por minuto,
    máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
    mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
@@ -415,7 +423,7 @@ Fonte de SQL: Cascadia Mono.
    novo token, desativar, excluir. Aviso no topo se "Exigir token" estiver desligado.
 6a. **Consultas salvas** — cartões com nome (identificador), selo da conexão e do ambiente, descrição, início do SQL, parâmetros e o selo
    "Sem aprovação" quando a dispensa está valendo. "Nova consulta" (desligado até existir uma conexão): nome, descrição, conexão, SQL (`:nome` no
-   Oracle, `@nome` no SQL Server e no PostgreSQL), parâmetros (nome, tipo Texto/Número/Data, obrigatório, valor padrão) e **Dispensar aprovação**. O editor recusa
+   Oracle, `@nome` nos demais), parâmetros (nome, tipo Texto/Número/Data, obrigatório, valor padrão) e **Dispensar aprovação**. O editor recusa
    parâmetro usado no SQL e não declarado, nome repetido e valor padrão do tipo errado; mudar o SQL ou a conexão com a dispensa ligada
    desliga a chave. Ações: editar, excluir. Cada gravação registra o evento `SavedQueryChanged`.
 7. **Em uso** — aprovações pendentes (SQL, contagem regressiva, Aprovar/Negar e, quando cabe, Aprovar e liberar
@@ -453,7 +461,7 @@ Fonte de SQL: Cascadia Mono.
    o aviso de pedido bloqueado ignora o Console.
    **Editor (4.1)**: Monaco 0.58 empacotado em `Web\Console\vendor\monaco` (só o editor, SQL e textos pt-BR; licenças
    em `THIRD-PARTY-NOTICES.md`, que vai junto do `Doorman.exe` e no MSI); CSP com `style-src 'unsafe-inline'`, fonte
-   `data:` e worker do próprio endereço. Tema segue o app; realce por dialeto (SQL Server, PostgreSQL, e SQL genérico
+   `data:` e worker do próprio endereço. Tema segue o app; realce por dialeto (SQL Server, PostgreSQL, MySQL, e SQL genérico
    com as palavras do Oracle). Abas de arquivos `.sql` (Novo, Abrir, Salvar, Salvar como; mantém a codificação e o
    BOM do arquivo; "•" marca alteração não salva; fechar pergunta Salvar/Não salvar/Cancelar). As abas voltam ao
    reabrir o Console e o app: `<pasta de dados>\console\session.json` (fora do cofre) guarda a lista de arquivos, a
@@ -692,7 +700,7 @@ troca as pastas procuradas pela pasta e suas subpastas (testes e prints; fixture
 completo** grava o descriptor em `DataSource` e o apelido em `TnsAlias`; com `TnsAlias`, a linha "Copiado de X" traz
 **Atualizar do tnsnames** e **Voltar ao apelido**. Com wallet o botão fica desligado (a wallet é achada pela pasta
 do tnsnames). **Colar string de conexão** lê a área de transferência (EZConnect, descriptor, ADO.NET, JDBC Oracle,
-SQL Server e PostgreSQL, URI `postgresql://` e a forma `host=... dbname=...` do libpq), detecta o tipo e preenche o formulário; a senha vai direto à caixa de senha e as opções sem campo vão
+SQL Server, PostgreSQL e MySQL, URI `postgresql://`, `mysql://` e `mariadb://`, e a forma `host=... dbname=...` do libpq), detecta o tipo e preenche o formulário; a senha vai direto à caixa de senha e as opções sem campo vão
 para `ExtraOptions`, que os providers aplicam (chaves de usuário, senha e endereço são recusadas).
 
 ## 18. Fora da primeira versão

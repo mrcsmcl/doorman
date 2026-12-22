@@ -393,6 +393,50 @@ public sealed class ConsoleEditTests
     }
 
     [Fact]
+    public void MySql_quotes_with_backticks_and_keeps_generated_columns_out()
+    {
+        var table = new TableDescription
+        {
+            Schema = "vendas",
+            Name = "it`ens",
+            Type = "TABLE",
+            Columns =
+            [
+                Column("Id", "bigint unsigned"), Column("produto", "varchar(50)"), Column("preco", "decimal(10,2) unsigned"),
+                Column("entrega", "datetime(6)"), Column("duracao", "time"), Column("total", "decimal(12,2)"), Column("obs", "longtext"),
+                Column("foto", "blob"), Column("tipo", "enum('a','b')"), Column("local", "point"),
+            ],
+            PrimaryKey = ["Id"],
+        };
+        var data = Result(
+            table,
+            [7L, "d'\\água", 1.5m, new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234567), new TimeSpan(-26, -3, -4), 3m, "x", "<binary 1 bytes>", "a", "<binary 9 bytes>"]);
+        var flags = new Dictionary<string, ConsoleColumnFlags> { ["Id"] = new(true, false), ["total"] = new(false, true) };
+
+        // Names ignore case, quoted or not.
+        var source = new ConsoleEditSource("it", [.. table.Columns.Select(column => Bare(column.Name.ToUpperInvariant(), quoted: true))]);
+        var plan = Plan(DatabaseKind.MySql, data, source, table, flags);
+
+        Assert.True(plan.CanEdit, plan.Refusal.ToString());
+        Assert.Equal(ConsoleColumnLock.Identity, plan.Columns[0].Lock);
+        Assert.Equal(ConsoleColumnLock.Computed, plan.Columns[5].Lock);
+        Assert.Equal(ConsoleColumnLock.Lob, plan.Columns[6].Lock);
+        Assert.Equal(ConsoleColumnLock.Lob, plan.Columns[7].Lock);
+        Assert.Equal(ConsoleColumnLock.None, plan.Columns[8].Lock);
+        Assert.Equal(ConsoleColumnLock.UnsupportedType, plan.Columns[9].Lock);
+
+        var build = ConsoleEditSql.Build(plan, data, [new ConsoleRowChange(ConsoleChangeKind.Update, 0, [new(2, "7,25")])], PtBr);
+        Assert.True(build.IsValid, string.Join(", ", build.Errors));
+        var statement = Assert.Single(build.Batch!.Statements);
+        Assert.Equal("UPDATE `vendas`.`it``ens` SET `preco` = @p1 WHERE `Id` = @p2", statement.Text);
+
+        Assert.Equal(
+            "INSERT INTO `vendas`.`it``ens` (`produto`, `preco`, `entrega`, `duracao`, `tipo`) " +
+            "VALUES ('d''\\\\água', 1.5, TIMESTAMP '2026-01-02 03:04:05.123456', '-26:03:04', 'a');\r\n",
+            ConsoleEditSql.CopyAsInsert(plan, data, 0, 0));
+    }
+
+    [Fact]
     public void Unquoted_names_are_folded_like_the_server()
     {
         var pg = Items(DatabaseKind.PostgreSql);

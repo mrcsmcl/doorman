@@ -97,7 +97,7 @@ public static class SelectSourceReader
         "VAR", "VARP", "VAR_POP", "VAR_SAMP", "BOOL_AND", "BOOL_OR", "EVERY", "BIT_AND", "BIT_OR", "CHECKSUM_AGG", "GROUPING",
         "GROUPING_ID", "MEDIAN", "PERCENTILE_CONT", "PERCENTILE_DISC", "COLLECT", "CORR", "COVAR_POP", "COVAR_SAMP",
         "APPROX_COUNT_DISTINCT", "MODE", "REGR_SLOPE", "REGR_INTERCEPT", "REGR_COUNT", "REGR_R2", "REGR_AVGX", "REGR_AVGY",
-        "REGR_SXX", "REGR_SYY", "REGR_SXY",
+        "REGR_SXX", "REGR_SYY", "REGR_SXY", "GROUP_CONCAT", "JSON_ARRAYAGG", "JSON_OBJECTAGG", "ANY_VALUE", "BIT_XOR", "STD",
     };
 
     /// <summary>Words that may follow the table (and its alias) at the statement's own level.</summary>
@@ -120,6 +120,13 @@ public static class SelectSourceReader
         "JOIN", "INNER", "LEFT", "RIGHT", "FULL", "CROSS", "OUTER", "NATURAL", "APPLY", "LATERAL",
     };
 
+    /// <summary>MySQL words between SELECT and the list that change how it runs, not what it returns.</summary>
+    private static readonly HashSet<string> MySqlModifiers = new(StringComparer.Ordinal)
+    {
+        "HIGH_PRIORITY", "STRAIGHT_JOIN", "SQL_SMALL_RESULT", "SQL_BIG_RESULT", "SQL_BUFFER_RESULT", "SQL_NO_CACHE", "SQL_CACHE",
+        "SQL_CALC_FOUND_ROWS",
+    };
+
     private static readonly HashSet<string> SetOperators = new(StringComparer.Ordinal)
     {
         "UNION", "INTERSECT", "EXCEPT", "MINUS",
@@ -129,7 +136,7 @@ public static class SelectSourceReader
     public static SelectSource Read(string sql, DatabaseKind dialect)
     {
         ArgumentNullException.ThrowIfNull(sql);
-        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql))
         {
             return Refuse(SelectSourceRefusal.NotSingleRead);
         }
@@ -253,7 +260,8 @@ public static class SelectSourceReader
                 return k;
             }
 
-            if (t[k].IsWord("ALL"))
+            if (t[k].IsWord("ALL")
+                || (dialect == DatabaseKind.MySql && t[k].Kind == TokenKind.Word && MySqlModifiers.Contains(t[k].Upper)))
             {
                 k++;
                 continue;
@@ -539,6 +547,7 @@ public static class SelectSourceReader
 
     private static string Unquote(Token token) => token.Kind switch
     {
+        TokenKind.QuotedIdentifier when token.Value[0] == '`' => token.Value[1..^1].Replace("``", "`", StringComparison.Ordinal),
         TokenKind.QuotedIdentifier => token.Value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal),
         TokenKind.BracketIdentifier => token.Value[1..^1].Replace("]]", "]", StringComparison.Ordinal),
         _ => token.Value,

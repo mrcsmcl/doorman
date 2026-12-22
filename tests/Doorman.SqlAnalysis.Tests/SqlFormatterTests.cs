@@ -74,7 +74,8 @@ public sealed class SqlFormatterTests
     [Theory]
     [InlineData(DatabaseKind.Oracle, "SELECT 'unterminated FROM T")]
     [InlineData(DatabaseKind.SqlServer, "")]
-    [InlineData(DatabaseKind.MySql, "SELECT 1 FROM T")]
+    [InlineData((DatabaseKind)99, "SELECT 1 FROM T")]
+    [InlineData(DatabaseKind.MySql, "SELECT 1 /*! , 2 */ FROM T")]
     public void Unreadable_text_comes_back_unchanged(DatabaseKind dialect, string sql)
     {
         Assert.Same(sql, SqlFormatter.Format(sql, dialect));
@@ -84,6 +85,7 @@ public sealed class SqlFormatterTests
     [InlineData(DatabaseKind.Oracle, "select a,b from t1 left outer join t2 on t1.id=t2.id where x in (select y from z where w=1) union all select c,d from t3 minus select e,f from t4")]
     [InlineData(DatabaseKind.SqlServer, "SELECT TOP 10 A FROM T CROSS APPLY F(T.ID) X OUTER APPLY G(T.ID) Y ORDER BY A OFFSET 5 ROWS FETCH NEXT 5 ROWS ONLY")]
     [InlineData(DatabaseKind.PostgreSql, "WITH c AS (SELECT a FROM t) SELECT * FROM c WHERE a IS DISTINCT FROM 1 LIMIT 5 OFFSET 2 RETURNING a")]
+    [InlineData(DatabaseKind.MySql, "select `a from`, \"x  from y\", 'it\\'s  from' from t where a = 5 - -1 # from  z\n order by a limit 5")]
     [InlineData(DatabaseKind.PostgreSql, "SELECT $$ from  where $$, E'a\\'  b', \"Col  X\" FROM t")]
     public void Formatting_keeps_the_tokens_and_is_idempotent(DatabaseKind dialect, string sql)
     {

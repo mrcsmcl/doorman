@@ -7,8 +7,8 @@ using Doorman.Core;
 /// <summary>
 /// Turns the grid's pending changes into SQL: <c>DELETE FROM t WHERE k = :p1</c>, <c>UPDATE t SET c = :p2 WHERE k = :p3</c>,
 /// <c>INSERT INTO t (c) VALUES (:p4)</c>. Names are quoted for the dialect (Oracle and PostgreSQL <c>"x"</c>, SQL Server
-/// <c>[x]</c>) with their stored spelling; every value, key included, is a bound parameter (<c>:p1</c> in Oracle, <c>@p1</c>
-/// elsewhere; PostgreSQL turns them into $n), never text in the SQL. Key values come from the result set the app holds.
+/// <c>[x]</c>, MySQL <c>`x`</c>) with their stored spelling; every value, key included, is a bound parameter (<c>:p1</c> in Oracle, <c>@p1</c>
+/// elsewhere; PostgreSQL turns them into $n, MySQL into ?), never text in the SQL. Key values come from the result set the app holds.
 /// Also writes "Copiar como INSERT" (literal values, for the clipboard).
 /// </summary>
 public static class ConsoleEditSql
@@ -190,9 +190,12 @@ public static class ConsoleEditSql
     public static string Quote(DatabaseKind kind, string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        return kind == DatabaseKind.SqlServer
-            ? "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]"
-            : "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        return kind switch
+        {
+            DatabaseKind.SqlServer => "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]",
+            DatabaseKind.MySql => "`" + name.Replace("`", "``", StringComparison.Ordinal) + "`",
+            _ => "\"" + name.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"",
+        };
     }
 
     /// <summary>SCHEMA.TABLE, both quoted.</summary>
@@ -222,6 +225,7 @@ public static class ConsoleEditSql
         float number => number.ToString("R", CultureInfo.InvariantCulture),
         DateTime moment => DateLiteral(kind, column.ValueKind, moment),
         DateTimeOffset moment => Prefixed(kind, "TIMESTAMP", moment.ToString("yyyy-MM-dd HH:mm:ss.FFFFFFFzzz", CultureInfo.InvariantCulture)),
+        TimeSpan span when kind == DatabaseKind.MySql => MySqlTime(span),
         TimeSpan span => "'" + span.ToString("c", CultureInfo.InvariantCulture) + "'",
         _ => Text(kind, Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
     };
@@ -235,6 +239,11 @@ public static class ConsoleEditSql
         }
 
         var text = moment.ToString(moment.Ticks % TimeSpan.TicksPerSecond == 0 ? "yyyy-MM-dd HH:mm:ss" : "yyyy-MM-dd HH:mm:ss.FFFFFFF", CultureInfo.InvariantCulture);
+        if (kind == DatabaseKind.MySql && text.Length > 26)
+        {
+            text = text[..26]; // six digits at most
+        }
+
         if (valueKind == ConsoleValueKind.DateTimeUtc)
         {
             text += "+00";
@@ -243,12 +252,24 @@ public static class ConsoleEditSql
         return Prefixed(kind, "TIMESTAMP", text);
     }
 
-    /// <summary>A typed literal in Oracle and PostgreSQL (TIMESTAMP '...'); SQL Server converts the ISO text itself.</summary>
+    /// <summary>A MySQL TIME, which goes up to 838 hours: '-26:03:04.5'.</summary>
+    private static string MySqlTime(TimeSpan span)
+    {
+        var absolute = span.Duration();
+        var text = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{(span < TimeSpan.Zero ? "-" : string.Empty)}{(int)absolute.TotalHours:00}:{absolute.Minutes:00}:{absolute.Seconds:00}");
+        var micro = absolute.Ticks % TimeSpan.TicksPerSecond / TimeSpan.TicksPerMicrosecond;
+        return "'" + (micro == 0 ? text : text + "." + micro.ToString("000000", CultureInfo.InvariantCulture)) + "'";
+    }
+
+    /// <summary>A typed literal in Oracle, PostgreSQL and MySQL (TIMESTAMP '...'); SQL Server converts the ISO text itself.</summary>
     private static string Prefixed(DatabaseKind kind, string type, string text) =>
         kind == DatabaseKind.SqlServer ? "'" + text.Replace(' ', 'T') + "'" : type + " '" + text + "'";
 
     private static string Text(DatabaseKind kind, string text) =>
-        (kind == DatabaseKind.SqlServer ? "N'" : "'") + text.Replace("'", "''", StringComparison.Ordinal) + "'";
+        (kind == DatabaseKind.SqlServer ? "N'" : "'")
+        + (kind == DatabaseKind.MySql ? text.Replace("\\", "\\\\", StringComparison.Ordinal) : text).Replace("'", "''", StringComparison.Ordinal) + "'";
 
     /// <summary>Writes the statements of one batch with globally unique parameter names (p1, p2...).</summary>
     private sealed class BatchWriter(ConsoleEditPlan plan)

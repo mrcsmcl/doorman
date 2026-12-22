@@ -62,6 +62,38 @@ jobs:
           }
           Add-Content -Path $env:GITHUB_ENV -Value 'DOORMAN_TEST_POSTGRES=Host=localhost;Port=5432;Username=postgres;Password=root;Database=postgres'
 
+      # The Windows image ships the MySQL binaries without a running server. A throw-away one is created here (root without
+      # a password, this machine only); without DOORMAN_TEST_MYSQL the integration tests skip themselves.
+      - name: Start MySQL
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $mysqld = Get-ChildItem 'C:\Program Files\MySQL\*\bin\mysqld.exe', 'C:\tools\mysql\*\bin\mysqld.exe' -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($null -eq $mysqld) {
+            Write-Host 'MySQL is not installed on this image: its integration tests will be skipped.'
+            exit 0
+          }
+          $data = Join-Path $env:RUNNER_TEMP 'mysql-data'
+          & $mysqld.FullName --no-defaults --initialize-insecure "--datadir=$data"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host 'MySQL could not create its data folder: its integration tests will be skipped.'
+            exit 0
+          }
+          Start-Process -FilePath $mysqld.FullName -WindowStyle Hidden -ArgumentList @(
+            '--no-defaults', "--datadir=$data", '--port=3307', '--bind-address=127.0.0.1', '--mysqlx=OFF')
+          $admin = Join-Path $mysqld.DirectoryName 'mysqladmin.exe'
+          foreach ($attempt in 1..30) {
+            & $admin --no-defaults --host=127.0.0.1 --port=3307 --user=root ping 2>$null
+            if ($LASTEXITCODE -eq 0) {
+              Add-Content -Path $env:GITHUB_ENV -Value 'DOORMAN_TEST_MYSQL=Server=127.0.0.1;Port=3307;User ID=root'
+              exit 0
+            }
+            Start-Sleep -Seconds 2
+          }
+          Write-Host 'MySQL did not start: its integration tests will be skipped.'
+          exit 0
+
       - name: Test
         shell: pwsh
         run: |

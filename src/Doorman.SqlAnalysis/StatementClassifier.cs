@@ -51,6 +51,11 @@ internal static class StatementClassifier
             return PostgreSqlClassifier.Classify(text, tokens, chunk);
         }
 
+        if (dialect == DatabaseKind.MySql)
+        {
+            return new MySqlClassifier(tokens, chunk).Classify(text);
+        }
+
         int first = chunk.FirstToken;
         int end = chunk.EndToken;
         var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

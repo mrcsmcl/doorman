@@ -9,7 +9,7 @@ internal sealed record TableName(string? Schema, string Name);
 /// <summary>
 /// Parses "TABLE" or "SCHEMA.TABLE" as written by the AI. Quotes ("...") and brackets ([...]) are removed;
 /// unquoted Oracle names are upper-cased and unquoted PostgreSQL names lower-cased (as each server folds them),
-/// quoted ones keep their case.
+/// quoted ones keep their case. MySQL names are quoted with backticks and never change case.
 /// </summary>
 internal static class TableNameParser
 {
@@ -23,7 +23,7 @@ internal static class TableNameParser
         var position = 0;
         while (true)
         {
-            parts.Add(ReadPart(input, ref position));
+            parts.Add(ReadPart(input, kind, ref position));
             if (position >= input.Length)
             {
                 break;
@@ -47,11 +47,11 @@ internal static class TableNameParser
     }
 
     private static string Normalize(NamePart part, DatabaseKind kind) =>
-        part.Quoted || kind == DatabaseKind.SqlServer ? part.Text
+        part.Quoted || kind is DatabaseKind.SqlServer or DatabaseKind.MySql ? part.Text
         : kind == DatabaseKind.PostgreSql ? PostgreSqlNames.Fold(part.Text)
         : part.Text.ToUpperInvariant();
 
-    private static NamePart ReadPart(string input, ref int position)
+    private static NamePart ReadPart(string input, DatabaseKind kind, ref int position)
     {
         var index = position;
         while (index < input.Length && char.IsWhiteSpace(input[index]))
@@ -60,9 +60,10 @@ internal static class TableNameParser
         }
 
         NamePart part;
-        if (index < input.Length && (input[index] == '"' || input[index] == '['))
+        var mySql = kind == DatabaseKind.MySql;
+        if (index < input.Length && (mySql ? input[index] == '`' : input[index] is '"' or '['))
         {
-            var close = input[index] == '"' ? '"' : ']';
+            var close = input[index] == '[' ? ']' : input[index];
             index++;
             var text = new StringBuilder();
             while (true)
@@ -112,7 +113,7 @@ internal static class TableNameParser
             var start = index;
             while (index < input.Length && input[index] != '.')
             {
-                if (input[index] is '"' or '[' or ']')
+                if (mySql ? input[index] == '`' : input[index] is '"' or '[' or ']')
                 {
                     throw Invalid();
                 }

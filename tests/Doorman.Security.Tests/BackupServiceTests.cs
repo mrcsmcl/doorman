@@ -200,22 +200,24 @@ public sealed class BackupServiceTests
         var twice = Backup([
             new ConnectionPackageItem(Profile("VENDAS_DEV"), null, null),
             new ConnectionPackageItem(Profile("vendas_dev"), null, null)]);
-        var mySql = Backup([new ConnectionPackageItem(Profile("MY") with { Kind = DatabaseKind.MySql }, null, null)]);
+        var unknown = Backup([new ConnectionPackageItem(Profile("X") with { Kind = (DatabaseKind)99 }, null, null)]);
 
         Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(twice, FilePassword), FilePassword));
-        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(mySql, FilePassword), FilePassword));
+        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(unknown, FilePassword), FilePassword));
         Assert.Contains("does not support yet", error.Message);
     }
 
-    [Fact]
-    public void PostgreSql_connections_round_trip()
+    [Theory]
+    [InlineData(DatabaseKind.PostgreSql)]
+    [InlineData(DatabaseKind.MySql)]
+    public void PostgreSql_and_MySql_connections_round_trip(DatabaseKind kind)
     {
-        var postgres = Profile("PG") with { Kind = DatabaseKind.PostgreSql, DataSource = "db.local:5432", Database = "sales" };
+        var saved = Profile("PG") with { Kind = kind, DataSource = "db.local:5432", Database = "sales" };
 
-        var read = Service.Read(Service.Create(Backup([new ConnectionPackageItem(postgres, null, null)]), FilePassword), FilePassword);
+        var read = Service.Read(Service.Create(Backup([new ConnectionPackageItem(saved, null, null)]), FilePassword), FilePassword);
 
         var profile = Assert.Single(read.Connections).Profile;
-        Assert.Equal(DatabaseKind.PostgreSql, profile.Kind);
+        Assert.Equal(kind, profile.Kind);
         Assert.Equal("sales", profile.Database);
     }
 

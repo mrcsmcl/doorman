@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text;
+using MySqlConnector;
 using Npgsql;
 using Oracle.ManagedDataAccess.Client;
 
@@ -44,6 +45,12 @@ internal static class DbCommands
     public static void BindParameters(
         DbCommand command, string statementText, IReadOnlyDictionary<string, object?> parameters)
     {
+        if (command is MySqlCommand mySqlCommand)
+        {
+            MySqlStatements.Prepare(mySqlCommand, statementText, parameters); // even without parameters
+            return;
+        }
+
         if (parameters.Count == 0)
         {
             return;

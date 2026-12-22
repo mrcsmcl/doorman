@@ -219,6 +219,7 @@ internal static class ReferenceCollector
     /// </summary>
     public static string NormalizeIdentifier(Token token, DatabaseKind dialect) => token.Kind switch
     {
+        TokenKind.QuotedIdentifier when token.Value[0] == '`' => token.Value[1..^1].Replace("``", "`", StringComparison.Ordinal),
         TokenKind.QuotedIdentifier => token.Value[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal),
         TokenKind.BracketIdentifier => token.Value[1..^1].Replace("]]", "]", StringComparison.Ordinal),
         _ => dialect switch

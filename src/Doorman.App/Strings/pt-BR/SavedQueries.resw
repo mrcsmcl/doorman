@@ -44,7 +44,7 @@
     <value>SQL</value>
   </data>
   <data name="EditorSql.PlaceholderText" xml:space="preserve">
-    <value>Parâmetros: :nome no Oracle, @nome no SQL Server e no PostgreSQL</value>
+    <value>Parâmetros: :nome no Oracle, @nome nos demais bancos</value>
   </data>
   <data name="EditorParameters.Text" xml:space="preserve">
     <value>Parâmetros</value>

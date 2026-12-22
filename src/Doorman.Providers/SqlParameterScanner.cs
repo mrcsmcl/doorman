@@ -4,8 +4,8 @@ using Doorman.Core;
 namespace Doorman.Providers;
 
 /// <summary>
-/// Finds the named parameters a statement refers to (<c>:name</c> on Oracle, <c>@name</c> on SQL Server and
-/// PostgreSQL), skipping string literals, quoted identifiers and comments. Used to bind only the parameters a
+/// Finds the named parameters a statement refers to (<c>:name</c> on Oracle, <c>@name</c> on SQL Server,
+/// PostgreSQL and MySQL), skipping string literals, quoted identifiers and comments. Used to bind only the parameters a
 /// statement uses (Oracle refuses a bound parameter the statement does not have) and to check a saved query.
 /// </summary>
 public static partial class SqlParameterScanner
@@ -80,6 +80,11 @@ public static partial class SqlParameterScanner
             }
 
             return names;
+        }
+
+        if (kind == DatabaseKind.MySql)
+        {
+            return MySqlStatements.ParameterNames(sql).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         }
 
         var prefix = kind == DatabaseKind.SqlServer ? '@' : ':';

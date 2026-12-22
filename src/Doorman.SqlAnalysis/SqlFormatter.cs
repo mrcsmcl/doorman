@@ -23,7 +23,7 @@ public static class SqlFormatter
     public static string Format(string sql, DatabaseKind dialect)
     {
         ArgumentNullException.ThrowIfNull(sql);
-        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql) || sql.Length == 0)
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql) || sql.Length == 0)
         {
             return sql;
         }

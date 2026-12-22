@@ -43,22 +43,26 @@ public sealed class DatabaseProviderFactoryTests
         var oracle = new OracleProvider();
         var sqlServer = new SqlServerProvider();
         var postgreSql = new PostgreSqlProvider();
-        var factory = new DatabaseProviderFactory(oracle, sqlServer, postgreSql);
+        var mySql = new MySqlProvider();
+        var factory = new DatabaseProviderFactory(oracle, sqlServer, postgreSql, mySql);
 
         Assert.Same(oracle, factory.Get(DatabaseKind.Oracle));
         Assert.Same(sqlServer, factory.Get(DatabaseKind.SqlServer));
         Assert.Same(postgreSql, factory.Get(DatabaseKind.PostgreSql));
+        Assert.Same(mySql, factory.Get(DatabaseKind.MySql));
     }
 
     [Fact]
     public void Constructor_RejectsProviderWithWrongKind()
     {
         Assert.Throws<ArgumentException>(() =>
-            new DatabaseProviderFactory(new SqlServerProvider(), new SqlServerProvider(), new PostgreSqlProvider()));
+            new DatabaseProviderFactory(new SqlServerProvider(), new SqlServerProvider(), new PostgreSqlProvider(), new MySqlProvider()));
         Assert.Throws<ArgumentException>(() =>
-            new DatabaseProviderFactory(new OracleProvider(), new OracleProvider(), new PostgreSqlProvider()));
+            new DatabaseProviderFactory(new OracleProvider(), new OracleProvider(), new PostgreSqlProvider(), new MySqlProvider()));
         Assert.Throws<ArgumentException>(() =>
-            new DatabaseProviderFactory(new OracleProvider(), new SqlServerProvider(), new SqlServerProvider()));
+            new DatabaseProviderFactory(new OracleProvider(), new SqlServerProvider(), new SqlServerProvider(), new MySqlProvider()));
+        Assert.Throws<ArgumentException>(() =>
+            new DatabaseProviderFactory(new OracleProvider(), new SqlServerProvider(), new PostgreSqlProvider(), new SqlServerProvider()));
     }
 
     [Fact]
@@ -67,18 +71,8 @@ public sealed class DatabaseProviderFactoryTests
         var factory = new DatabaseProviderFactory();
 
         Assert.Equal(
-            [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql],
+            [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql, DatabaseKind.MySql],
             factory.SupportedKinds.OrderBy(kind => kind).ToArray());
-    }
-
-    [Theory]
-    [InlineData(DatabaseKind.MySql)]
-    public void Get_RejectsKindsWithoutProvider(DatabaseKind kind)
-    {
-        var factory = new DatabaseProviderFactory();
-
-        Assert.DoesNotContain(kind, factory.SupportedKinds);
-        Assert.Throws<ArgumentOutOfRangeException>(() => factory.Get(kind));
     }
 
     [Fact]

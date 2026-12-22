@@ -8,12 +8,10 @@ public sealed class ReviewerCases
 {
     private static AnalysisResult Analyze(string sql, DatabaseKind dialect) => new SqlAnalyzer().Analyze(sql, dialect);
 
-    [Theory]
-    [InlineData(DatabaseKind.MySql)]
-    [InlineData((DatabaseKind)99)]
-    public void Unsupported_dialect_is_an_invalid_analysis_not_an_exception(DatabaseKind dialect)
+    [Fact]
+    public void Unsupported_dialect_is_an_invalid_analysis_not_an_exception()
     {
-        var result = Analyze("SELECT 1", dialect);
+        var result = Analyze("SELECT 1", (DatabaseKind)99);
 
         Assert.False(result.IsValid);
         Assert.Empty(result.Statements);

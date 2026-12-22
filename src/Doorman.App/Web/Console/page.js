@@ -101,6 +101,10 @@
       return 'pgsql';
     }
 
+    if (kind === 'MySql') {
+      return 'mysql';
+    }
+
     return kind === 'SqlServer' ? 'sql' : 'doorman-sql';
   }
 
@@ -240,7 +244,7 @@
     monaco.languages.setMonarchTokensProvider('pgsql', pgsql.language);
     monaco.languages.setLanguageConfiguration('pgsql', pgsql.conf);
 
-    // Oracle (and MySQL): the generic SQL rules plus the words they add.
+    // Oracle: the generic SQL rules plus the words they add.
     var extra = ['VARCHAR2', 'NVARCHAR2', 'NUMBER', 'CLOB', 'NCLOB', 'BLOB', 'RAW', 'ROWNUM', 'ROWID', 'SYSDATE',
       'SYSTIMESTAMP', 'DUAL', 'MINUS', 'CONNECT', 'PRIOR', 'START', 'NVL', 'NVL2', 'DECODE', 'TO_CHAR', 'TO_DATE',
       'TO_NUMBER', 'TRUNC', 'SUBSTR', 'INSTR', 'LISTAGG', 'MERGE', 'SEQUENCE', 'NEXTVAL', 'CURRVAL', 'PACKAGE', 'BODY',
@@ -255,6 +259,35 @@
     monaco.languages.register({ id: 'doorman-sql' });
     monaco.languages.setMonarchTokensProvider('doorman-sql', oracle);
     monaco.languages.setLanguageConfiguration('doorman-sql', sql.conf);
+
+    // MySQL: "#" comments, "--" only before a blank, `names`, and "..." as a string with backslash escapes.
+    var mySqlKeywords = sql.language.keywords.slice();
+    ['AUTO_INCREMENT', 'CALL', 'DELAYED', 'DISTINCTROW', 'DIV', 'DUAL', 'DUPLICATE', 'ENGINE', 'ENUM', 'EXPLAIN', 'FORCE',
+      'IGNORE', 'JSON_TABLE', 'LATERAL', 'LIMIT', 'LOCK', 'LOW_PRIORITY', 'MODE', 'OFFSET', 'PARTITION', 'QUICK', 'RECURSIVE',
+      'REGEXP', 'RENAME', 'REPLACE', 'RLIKE', 'SEPARATOR', 'SHARE', 'STRAIGHT_JOIN', 'TRUNCATE', 'UNSIGNED', 'WINDOW', 'XOR',
+      'ZEROFILL'].forEach(function (word) {
+      if (mySqlKeywords.indexOf(word) < 0) {
+        mySqlKeywords.push(word);
+      }
+    });
+    var mySqlRules = Object.assign({}, sql.language.tokenizer, {
+      comments: [[/#.*/, 'comment'], [/--(?=\s|$).*/, 'comment'], [/\/\*/, { token: 'comment.quote', next: '@comment' }]],
+      strings: [
+        [/[nN]?'/, { token: 'string', next: '@string' }],
+        [/"/, { token: 'string', next: '@doubleString' }]
+      ],
+      string: [[/[^'\\]+/, 'string'], [/\\./, 'string'], [/''/, 'string'], [/\\$/, 'string'], [/'/, { token: 'string', next: '@pop' }]],
+      doubleString: [[/[^"\\]+/, 'string'], [/\\./, 'string'], [/""/, 'string'], [/\\$/, 'string'], [/"/, { token: 'string', next: '@pop' }]],
+      complexIdentifiers: [[/`/, { token: 'identifier.quote', next: '@backtickIdentifier' }]],
+      backtickIdentifier: [[/[^`]+/, 'identifier'], [/``/, 'identifier'], [/`/, { token: 'identifier.quote', next: '@pop' }]]
+    });
+    var quotes = [{ open: '`', close: '`' }];
+    monaco.languages.register({ id: 'mysql' });
+    monaco.languages.setMonarchTokensProvider('mysql', Object.assign({}, sql.language, { keywords: mySqlKeywords, tokenizer: mySqlRules }));
+    monaco.languages.setLanguageConfiguration('mysql', Object.assign({}, sql.conf, {
+      autoClosingPairs: sql.conf.autoClosingPairs.concat(quotes),
+      surroundingPairs: sql.conf.surroundingPairs.concat(quotes)
+    }));
   }
 
   function startEditor(api, sql, pgsql) {
