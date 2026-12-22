@@ -127,6 +127,9 @@ public sealed record ApprovalRequest
     /// <summary>Rows the optimizer expects the statements to touch, when estimated.</summary>
     public long? EstimatedRows { get; init; }
 
+    /// <summary>Approval is asked only because the row estimate failed (<see cref="EstimateFailureAction.AskApproval"/>).</summary>
+    public bool EstimateFailed { get; init; }
+
     /// <summary>Rows before and after the write, when the preview captured a sample.</summary>
     public PreviewSample? Sample { get; init; }
 }
