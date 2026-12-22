@@ -21,6 +21,13 @@
         Style="{StaticResource SubtitleTextBlockStyle}"
         Foreground="{ThemeResource DoormanCautionBrush}" />
 
+    <!-- Row estimate of a read, or that it failed -->
+    <TextBlock
+        Text="{x:Bind Item.EstimateText, Mode=OneWay}"
+        Visibility="{x:Bind shared:UiBindings.TextToVisibility(Item.EstimateText), Mode=OneWay}"
+        Style="{StaticResource SubtitleTextBlockStyle}"
+        Foreground="{ThemeResource DoormanCautionBrush}" />
+
     <!-- Client and agent -->
     <StackPanel Spacing="2">
       <TextBlock

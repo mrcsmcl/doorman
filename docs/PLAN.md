@@ -197,6 +197,15 @@ Regras de execução:
   cursores, `PREPARE`/`EXECUTE`, `LISTEN`/`NOTIFY`, `VACUUM`/`ANALYZE`.
 - Aprovação exigida se qualquer permissão usada pedir aprovação, ou, em leituras, se a regra
   "Pedir aprovação para leitura" estiver ligada (ligada por padrão em conexões de Produção).
+- **Pedir aprovação acima de N linhas estimadas** (por conexão, desligado por padrão, `ConnectionRules.MaxEstimatedRows`):
+  só para pedidos de IA que apenas leem (`run_query`, `execute_sql` e consultas salvas; lote com gravação e Console, não). O banco estima as linhas sem
+  executar, como usuário principal, em até 5 s no total (menos, se o timeout da conexão for menor). Estimativa **maior**
+  que o limite pede aprovação, com "Estimativa: N linhas". Sem estimativa (sem permissão, erro, tempo esgotado):
+  `EstimateFailureAction`, **Rodar mesmo assim** (padrão) ou **Pedir aprovação** (com "A estimativa de linhas falhou"). Oracle: `EXPLAIN PLAN` com rollback,
+  cardinalidade da linha 0; SQL Server: `StatementEstRows` do `SHOWPLAN_XML`; PostgreSQL: `Plan Rows` do nó raiz. Várias
+  leituras num pedido: soma. Parâmetros entram sem os valores: no Oracle, binds soltos; no SQL Server, só
+  declarados com o tipo. **Consulta salva com parâmetros no PostgreSQL fica
+  sem estimativa** e segue `EstimateFailureAction`.
 - **Aprovar e liberar parecidas** (janela, notificação e Em uso): aprova o pedido e, por `GrantMinutes` (padrão 10 min),
   deixa os pedidos **parecidos** rodarem sem perguntar. Parecido (`GrantScope`) = mesmo cliente registrado, mesma conexão,
   mesmas permissões exigidas e o mesmo conjunto de instruções, cada uma comparada pelo tipo, pela trava de linhas e pelos
@@ -259,7 +268,9 @@ Na ordem; a primeira falha encerra o pedido, que vai para o histórico com o mot
 10. DDL sozinha → `DdlMustBeAlone`
 11. Todas as permissões necessárias liberadas → `PermissionDenied` (detalhe: qual)
 12. Aprovação, se exigida → `ApprovalDenied` / `ApprovalExpired`. Uma liberação ativa que cobre o pedido (seção 7)
-    aprova na hora, sem perguntar, e o histórico marca `ViaGrant`
+    aprova na hora, sem perguntar, e o histórico marca `ViaGrant`. Em pedido só de leitura (`run_query`, `execute_sql`, consulta salva), com
+    limite de linhas estimadas na conexão, a estimativa vem logo antes: pode exigir a aprovação, aparece nela (uma só
+    pergunta) e vai para o histórico (`EstimatedRows`). Cancelar durante a estimativa encerra o pedido
 13. Execução com timeout e cancelamento → `Timeout` / `CancelledByUser` / `AffectedRowsLimitExceeded` /
     `DatabaseError`. Leitura pelo usuário principal; o resto pelo usuário para gravar, se houver (seção 7), cuja
     senha só é decifrada aqui
@@ -280,7 +291,7 @@ só pela expiração da aprovação (Configurações → Aprovações) e pelo ca
 
 `list_saved_queries` passa pelos passos 1–2 e filtra pelas conexões ativas e permitidas ao cliente (com `connection`: 3–5); vai para o histórico com o nome da ferramenta.
 
-`run_saved_query` acha a consulta pelo nome (inexistente, ou em conexão que o cliente não pode usar: `SavedQueryInvalid`, com a mesma mensagem), passa pelos passos 3–6, confere os parâmetros (`SavedQueryInvalid`) e segue os passos 7–15 como o `execute_sql` com o SQL guardado, inclusive a prévia de escrita. O histórico guarda o SQL (cifrado) e **nunca os valores dos parâmetros**. **Dispensar aprovação** pula só o passo 12 e só enquanto o SHA-256 do SQL atual for igual ao gravado quando a chave foi ligada; mudou o SQL (ou a conexão), a dispensa deixa de valer. Todas as outras regras continuam valendo.
+`run_saved_query` acha a consulta pelo nome (inexistente, ou em conexão que o cliente não pode usar: `SavedQueryInvalid`, com a mesma mensagem), passa pelos passos 3–6, confere os parâmetros (`SavedQueryInvalid`) e segue os passos 7–15 como o `execute_sql` com o SQL guardado, inclusive a prévia de escrita. O histórico guarda o SQL (cifrado) e **nunca os valores dos parâmetros**. **Dispensar aprovação** pula só o passo 12 (com a estimativa) e só enquanto o SHA-256 do SQL atual for igual ao gravado quando a chave foi ligada; mudou o SQL (ou a conexão), a dispensa deixa de valer. Todas as outras regras continuam valendo.
 
 `explain_query` passa pelos passos 1–11 (mesmas regras do `run_query`, inclusive `RunQueryRequiresSingleSelect`) e depois chama o provedor com o timeout da conexão, **sem o passo 12**: não executa a consulta, então não pede aprovação nem com "aprovar leituras" ligado. Sem máscara (não há dados). Vai para o histórico com a ferramenta `explain_query`. Oracle: `EXPLAIN PLAN ... INTO PLAN_TABLE` numa transação normal com rollback, lido por `DBMS_XPLAN.DISPLAY`. SQL Server: `SET SHOWPLAN_TEXT ON`; sem a permissão SHOWPLAN o erro do banco volta como `DatabaseError`. PostgreSQL: `EXPLAIN (FORMAT TEXT)` (sem `ANALYZE`) numa transação somente leitura com rollback.
 
@@ -404,7 +415,7 @@ Fonte de SQL: Cascadia Mono.
 
    **Máscara pelo conteúdo** (`ContentMasker`, no `ColumnMasker.Apply`, depois da máscara por nome): vale em todo resultado com linhas que vai para a IA. CPF e CNPJ só com dígitos verificadores válidos (formatados ou só dígitos; dígitos todos iguais não valem); textos são varridos e o trecho achado é trocado, número inteiro (`long`, `decimal` sem fração...) é conferido inteiro, completado com zeros à esquerda a partir de 9 dígitos (CPF) ou 12 (CNPJ). Telefone só com sinal de formatação: `+55`, DDD entre parênteses, `DD 9XXXX-XXXX` ou `9XXXX-XXXX`; dígitos soltos nunca. Os dígitos viram `*` e a pontuação fica (`***.***.***-**`); e-mail vira `***@***`. Colunas com valor mascarado pelo conteúdo entram em `maskedColumns`.
 5. **Permissões** — escolha da conexão no topo (com selo do ambiente); cartão fixo "Leitura —
-   sempre permitida"; um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
+   sempre permitida"; cartão **Pedir aprovação acima de N linhas estimadas** (chave, limite e **Se a estimativa falhar**); um cartão por permissão da seção 7 com descrição, **Permitir** e **Pedir
    aprovação**; cartão **Mostrar prévia antes de aprovar** (liga a prévia das alterações; avisa que
    as linhas ficam travadas até a resposta); avisos de DDL, código e Produção sem aprovação; botões "Copiar de outra conexão" e
    "Bloquear tudo"; lembrete sobre o usuário do banco com o resultado da última verificação.
@@ -425,7 +436,7 @@ Fonte de SQL: Cascadia Mono.
 8. **Aprovação** — janela (`ContentDialog`): "Uma IA quer executar isto", cliente, conexão com
    selo, operações, SQL formatado, contagem regressiva, **Aprovar** / **Negar** e, quando o pedido pode ser liberado,
    o botão **Aprovar e liberar parecidas por 10 min** ao lado da contagem (seção 7). Com o app em
-   segundo plano, notificação do Windows que abre a janela ao clicar. Sem resposta no prazo
+   segundo plano, notificação do Windows que abre a janela ao clicar. Leitura estimada mostra "Estimativa: N linhas" nos três lugares; se a pergunta é só porque a estimativa falhou, "A estimativa de linhas falhou". Sem resposta no prazo
    (padrão 2 min): negado. Com a prévia ligada, mostra em destaque "Vai alterar N linhas" (as
    instruções já rodaram e esperam a resposta); a mesma linha aparece no cartão de **Em uso** e na
    notificação. Com amostra (seção 7), abaixo do SQL: tabelas **Antes** e **Depois** (só Antes no DELETE), em

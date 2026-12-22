@@ -14,6 +14,12 @@ namespace Doorman.App.ViewModels;
 /// </summary>
 public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Row limit suggested when the user turns the limit on.</summary>
+    private const double DefaultEstimateLimit = 100_000;
+
+    private static readonly EstimateFailureAction[] EstimateFailureOrder =
+        [EstimateFailureAction.Run, EstimateFailureAction.AskApproval];
+
     private readonly IConnectionRepository _connections;
     private readonly IEventLog _events;
     private readonly ConnectionChecker _checker;
@@ -63,6 +69,20 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool PreviewWritesBeforeApproval { get; set; }
 
+    /// <summary>Reads estimated above <see cref="EstimateLimit"/> rows wait for approval.</summary>
+    [ObservableProperty]
+    public partial bool LimitEstimatedRows { get; set; }
+
+    [ObservableProperty]
+    public partial double EstimateLimit { get; set; } = DefaultEstimateLimit;
+
+    /// <summary>Position in <see cref="EstimateFailureTexts"/>.</summary>
+    [ObservableProperty]
+    public partial int EstimateFailureIndex { get; set; }
+
+    public IReadOnlyList<string> EstimateFailureTexts { get; } =
+        EstimateFailureOrder.Select(action => Loc.Enum(action)).ToArray();
+
     [ObservableProperty]
     public partial bool HasResult { get; set; }
 
@@ -102,6 +122,39 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
     partial void OnPreviewWritesBeforeApprovalChanged(bool value)
     {
         if (!_loading)
+        {
+            Persist();
+        }
+    }
+
+    partial void OnLimitEstimatedRowsChanged(bool value)
+    {
+        if (!_loading)
+        {
+            Persist();
+        }
+    }
+
+    partial void OnEstimateLimitChanged(double value)
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        if (double.IsNaN(value))
+        {
+            // The box was cleared: put the saved limit back, once the box is done raising this change.
+            _dispatcher.TryEnqueue(() => LoadEstimateLimit(_profile?.Rules));
+            return;
+        }
+
+        Persist();
+    }
+
+    partial void OnEstimateFailureIndexChanged(int value)
+    {
+        if (!_loading && value >= 0)
         {
             Persist();
         }
@@ -210,6 +263,10 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
 
             RequireApprovalForReads = _profile?.Rules.RequireApprovalForReads ?? false;
             PreviewWritesBeforeApproval = _profile?.Rules.PreviewWritesBeforeApproval ?? false;
+            LimitEstimatedRows = _profile?.Rules.MaxEstimatedRows is not null;
+            LoadEstimateLimit(_profile?.Rules);
+            EstimateFailureIndex = Math.Max(
+                0, Array.IndexOf(EstimateFailureOrder, _profile?.Rules.EstimateFailureAction ?? EstimateFailureAction.Run));
             IsProduction = _profile?.Environment == EnvironmentKind.Production;
         }
         finally
@@ -221,6 +278,36 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
         CheckedAtText = "";
         RefreshWarning();
         VerifyPrivilegesCommand.NotifyCanExecuteChanged();
+    }
+
+    private void LoadEstimateLimit(ConnectionRules? rules)
+    {
+        var wasLoading = _loading;
+        _loading = true;
+        try
+        {
+            EstimateLimit = rules?.MaxEstimatedRows ?? DefaultEstimateLimit;
+        }
+        finally
+        {
+            _loading = wasLoading;
+        }
+    }
+
+    /// <summary>The limit to save: null when off, the saved one while the box is empty.</summary>
+    private long? EstimateLimitToSave(ConnectionRules saved)
+    {
+        if (!LimitEstimatedRows)
+        {
+            return null;
+        }
+
+        if (double.IsNaN(EstimateLimit))
+        {
+            return saved.MaxEstimatedRows ?? (long)DefaultEstimateLimit;
+        }
+
+        return EstimateLimit >= long.MaxValue ? long.MaxValue : (long)Math.Round(Math.Max(0, EstimateLimit));
     }
 
     private void ApplyToItems(PermissionSet set)
@@ -271,6 +358,10 @@ public sealed partial class PermissionsViewModel : ObservableObject, IDisposable
             {
                 RequireApprovalForReads = RequireApprovalForReads,
                 PreviewWritesBeforeApproval = PreviewWritesBeforeApproval,
+                MaxEstimatedRows = EstimateLimitToSave(current.Rules),
+                EstimateFailureAction = EstimateFailureIndex >= 0
+                    ? EstimateFailureOrder[EstimateFailureIndex]
+                    : current.Rules.EstimateFailureAction,
             },
             UpdatedAt = _time.GetUtcNow(),
         };

@@ -24,7 +24,7 @@ public enum SensitiveValueKind
     Phone = 8,
 }
 
-/// <summary>What to do when the row estimate of a statement is above the limit or cannot be obtained.</summary>
+/// <summary>What to do when the row estimate of a read cannot be obtained. Above the limit always asks for approval.</summary>
 public enum EstimateFailureAction
 {
     /// <summary>Run the statement anyway.</summary>
@@ -81,10 +81,10 @@ public sealed record ConnectionRules
     /// <summary>Kinds of values masked by their content, in any column.</summary>
     public SensitiveValueKind MaskedValueKinds { get; init; } = SensitiveValueKind.None;
 
-    /// <summary>Statements estimated to touch more rows than this are held back. Null turns the limit off.</summary>
+    /// <summary>Reads estimated to return more rows than this always wait for approval. Null turns the limit off.</summary>
     public long? MaxEstimatedRows { get; init; }
 
-    /// <summary>What to do when the estimate is above <see cref="MaxEstimatedRows"/> or fails.</summary>
+    /// <summary>What to do when <see cref="MaxEstimatedRows"/> is set and the estimate fails. Not used above the limit.</summary>
     public EstimateFailureAction EstimateFailureAction { get; init; } = EstimateFailureAction.Run;
 
     public static ConnectionRules DefaultsFor(EnvironmentKind environment) =>

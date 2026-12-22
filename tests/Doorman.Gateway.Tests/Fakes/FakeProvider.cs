@@ -98,9 +98,20 @@ internal sealed class FakeProvider : IDatabaseProvider
         return Task.FromResult(Source);
     }
 
+    /// <summary>Statement text and timeout of every estimate asked.</summary>
+    public List<(string Text, int TimeoutSeconds)> EstimateCalls { get; } = [];
+
+    /// <summary>Behaviour of EstimateRowsAsync. Unset: not supported, like a provider without estimates.</summary>
+    public Func<SqlStatement, CancellationToken, Task<long?>>? OnEstimate { get; set; }
+
     public Task<long?> EstimateRowsAsync(
         ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
-        CancellationToken cancellationToken) => throw new NotSupportedException();
+        CancellationToken cancellationToken)
+    {
+        EstimateCalls.Add((statement.Text, timeoutSeconds));
+        Calls.Add((nameof(EstimateRowsAsync), profile, password));
+        return OnEstimate is null ? throw new NotSupportedException() : OnEstimate(statement, cancellationToken);
+    }
 
     public List<string> ExplainCalls { get; } = [];
 

@@ -485,7 +485,7 @@ public sealed partial class QueryGateway : IQueryGateway
     /// <summary>
     /// Steps 12 and 13 of execute_sql. Without approval: run. With approval: normally ask first and run after;
     /// with a write preview (see <see cref="UsesPreview"/>): run in an open transaction, ask with the affected rows,
-    /// then commit or roll back.
+    /// then commit or roll back. A waived approval waives the row limit of reads as well, since all it could do is ask.
     /// </summary>
     private async Task<(ExecutionResult? Value, Denial? Failure)> ApproveAndExecuteAsync(
         RequestTrace trace,
@@ -505,7 +505,8 @@ public sealed partial class QueryGateway : IQueryGateway
                     trace, client, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
             }
 
-            var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+            var denial = await RequestApprovalAsync(
+                trace, client, profile, analysis, cancellationToken, parameters).ConfigureAwait(false);
             if (denial is not null)
             {
                 return (default, denial);
@@ -531,20 +532,35 @@ public sealed partial class QueryGateway : IQueryGateway
             statement.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
         && NeedsApproval(profile, analysis);
 
-    /// <summary>Step 12: approval when a required permission asks for it or when reads need approval.</summary>
+    /// <summary>
+    /// Step 12: approval when a required permission asks for it, when reads need approval or when the row estimate of
+    /// a read-only request requires it (<see cref="CheckEstimateAsync"/>).
+    /// The estimate comes first, so there is a single question and it shows the estimate.
+    /// </summary>
     private async Task<Denial?> RequestApprovalAsync(
         RequestTrace trace,
         ClientContext client,
         ConnectionProfile profile,
         SqlAnalysis analysis,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        if (!NeedsApproval(profile, analysis))
+        var (estimateRequiresApproval, failure) = await CheckEstimateAsync(
+            trace, profile, analysis, parameters, cancellationToken).ConfigureAwait(false);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var needsApproval = NeedsApproval(profile, analysis);
+        if (!estimateRequiresApproval && !needsApproval)
         {
             return null;
         }
 
-        var decision = await AskApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+        var onlyEstimateFailed = !needsApproval && trace.EstimatedRows is null;
+        var decision = await AskApprovalAsync(
+            trace, client, profile, analysis, onlyEstimateFailed, cancellationToken).ConfigureAwait(false);
         return decision switch
         {
             ApprovalDecision.Approved => null,
@@ -564,9 +580,13 @@ public sealed partial class QueryGateway : IQueryGateway
         ClientContext client,
         ConnectionProfile profile,
         SqlAnalysis analysis,
+        bool estimateFailed,
         CancellationToken cancellationToken)
     {
-        var request = NewApprovalRequest(trace, client, profile, analysis, previewAffectedRows: null);
+        var request = NewApprovalRequest(trace, client, profile, analysis, previewAffectedRows: null) with
+        {
+            EstimateFailed = estimateFailed,
+        };
         return ApprovedByGrant(trace, request)
             ? Task.FromResult(ApprovalDecision.Approved)
             : _approvals.RequestAsync(request, cancellationToken);
@@ -594,6 +614,7 @@ public sealed partial class QueryGateway : IQueryGateway
             Sql = trace.Sql ?? string.Empty,
             Statements = analysis.Statements,
             PreviewAffectedRows = previewAffectedRows,
+            EstimatedRows = trace.EstimatedRows,
         };
     }
 

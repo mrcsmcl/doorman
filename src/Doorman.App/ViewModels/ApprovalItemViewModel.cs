@@ -35,6 +35,7 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
         PermissionsText = request.Permissions.Count == 0 ? Formatting.Dash : Formatting.PermissionList(request.Permissions);
         Sql = request.Sql;
         PreviewText = PreviewRowsText(request.PreviewAffectedRows);
+        EstimateText = EstimatedRowsText(request);
         if (request.Sample is { } sample)
         {
             SampleBeforeText = SampleTable.Format(sample.Columns, sample.Before);
@@ -75,6 +76,9 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
     /// <summary>"Vai alterar 3 linhas" when the statements already ran and wait for this answer; empty otherwise.</summary>
     public string PreviewText { get; }
 
+    /// <summary>"Estimativa: 1.200 linhas", or that the estimate failed when that is why the request asks; empty otherwise.</summary>
+    public string EstimateText { get; }
+
     /// <summary>Write preview: the first rows the statement changes, as they were (text table, masked); empty without a sample.</summary>
     public string SampleBeforeText { get; } = "";
 
@@ -97,6 +101,14 @@ public sealed partial class ApprovalItemViewModel : ObservableObject
             : rows == 1
                 ? Loc.Get("Approvals", "PreviewRowsOne")
                 : Loc.Format("Approvals", "PreviewRowsMany", rows);
+
+    /// <summary>The estimate line for a request, singular or plural; says so when the request asks only because the estimate failed.</summary>
+    public static string EstimatedRowsText(ApprovalRequest request) =>
+        request.EstimatedRows is not { } rows
+            ? request.EstimateFailed ? Loc.Get("Approvals", "EstimateFailed") : ""
+            : rows == 1
+                ? Loc.Get("Approvals", "EstimateRowsOne")
+                : Loc.Format("Approvals", "EstimateRowsMany", rows.ToString("N0", Formatting.Culture));
 
     /// <summary>"expira em 1:45", updated every second while it is shown.</summary>
     [ObservableProperty]
