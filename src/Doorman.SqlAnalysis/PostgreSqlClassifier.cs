@@ -55,11 +55,10 @@ internal static class PostgreSqlClassifier
     {
         int first = chunk.FirstToken;
         int end = chunk.EndToken;
-        var ctes = new HashSet<string>(StringComparer.Ordinal);
         var cteNames = new HashSet<int>();
         var extra = new HashSet<SqlPermission>();
 
-        Verdict verdict = ClassifyHead(t, first, end, ctes, cteNames, extra);
+        Verdict verdict = ClassifyHead(t, first, end, cteNames, extra);
         var kind = verdict.Kind;
         string? rejection = verdict.Rejection;
         bool isDdl = kind == StatementKind.Ddl;
@@ -96,6 +95,13 @@ internal static class PostgreSqlClassifier
             }
         }
 
+        var references = ReferenceCollector.Collect(
+            t, first, end, DatabaseKind.PostgreSql, isDdl, isRename: false, CteScopes.Read(t, first, end, DatabaseKind.PostgreSql, isDdl));
+        if (rejection is null && references.Unreadable)
+        {
+            (kind, _, rejection) = StatementClassifier.UnknownSource(first);
+        }
+
         var statement = new SqlStatement
         {
             Text = text,
@@ -103,15 +109,14 @@ internal static class PostgreSqlClassifier
             HasRowLocking = locking,
             UsesRemoteObjects = remote,
             IsSelectInto = selectInto,
-            ReferencedObjects = ReferenceCollector.Collect(
-                t, first, end, DatabaseKind.PostgreSql, isDdl, isRename: false, ctes),
+            ReferencedObjects = references.Names,
         };
 
         return new ClassifiedStatement(statement, rejection, rejection is null ? extra : null);
     }
 
     private static Verdict ClassifyHead(
-        IReadOnlyList<Token> t, int first, int end, HashSet<string> ctes, HashSet<int> cteNames, HashSet<SqlPermission> extra)
+        IReadOnlyList<Token> t, int first, int end, HashSet<int> cteNames, HashSet<SqlPermission> extra)
     {
         var head = t[first];
         if (head.Kind != TokenKind.Word)
@@ -125,7 +130,7 @@ internal static class PostgreSqlClassifier
                 return StatementClassifier.Accept(StatementKind.Select, first);
 
             case "WITH":
-                return ClassifyWith(t, first, end, ctes, cteNames, extra);
+                return ClassifyWith(t, first, end, cteNames, extra);
 
             case "INSERT":
                 return StatementClassifier.Accept(StatementKind.Insert, first);
@@ -195,10 +200,10 @@ internal static class PostgreSqlClassifier
     /// makes the statement code that needs every write permission it uses. SEARCH/CYCLE clauses are refused.
     /// </summary>
     private static Verdict ClassifyWith(
-        IReadOnlyList<Token> t, int first, int end, HashSet<string> ctes, HashSet<int> cteNames, HashSet<SqlPermission> extra)
+        IReadOnlyList<Token> t, int first, int end, HashSet<int> cteNames, HashSet<SqlPermission> extra)
     {
         var writes = new HashSet<SqlPermission>();
-        int main = ParseWith(t, first, end, ctes, cteNames, writes);
+        int main = ParseWith(t, first, end, cteNames, writes);
         if (main < 0 || t[main].Kind != TokenKind.Word)
         {
             return Reject(t, first, end, transaction: false);
@@ -252,7 +257,7 @@ internal static class PostgreSqlClassifier
     /// data-modifying bodies (nested WITH bodies included) to <paramref name="writes"/>.
     /// </summary>
     private static int ParseWith(
-        IReadOnlyList<Token> t, int with, int end, HashSet<string> ctes, HashSet<int> cteNames, HashSet<SqlPermission> writes)
+        IReadOnlyList<Token> t, int with, int end, HashSet<int> cteNames, HashSet<SqlPermission> writes)
     {
         int k = with + 1;
         if (WordAt(t, k, end, "RECURSIVE"))
@@ -267,7 +272,6 @@ internal static class PostgreSqlClassifier
                 return -1;
             }
 
-            ctes.Add(ReferenceCollector.NormalizeIdentifier(t[k], DatabaseKind.PostgreSql));
             cteNames.Add(k);
             k++;
 
@@ -308,7 +312,7 @@ internal static class PostgreSqlClassifier
                 return -1;
             }
 
-            if (!ClassifyCteBody(t, bodyStart, bodyEnd, ctes, cteNames, writes))
+            if (!ClassifyCteBody(t, bodyStart, bodyEnd, cteNames, writes))
             {
                 return -1;
             }
@@ -326,7 +330,7 @@ internal static class PostgreSqlClassifier
 
     /// <summary>Records the write permission of a data-modifying body; false for a body that is not a query.</summary>
     private static bool ClassifyCteBody(
-        IReadOnlyList<Token> t, int start, int end, HashSet<string> ctes, HashSet<int> cteNames, HashSet<SqlPermission> writes)
+        IReadOnlyList<Token> t, int start, int end, HashSet<int> cteNames, HashSet<SqlPermission> writes)
     {
         var head = t[start];
         if (head.IsPunctuation('('))
@@ -363,13 +367,13 @@ internal static class PostgreSqlClassifier
                 return true;
 
             case "WITH":
-                int main = ParseWith(t, start, end, ctes, cteNames, writes);
+                int main = ParseWith(t, start, end, cteNames, writes);
                 if (main < 0 || t[main].Kind != TokenKind.Word)
                 {
                     return false;
                 }
 
-                return ClassifyCteBody(t, main, end, ctes, cteNames, writes);
+                return ClassifyCteBody(t, main, end, cteNames, writes);
 
             default:
                 return false;

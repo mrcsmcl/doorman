@@ -266,7 +266,8 @@ internal static class ExecutionRunner
         using var registration = DbCommands.CancelOnCancellation(command, ct);
         DbCommands.BindParameters(command, statement.Text, request.Parameters);
 
-        if (statement.Kind == StatementKind.Select)
+        if (statement.Kind == StatementKind.Select
+            || (!dialect.ProcedureResultSets && statement.Kind == StatementKind.Execute && IsQuery(statement.Text)))
         {
             using DbDataReader reader = await command.ExecuteReaderAsync(ct);
             var rows = await ResultReader.ReadAsync(reader, request.MaxRows, dialect.ReadCell, ct);
@@ -319,6 +320,42 @@ internal static class ExecutionRunner
             AffectedRows = rows2,
             ElapsedMs = stopwatch.ElapsedMilliseconds,
         };
+    }
+
+    /// <summary>The text starts with SELECT or WITH, after blanks and comments.</summary>
+    internal static bool IsQuery(string sql)
+    {
+        int i = 0;
+        while (i < sql.Length)
+        {
+            if (char.IsWhiteSpace(sql[i]))
+            {
+                i++;
+            }
+            else if (string.CompareOrdinal(sql, i, "--", 0, 2) == 0)
+            {
+                int eol = sql.IndexOf('\n', i);
+                i = eol < 0 ? sql.Length : eol + 1;
+            }
+            else if (string.CompareOrdinal(sql, i, "/*", 0, 2) == 0)
+            {
+                int close = sql.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                i = close < 0 ? sql.Length : close + 2;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        int start = i;
+        while (i < sql.Length && char.IsAsciiLetter(sql[i]))
+        {
+            i++;
+        }
+
+        var word = sql.AsSpan(start, i - start);
+        return word.Equals("SELECT", StringComparison.OrdinalIgnoreCase) || word.Equals("WITH", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Runs one write statement with ExecuteNonQuery, as above: the count only. A sampler's plain path.</summary>

@@ -4,7 +4,7 @@ namespace Doorman.SqlAnalysis;
 
 /// <summary>
 /// A classified statement and, when it must be refused, the message for the AI. <paramref name="ExtraPermissions"/>
-/// are needed on top of what the statement's kind and flags imply (PostgreSQL: data-modifying WITH, function calls).
+/// are needed on top of what the statement's kind and flags imply (data-modifying WITH, function calls).
 /// </summary>
 internal sealed record ClassifiedStatement(
     SqlStatement Statement, string? Rejection, IReadOnlyCollection<SqlPermission>? ExtraPermissions = null);
@@ -33,6 +33,16 @@ internal static class StatementClassifier
         "COMMIT", "ROLLBACK", "USE",
     };
 
+    /// <summary>
+    /// Reserved words that begin other statements. Checked only after a SELECT or a write, because DDL uses some of them
+    /// (GRANT BACKUP DATABASE...). DBCC SHOW_STATISTICS, for one, returns values of a table that no FROM names.
+    /// </summary>
+    private static readonly HashSet<string> OtherStatementStarters = new(StringComparer.Ordinal)
+    {
+        "DBCC", "WAITFOR", "RECONFIGURE", "KILL", "SHUTDOWN", "BACKUP", "RESTORE", "BULK", "OPEN", "CLOSE", "DEALLOCATE",
+        "CHECKPOINT", "READTEXT", "WRITETEXT", "UPDATETEXT", "SAVE", "REVERT", "SETUSER",
+    };
+
     private static readonly HashSet<string> BoundaryExemptPredecessors = new(StringComparer.Ordinal)
     {
         "THEN", "ON", "FOR", "WITH",
@@ -58,46 +68,78 @@ internal static class StatementClassifier
 
         int first = chunk.FirstToken;
         int end = chunk.EndToken;
-        var ctes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var cteBodies = new Dictionary<string, (int Start, int End)>(StringComparer.OrdinalIgnoreCase);
-
         Verdict verdict = chunk.Kind == ChunkKind.Block
             ? ClassifyBlock(tokens, first)
-            : ClassifyPlain(tokens, first, end, dialect, ctes, cteBodies);
+            : ClassifyPlain(tokens, first, end, dialect);
+        bool isDdl = verdict.Kind == StatementKind.Ddl;
+
+        // A procedural block has many statements: there a name is always listed.
+        var ctes = chunk.Kind == ChunkKind.Block ? CteScopes.None : CteScopes.Read(tokens, first, end, dialect, isDdl);
+        if (verdict.Rejection is null && ctes.HasInlineCode)
+        {
+            verdict = new Verdict(StatementKind.Other, first, "WITH FUNCTION and WITH PROCEDURE are not supported.");
+        }
 
         // T-SQL does not need ';' between statements, so a second statement can hide in a plain chunk.
         if (verdict.Rejection is null && chunk.Kind == ChunkKind.Plain && dialect == DatabaseKind.SqlServer
-            && FindImplicitBoundary(tokens, first, end, verdict.MainIndex) is { } keyword)
+            && FindImplicitBoundary(tokens, first, end, verdict) is { } keyword)
         {
             verdict = new Verdict(StatementKind.Other, first, $"Missing ';' before {keyword}: separate the statements with ';'.");
         }
 
         // SQL Server: the written table is read from the main keyword (INSERT without INTO, TOP (n), aliases...).
         WriteTarget? target = null;
+        Cte? targetCte = null;
         if (verdict.Rejection is null && dialect == DatabaseKind.SqlServer
             && verdict.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
         {
-            target = SqlServerWriteTarget.Find(tokens, verdict.MainIndex, end, verdict.Kind);
-            if (!target.Value.Found
-                || (target.Value.Name is { } name && ctes.Contains(name) && TablesUnderCte(tokens, name, cteBodies, []).Count == 0))
+            var found = SqlServerWriteTarget.Find(tokens, verdict.MainIndex, end, verdict.Kind);
+            targetCte = found is { Name: { } name, Plain: true } ? ctes.Find(name, found.Index) : null;
+            if (!found.Found || (targetCte is not null && !ReadsTable(tokens, targetCte, ctes, [])))
             {
                 verdict = UnknownTarget(verdict.Kind, first);
-                target = null;
+            }
+            else
+            {
+                target = found;
             }
         }
 
         bool isSelect = verdict.Kind == StatementKind.Select;
         bool isSelectInto = isSelect && dialect == DatabaseKind.SqlServer && HasSelectInto(tokens, verdict.MainIndex, end);
-        bool isDdl = verdict.Kind == StatementKind.Ddl;
         bool isRename = tokens[first].IsWord("RENAME");
 
-        var objects = WithTarget(
-            ReferenceCollector.Collect(tokens, first, end, dialect, isDdl, isRename, ctes, target?.Keywords),
-            target?.Name,
-            ctes);
+        var references = ReferenceCollector.Collect(tokens, first, end, dialect, isDdl, isRename, ctes, target?.Keywords);
+        if (verdict.Rejection is null && references.Unreadable)
+        {
+            verdict = UnknownSource(first);
+        }
+
+        // A write to a CTE writes the tables under it, already listed.
+        var objects = targetCte is null ? WithTarget(references.Names, target?.Name) : references.Names;
         if (dialect == DatabaseKind.SqlServer && verdict.Kind == StatementKind.ProceduralBlock)
         {
             AddBlockWriteTargets(tokens, first, end, objects);
+        }
+
+        HashSet<SqlPermission>? extra = null;
+        if (dialect == DatabaseKind.SqlServer && verdict.Rejection is null && !isDdl && verdict.Kind != StatementKind.ProceduralBlock)
+        {
+            verdict = AddNestedWrites(tokens, first, end, verdict, objects, out extra);
+        }
+
+        // Same rule as PostgreSQL: what the functions run is out of sight, so a SELECT that calls them is not a read.
+        if (verdict.Rejection is null && !isDdl && chunk.Kind == ChunkKind.Plain
+            && (references.RunsCode || (dialect == DatabaseKind.Oracle
+                ? OracleFunctions.CallsCode(tokens, first, end)
+                : SqlServerFunctions.CallsCode(tokens, first, end))))
+        {
+            extra ??= [];
+            extra.Add(SqlPermission.ProceduralCode);
+            if (isSelect)
+            {
+                verdict = verdict with { Kind = StatementKind.Execute };
+            }
         }
 
         var statement = new SqlStatement
@@ -110,8 +152,69 @@ internal static class StatementClassifier
             ReferencedObjects = objects,
         };
 
-        return new ClassifiedStatement(statement, verdict.Rejection);
+        return new ClassifiedStatement(statement, verdict.Rejection, extra);
     }
+
+    /// <summary>
+    /// SQL Server INSERT ... SELECT ... FROM (DELETE t OUTPUT ...) d also runs the inner write. Its table is listed, and the
+    /// statement is code that needs both permissions, as a PostgreSQL WITH that writes: the rows the inner write changes are
+    /// not in the count of the statement.
+    /// </summary>
+    private static Verdict AddNestedWrites(
+        IReadOnlyList<Token> t, int first, int end, Verdict verdict, List<string> objects, out HashSet<SqlPermission>? extra)
+    {
+        extra = null;
+        for (int k = first + 1; k < end; k++)
+        {
+            if (!t[k - 1].IsPunctuation('(') || WriteKind(t[k]) is not { } kind || WordAt(t, k + 1, end, "JOIN")) // OPTION (MERGE JOIN)
+            {
+                continue;
+            }
+
+            var target = SqlServerWriteTarget.Find(t, k, SqlTokenizer.SkipGroup(t, k - 1, end) - 1, kind);
+            if (!target.Found)
+            {
+                return UnknownTarget(kind, first);
+            }
+
+            if (target.Name is { } name)
+            {
+                ReferenceCollector.AddName(objects, new HashSet<string>(objects, StringComparer.OrdinalIgnoreCase), name, DatabaseKind.SqlServer);
+            }
+
+            extra ??= [];
+            extra.Add(WritePermission(kind));
+        }
+
+        if (extra is null)
+        {
+            return verdict;
+        }
+
+        if (verdict.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
+        {
+            extra.Add(WritePermission(verdict.Kind));
+        }
+
+        return verdict with { Kind = StatementKind.Execute };
+    }
+
+    private static StatementKind? WriteKind(Token token) => token.Kind != TokenKind.Word ? null : token.Upper switch
+    {
+        "INSERT" => StatementKind.Insert,
+        "UPDATE" => StatementKind.Update,
+        "DELETE" => StatementKind.Delete,
+        "MERGE" => StatementKind.Merge,
+        _ => null,
+    };
+
+    private static SqlPermission WritePermission(StatementKind kind) => kind switch
+    {
+        StatementKind.Insert => SqlPermission.Insert,
+        StatementKind.Update => SqlPermission.Update,
+        StatementKind.Delete => SqlPermission.Delete,
+        _ => SqlPermission.Merge,
+    };
 
     /// <summary>
     /// A SQL Server procedural batch (IF ... INSERT T ..., DECLARE ...; UPDATE TOP (5) T ...) also lists the target of each
@@ -123,71 +226,56 @@ internal static class StatementClassifier
         var seen = new HashSet<string>(objects, StringComparer.OrdinalIgnoreCase);
         for (int k = first; k < end; k++)
         {
-            var kind = t[k].Kind != TokenKind.Word ? (StatementKind?)null : t[k].Upper switch
-            {
-                "INSERT" => StatementKind.Insert,
-                "UPDATE" => StatementKind.Update,
-                "DELETE" => StatementKind.Delete,
-                "MERGE" => StatementKind.Merge,
-                _ => null,
-            };
+            var kind = WriteKind(t[k]);
             if (kind is null || (k > first && BoundaryExemptPredecessors.Contains(t[k - 1].Upper)))
             {
                 continue;
             }
 
             var target = SqlServerWriteTarget.Find(t, k, end, kind.Value);
-            if (target is { Found: true, Name: { } name } && seen.Add(name))
+            if (target is { Found: true, Name: { } name })
             {
-                objects.Add(name);
+                ReferenceCollector.AddName(objects, seen, name, DatabaseKind.SqlServer);
             }
         }
     }
 
     /// <summary>
-    /// The tables a SQL Server CTE reads, through the other CTEs it names (each one once). A write whose target is a CTE
-    /// with none (WITH c AS (SELECT 1 AS x) UPDATE c ...) has no real table to check, and is refused.
+    /// Whether a SQL Server CTE reads a table, itself or through the other CTEs it names (each one once). A write whose
+    /// target is a CTE that reads none (WITH c AS (SELECT 1 AS x) UPDATE c ...) has no real table to check, and is refused.
     /// </summary>
-    private static List<string> TablesUnderCte(
-        IReadOnlyList<Token> t, string cte, Dictionary<string, (int Start, int End)> bodies, HashSet<string> visited)
+    private static bool ReadsTable(IReadOnlyList<Token> t, Cte cte, CteScopes ctes, HashSet<Cte> visited)
     {
-        var tables = new List<string>();
-        if (!visited.Add(cte) || !bodies.TryGetValue(cte, out var body))
+        if (!visited.Add(cte))
         {
-            return tables;
+            return false;
         }
 
-        var noCtes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in ReferenceCollector.Collect(t, body.Start, body.End, DatabaseKind.SqlServer, false, false, noCtes))
-        {
-            if (bodies.ContainsKey(name))
-            {
-                tables.AddRange(TablesUnderCte(t, name, bodies, visited));
-            }
-            else
-            {
-                tables.Add(name);
-            }
-        }
-
-        return tables;
+        var references = ReferenceCollector.Collect(t, cte.BodyStart, cte.BodyEnd, DatabaseKind.SqlServer, false, false, ctes);
+        return references.Names.Count > 0 || references.Ctes.Any(inner => ReadsTable(t, inner, ctes, visited));
     }
+
+    /// <summary>The refusal for a FROM the reader could not follow: a table in it could be missing from the list.</summary>
+    internal static Verdict UnknownSource(int first) =>
+        new(StatementKind.Other, first, "Could not determine every table in the FROM clause: write it in a simpler form.");
 
     /// <summary>The refusal for a write whose target could not be read: it must never count as touching less.</summary>
     internal static Verdict UnknownTarget(StatementKind kind, int first) =>
         new(StatementKind.Other, first, $"Could not determine the table that {kind.ToString().ToUpperInvariant()} writes: name the table directly.");
 
-    /// <summary>The write target first (unless it is a CTE, whose tables are already listed), then the other objects.</summary>
-    private static List<string> WithTarget(List<string> objects, string? target, HashSet<string> ctes)
+    /// <summary>The write target first, then the other objects.</summary>
+    private static List<string> WithTarget(List<string> objects, string? target)
     {
-        if (target is null || ctes.Contains(target))
+        if (target is null)
         {
             return objects;
         }
 
-        objects.RemoveAll(name => string.Equals(name, target, StringComparison.OrdinalIgnoreCase));
-        objects.Insert(0, target);
-        return objects;
+        var names = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        ReferenceCollector.AddName(names, seen, target, DatabaseKind.SqlServer);
+        names.AddRange(objects.Where(seen.Add));
+        return names;
     }
 
     /// <summary>
@@ -195,13 +283,20 @@ internal static class StatementClassifier
     /// Keywords right after THEN, ON, FOR or WITH are clauses, not statements; the main keyword is skipped.
     /// Returns the keyword, or null when there is none.
     /// </summary>
-    private static string? FindImplicitBoundary(IReadOnlyList<Token> t, int first, int end, int main)
+    private static string? FindImplicitBoundary(IReadOnlyList<Token> t, int first, int end, Verdict verdict)
     {
+        int main = verdict.MainIndex;
+        bool isSelect = verdict.Kind == StatementKind.Select;
+        bool isQueryOrWrite = isSelect
+            || verdict.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge;
         bool headIsAlter = t[first].IsWord("ALTER");
         for (int k = first + 1; k < end; k++)
         {
             var token = t[k];
-            if (k == main || token.Depth != 0 || token.Kind != TokenKind.Word || !StatementStarters.Contains(token.Upper))
+            if (k == main || token.Depth != 0 || token.Kind != TokenKind.Word
+                || !(StatementStarters.Contains(token.Upper)
+                    || (isQueryOrWrite && OtherStatementStarters.Contains(token.Upper))
+                    || (isSelect && token.Upper == "SET")))
             {
                 continue;
             }
@@ -236,8 +331,7 @@ internal static class StatementClassifier
             : new Verdict(StatementKind.ProceduralBlock, first, null);
     }
 
-    private static Verdict ClassifyPlain(
-        IReadOnlyList<Token> t, int first, int end, DatabaseKind dialect, HashSet<string> ctes, Dictionary<string, (int Start, int End)> cteBodies)
+    private static Verdict ClassifyPlain(IReadOnlyList<Token> t, int first, int end, DatabaseKind dialect)
     {
         var head = t[first];
         if (head.Kind != TokenKind.Word)
@@ -251,7 +345,7 @@ internal static class StatementClassifier
                 return Accept(StatementKind.Select, first);
 
             case "WITH":
-                return ClassifyWith(t, first, end, dialect, ctes, cteBodies);
+                return ClassifyWith(t, first, end);
 
             case "INSERT":
                 return Accept(StatementKind.Insert, first);
@@ -315,8 +409,7 @@ internal static class StatementClassifier
     }
 
     /// <summary>WITH name [(cols)] AS (...) [, ...] followed by the main statement.</summary>
-    private static Verdict ClassifyWith(
-        IReadOnlyList<Token> t, int first, int end, DatabaseKind dialect, HashSet<string> ctes, Dictionary<string, (int Start, int End)> cteBodies)
+    private static Verdict ClassifyWith(IReadOnlyList<Token> t, int first, int end)
     {
         int k = first + 1;
         if (WordAt(t, k, end, "RECURSIVE"))
@@ -331,8 +424,6 @@ internal static class StatementClassifier
                 return Reject(t, first, end, transaction: false);
             }
 
-            string cte = ReferenceCollector.NormalizeIdentifier(t[k], dialect);
-            ctes.Add(cte);
             k++;
 
             if (k < end && t[k].IsPunctuation('('))
@@ -349,14 +440,11 @@ internal static class StatementClassifier
                 return Reject(t, first, end, transaction: false);
             }
 
-            int open = k + 1;
-            k = SqlTokenizer.SkipGroup(t, open, end);
+            k = SqlTokenizer.SkipGroup(t, k + 1, end);
             if (k < 0)
             {
                 return Reject(t, first, end, transaction: false);
             }
-
-            cteBodies[cte] = (open + 1, k - 1);
 
             if (k < end && t[k].IsPunctuation(','))
             {
@@ -447,15 +535,14 @@ internal static class StatementClassifier
                 continue;
             }
 
-            int parts = 1;
-            int j = k;
-            while (j + 2 < end && t[j + 1].IsPunctuation('.') && t[j + 2].IsIdentifier)
+            // Parts may be omitted (srv.db..t, srv...t): the dots tell.
+            int dots = 0;
+            for (int j = k + 1; j < end && (t[j].IsPunctuation('.') || (t[j].IsIdentifier && t[j - 1].IsPunctuation('.'))); j++)
             {
-                parts++;
-                j += 2;
+                dots += t[j].IsPunctuation('.') ? 1 : 0;
             }
 
-            if (parts >= 4)
+            if (dots >= 3)
             {
                 return true;
             }

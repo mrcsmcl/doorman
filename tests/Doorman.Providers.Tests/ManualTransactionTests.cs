@@ -44,6 +44,22 @@ public sealed class ManualTransactionTests
         Assert.Equal(["begin", Save, "UPDATE a", "SELECT 1", Release, "commit", "close"], connection.Log);
     }
 
+    [Theory]
+    [InlineData("SELECT pkg.f(1) FROM DUAL", true)]
+    [InlineData("-- c\r\n /* SELECT */ with x AS (SELECT pkg.f(1) v FROM DUAL) SELECT v FROM x", true)]
+    [InlineData("CALL pkg.p(1)", false)]
+    [InlineData("/* SELECT", false)]
+    public async Task Oracle_select_that_calls_code_returns_its_rows(string text, bool rows)
+    {
+        var connection = new ScriptedConnection();
+        await using var transaction = await BeginAsync(new OracleProvider(), connection);
+
+        var result = await transaction.ExecuteAsync(Request(text, StatementKind.Execute), null, default);
+
+        Assert.Equal(rows, Assert.Single(result.Result.Statements).Result is not null);
+        Assert.Contains(text, connection.Log);
+    }
+
     [Fact]
     public async Task PostgreSql_recovers_from_the_aborted_state_by_restoring_the_savepoint()
     {

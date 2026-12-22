@@ -245,6 +245,13 @@ public static class SelectSourceReader
         }
 
         var table = ReadTable(sql, t, from + 1, end, dialect, out refusal);
+
+        // A word that ends the FROM in one engine is an alias in another ("FROM a start, b" in SQL Server).
+        if (refusal == SelectSourceRefusal.None && ReferenceCollector.SourcesAt(t, from, end, 0, dialect).Count != 1)
+        {
+            refusal = SelectSourceRefusal.MultipleTables;
+        }
+
         return refusal != SelectSourceRefusal.None ? Refuse(refusal) : new SelectSource { Table = table, Items = items };
     }
 

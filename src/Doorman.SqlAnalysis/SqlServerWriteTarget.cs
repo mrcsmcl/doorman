@@ -6,9 +6,11 @@ namespace Doorman.SqlAnalysis;
 /// The table a SQL Server INSERT, UPDATE, DELETE or MERGE writes. <see cref="Found"/> is false when it could not be
 /// read with confidence, and the statement is then refused. <see cref="Name"/> is null for a rowset function target
 /// (OPENQUERY...), already a remote object. <see cref="Keywords"/> are the token indexes of the keywords before the
-/// target (main keyword, INTO, FROM), which the generic collector must not read again.
+/// target (main keyword, INTO, FROM), which the generic collector must not read again. <see cref="Index"/> is the token the
+/// name was read from and <see cref="Plain"/> tells whether it could be a CTE's.
 /// </summary>
-internal readonly record struct WriteTarget(bool Found, string? Name, IReadOnlySet<int> Keywords);
+internal readonly record struct WriteTarget(
+    bool Found, string? Name, IReadOnlySet<int> Keywords, int Index = 0, bool Plain = false);
 
 /// <summary>
 /// Reads the write target of a SQL Server data-modifying statement from its main keyword:
@@ -78,7 +80,7 @@ internal static class SqlServerWriteTarget
             return new WriteTarget(true, null, keywords);
         }
 
-        string? name = ReferenceCollector.ParseName(t, k, end, DatabaseKind.SqlServer, out int next);
+        string? name = ReferenceCollector.ParseName(t, k, end, DatabaseKind.SqlServer, out int next, out bool plain);
         if (name is null)
         {
             return notFound;
@@ -90,23 +92,24 @@ internal static class SqlServerWriteTarget
             return notFound;
         }
 
-        if (kind is StatementKind.Update or StatementKind.Delete && next == k + 1)
+        if (kind is StatementKind.Update or StatementKind.Delete && plain
+            && ResolveAlias(t, next, end, t[main].Depth, name) is { Table: { } table } source)
         {
-            name = ResolveAlias(t, next, end, t[main].Depth, name);
+            return new WriteTarget(true, table, keywords, source.Index, source.Plain);
         }
 
-        return new WriteTarget(true, name, keywords);
+        return new WriteTarget(true, name, keywords, k, plain);
     }
 
-    /// <summary>The table of the one same-level source aliased <paramref name="name"/>, or the name itself.</summary>
-    private static string ResolveAlias(IReadOnlyList<Token> t, int start, int end, int depth, string name)
+    /// <summary>The one same-level source aliased <paramref name="name"/>, or null when the name must be kept as written.</summary>
+    private static Source? ResolveAlias(IReadOnlyList<Token> t, int start, int end, int depth, string name)
     {
         var matches = ReferenceCollector.SourcesAt(t, start, end, depth, DatabaseKind.SqlServer)
             .Where(source => string.Equals(source.Alias, name, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        return matches is [{ Table: { } table, Alias: { } alias }] && string.Equals(alias, name, StringComparison.Ordinal)
-            ? table
-            : name;
+        return matches is [{ Table: not null, Alias: { } alias } match] && string.Equals(alias, name, StringComparison.Ordinal)
+            ? match
+            : null;
     }
 
     private static bool WordAt(IReadOnlyList<Token> t, int k, int end, string upper) =>

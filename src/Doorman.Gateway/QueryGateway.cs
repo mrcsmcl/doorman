@@ -157,7 +157,7 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<TableDescription>(trace, denial ?? InternalFailure());
             }
 
-            var preCheck = ObjectRules.Check(profile.Rules, table);
+            var preCheck = ObjectRules.CheckBeforeLookup(profile.Rules, table);
             if (preCheck is not null)
             {
                 return Fail<TableDescription>(trace, BlockedObjectDenial(profile.Name, table, preCheck.Value, table));
@@ -457,7 +457,7 @@ public sealed partial class QueryGateway : IQueryGateway
                 var reason = ObjectRules.Check(profile.Rules, objectName);
                 if (reason is not null)
                 {
-                    return BlockedObjectDenial(profile.Name, objectName, reason.Value, objectName);
+                    return BlockedNameDenial(profile, objectName, reason.Value);
                 }
             }
         }
@@ -516,9 +516,11 @@ public sealed partial class QueryGateway : IQueryGateway
         return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
     }
 
+    /// <summary>Execute counts as a read too: a SELECT that calls code has that kind, and a procedure may return rows.</summary>
     private static bool NeedsApproval(ConnectionProfile profile, SqlAnalysis analysis) =>
         analysis.RequiredPermissions.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
-        || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
+        || (profile.Rules.RequireApprovalForReads
+            && analysis.Statements.Any(statement => statement.Kind is StatementKind.Select or StatementKind.Execute));
 
     /// <summary>
     /// The preview applies only when approval is needed, the connection opted in and every statement is
@@ -638,6 +640,12 @@ public sealed partial class QueryGateway : IQueryGateway
         reason == BlockReason.SchemaNotAllowed
             ? new Denial(RequestOutcome.Blocked, reason, GatewayMessages.SchemaNotAllowed(connection, objectName), detail)
             : new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableBlocked(connection, objectName), detail);
+
+    /// <summary>The denial for a name of a statement. One blocked only because a part is missing says which part to write.</summary>
+    private static Denial BlockedNameDenial(ConnectionProfile profile, string objectName, BlockReason reason) =>
+        reason == BlockReason.TableBlocked && ObjectRules.CheckBeforeLookup(profile.Rules, objectName) is null
+            ? new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableMayBeBlocked(profile.Name, objectName), objectName)
+            : BlockedObjectDenial(profile.Name, objectName, reason, objectName);
 
     private string? DecryptPassword(ConnectionProfile profile) =>
         profile.UseWallet || profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);
