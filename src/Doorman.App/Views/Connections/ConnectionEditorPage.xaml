@@ -316,6 +316,10 @@
           <ToggleSwitch IsOn="{x:Bind ViewModel.RequireApprovalForReads, Mode=TwoWay}" />
         </toolkit:SettingsCard>
 
+        <toolkit:SettingsCard x:Uid="/Connections/AssistantAllowed">
+          <ToggleSwitch IsOn="{x:Bind ViewModel.AssistantAllowed, Mode=TwoWay}" />
+        </toolkit:SettingsCard>
+
         <toolkit:SettingsCard x:Uid="/Connections/Schemas">
           <TextBox
               x:Uid="/Connections/SchemasBox"

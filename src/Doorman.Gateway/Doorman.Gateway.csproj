@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Doorman.Gateway.Tests" />
+    <!-- The assistant applies the same table rules and masks to what it sends. -->
+    <InternalsVisibleTo Include="Doorman.Assistant" />
   </ItemGroup>
 
 </Project>

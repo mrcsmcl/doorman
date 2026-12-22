@@ -1,5 +1,6 @@
 using System.Globalization;
 using Doorman.App.Services;
+using Doorman.Assistant;
 using Doorman.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
@@ -33,6 +34,14 @@ internal static class Formatting
             ? $"{value} ms"
             : (value / 1000.0).ToString("0.0", Culture) + " s";
     }
+
+    /// <summary>Detail of the reason; the assistant's failures are translated.</summary>
+    public static string? ReasonDetail(HistoryEntry entry) =>
+        entry.Assistant is not null && Enum.TryParse<AssistantError>(entry.ReasonDetail, out var error) ? Loc.Enum(error) : entry.ReasonDetail;
+
+    /// <summary>"US$ 0,0123"; a dash when the price is not known.</summary>
+    public static string Cost(decimal? dollars) =>
+        dollars is { } value ? "US$ " + value.ToString(value is > 0 and < 0.01m ? "0.000000" : "0.0000", Culture) : Dash;
 
     /// <summary>Comma-separated translated statement kinds from <see cref="HistoryEntry.Operations"/>.</summary>
     public static string Operations(string? stored)

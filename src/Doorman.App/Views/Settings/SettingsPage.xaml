@@ -186,6 +186,133 @@
             SelectedValue="{x:Bind ViewModel.ConsoleTimeoutSeconds, Mode=TwoWay}" />
       </toolkit:SettingsCard>
 
+      <!-- Assistente -->
+      <TextBlock x:Uid="/Settings/SectionAssistant" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantEnabled">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.Assistant.IsEnabled, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantProvider">
+        <ComboBox
+            Width="280"
+            ItemsSource="{x:Bind ViewModel.Assistant.ProviderChoices, Mode=OneTime}"
+            SelectedValuePath="Value"
+            DisplayMemberPath="Text"
+            SelectedValue="{x:Bind ViewModel.Assistant.Provider, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantAddress">
+        <StackPanel Spacing="4">
+          <TextBox
+              x:Uid="/Settings/AssistantAddressBox"
+              Width="360"
+              PlaceholderText="{x:Bind ViewModel.Assistant.AddressPlaceholder, Mode=OneWay}"
+              Text="{x:Bind ViewModel.Assistant.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+              LostFocus="AssistantField_LostFocus" />
+          <TextBlock
+              Text="{x:Bind ViewModel.Assistant.AddressError, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Assistant.HasAddressError), Mode=OneWay}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+              MaxWidth="360"
+              HorizontalAlignment="Left"
+              TextWrapping="Wrap" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantModel">
+        <AutoSuggestBox
+            x:Uid="/Settings/AssistantModelBox"
+            Width="280"
+            ItemsSource="{x:Bind ViewModel.Assistant.ModelSuggestions, Mode=OneWay}"
+            Text="{x:Bind ViewModel.Assistant.Model, Mode=TwoWay}"
+            GotFocus="AssistantModel_GotFocus"
+            LostFocus="AssistantField_LostFocus"
+            QuerySubmitted="AssistantModel_QuerySubmitted" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantFastModel">
+        <AutoSuggestBox
+            x:Uid="/Settings/AssistantFastModelBox"
+            Width="280"
+            ItemsSource="{x:Bind ViewModel.Assistant.ModelSuggestions, Mode=OneWay}"
+            Text="{x:Bind ViewModel.Assistant.FastModel, Mode=TwoWay}"
+            GotFocus="AssistantModel_GotFocus"
+            LostFocus="AssistantField_LostFocus"
+            QuerySubmitted="AssistantModel_QuerySubmitted" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantKey">
+        <StackPanel Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PasswordBox
+                x:Uid="/Settings/AssistantKeyBox"
+                Width="280"
+                Password="{x:Bind ViewModel.Assistant.NewKey, Mode=TwoWay}" />
+            <Button
+                x:Uid="/Settings/AssistantKeySave"
+                IsEnabled="{x:Bind ViewModel.Assistant.CanSaveKey, Mode=OneWay}"
+                Command="{x:Bind ViewModel.Assistant.SaveKeyCommand}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock
+                Text="{x:Bind ViewModel.Assistant.KeyStatusText, Mode=OneWay}"
+                Style="{StaticResource CaptionTextBlockStyle}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                VerticalAlignment="Center" />
+            <HyperlinkButton
+                x:Uid="/Settings/AssistantKeyRemove"
+                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Assistant.HasKey), Mode=OneWay}"
+                Command="{x:Bind ViewModel.Assistant.RemoveKeyCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantDailyLimit">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <TextBlock
+              Text="{x:Bind ViewModel.Assistant.CallsTodayText, Mode=OneWay}"
+              Style="{StaticResource CaptionTextBlockStyle}"
+              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+              VerticalAlignment="Center" />
+          <NumberBox
+              x:Uid="/Settings/AssistantDailyLimitBox"
+              Width="160"
+              Minimum="1"
+              Maximum="10000"
+              SpinButtonPlacementMode="Inline"
+              Value="{x:Bind ViewModel.Assistant.DailyLimit, Mode=TwoWay}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantSendSamples">
+        <ToggleSwitch
+            x:Uid="/Settings/Switch"
+            IsOn="{x:Bind ViewModel.Assistant.SendSamples, Mode=TwoWay}" />
+      </toolkit:SettingsCard>
+
+      <toolkit:SettingsCard x:Uid="/Settings/AssistantTest">
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <ProgressRing
+              IsActive="{x:Bind ViewModel.Assistant.IsTesting, Mode=OneWay}"
+              Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.Assistant.IsTesting), Mode=OneWay}"
+              Width="16"
+              Height="16" />
+          <Button
+              x:Uid="/Settings/AssistantTestButton"
+              IsEnabled="{x:Bind ViewModel.Assistant.CanTest, Mode=OneWay}"
+              Command="{x:Bind ViewModel.Assistant.TestCommand}" />
+        </StackPanel>
+      </toolkit:SettingsCard>
+      <InfoBar
+          Severity="{x:Bind ViewModel.Assistant.ResultSeverity, Mode=OneWay}"
+          Message="{x:Bind ViewModel.Assistant.ResultText, Mode=OneWay}"
+          IsOpen="{x:Bind ViewModel.Assistant.HasResult, Mode=TwoWay}"
+          IsClosable="True" />
+
       <!-- Histórico -->
       <TextBlock x:Uid="/Settings/SectionHistory" Style="{StaticResource SectionTitleTextStyle}" Margin="0,16,0,0" />
 

@@ -127,6 +127,7 @@ colunas pelo nome), `get_source` (código de views, procedures, functions, packa
 | `src/Doorman.Storage` | SQLite (`doorman.db`) |
 | `src/Doorman.Providers` | Oracle (ODP.NET), SQL Server (SqlClient) e PostgreSQL (Npgsql) |
 | `src/Doorman.Gateway` | Regras, permissões, aprovação, máscara, histórico |
+| `src/Doorman.Assistant` | Assistente de IA do dono (Anthropic ou compatível com OpenAI) |
 | `src/Doorman.Mcp` | Servidor MCP HTTP, autenticação por token |
 | `src/Doorman.App` | Interface WinUI 3 (textos em `Strings/pt-BR/*.resw`) |
 | `src/Doorman.Bridge` | Ponte stdio ↔ HTTP |

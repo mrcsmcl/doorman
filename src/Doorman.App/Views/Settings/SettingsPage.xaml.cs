@@ -25,6 +25,7 @@ public sealed partial class SettingsPage : Page, ISettingsPrompts
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        ViewModel.Assistant.Commit();
         ViewModel.Dispose();
     }
 
@@ -60,6 +61,20 @@ public sealed partial class SettingsPage : Page, ISettingsPrompts
     Task<string?> ISettingsPrompts.PickBackupOpenPathAsync() => BackupPickers.OpenFileAsync();
 
     Task<string?> ISettingsPrompts.PickFolderAsync() => BackupPickers.FolderAsync();
+
+    private void AssistantField_LostFocus(object sender, RoutedEventArgs e) => ViewModel.Assistant.Commit();
+
+    /// <summary>Offers the known models without typing; any other name is accepted.</summary>
+    private void AssistantModel_GotFocus(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.Assistant.ModelSuggestions.Count > 0)
+        {
+            ((AutoSuggestBox)sender).IsSuggestionListOpen = true;
+        }
+    }
+
+    private void AssistantModel_QuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args) =>
+        ViewModel.Assistant.Commit();
 
     private async void AutoBackup_Toggled(object sender, RoutedEventArgs e) =>
         await ViewModel.ChangeAutoBackupEnabledAsync(((ToggleSwitch)sender).IsOn);

@@ -88,6 +88,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         BackupManager backups,
         IBackupService backupFiles,
         AutoBackupService autoBackup,
+        AssistantSettingsViewModel assistant,
         TimeProvider time)
     {
         _settings = settings;
@@ -100,6 +101,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _backups = backups;
         _backupFiles = backupFiles;
         _autoBackup = autoBackup;
+        Assistant = assistant;
         _time = time;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _serverChanged = (_, _) => _dispatcher.TryEnqueue(RefreshServer);
@@ -150,6 +152,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>Dialog host, set by the page right after it is created.</summary>
     public ISettingsPrompts? Prompts { get; set; }
+
+    /// <summary>The "Assistente" section.</summary>
+    public AssistantSettingsViewModel Assistant { get; }
 
     public IReadOnlyList<SettingChoice> AutoLockChoices { get; }
 
@@ -609,6 +614,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
             // The restored settings are now the saved ones: show them, apply the theme and restart the server on them.
             Load();
+            Assistant.Load();
             _theme.Apply(_settings.Load().Theme);
             await RestoreServerAsync();
             ShowSuccess(Loc.Get("Settings", "BackupRestored"));
@@ -777,6 +783,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         _server.StateChanged -= _serverChanged;
         _autoBackup.Attempted -= _autoBackupAttempted;
+        Assistant.Dispose();
     }
 
     // ---- Automatic saves (not while Load runs) ----
