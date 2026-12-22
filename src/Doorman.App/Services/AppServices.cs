@@ -114,6 +114,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<IConsoleTransactionPrompt, ConsoleTransactionPrompt>();
         services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
         services.AddSingleton<ConsoleService>();
+        services.AddSingleton<ConsoleCatalog>();
         services.AddSingleton(provider => new ConsoleWorkspace(
             Path.Combine(dataDirectory, "console"), provider.GetRequiredService<ILogger<ConsoleWorkspace>>()));
 

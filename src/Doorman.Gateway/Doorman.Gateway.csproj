@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Doorman.Core\Doorman.Core.csproj" />
+    <ProjectReference Include="..\Doorman.SqlAnalysis\Doorman.SqlAnalysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>

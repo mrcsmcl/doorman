@@ -224,10 +224,10 @@ internal static class StatementSplitter
             || WordAt(t, k, int.MaxValue, "TYPE");
     }
 
-    private static bool IsSlashLine(string sql, IReadOnlyList<Token> t, int i) =>
+    internal static bool IsSlashLine(string sql, IReadOnlyList<Token> t, int i) =>
         t[i].IsPunctuation('/') && IsAloneOnLine(sql, t[i]);
 
-    private static bool IsGoLine(string sql, IReadOnlyList<Token> t, int i) =>
+    internal static bool IsGoLine(string sql, IReadOnlyList<Token> t, int i) =>
         t[i].IsWord("GO") && IsAloneOnLine(sql, t[i]);
 
     /// <summary>True when the token is the only thing on its line (only blanks around it).</summary>

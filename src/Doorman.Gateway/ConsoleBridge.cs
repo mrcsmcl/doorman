@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Text;
 using System.Text.Json;
 using Doorman.Core;
+using Doorman.SqlAnalysis.Completion;
 
 /// <summary>A message the Console page sent to the app, already validated by <see cref="ConsoleBridge.TryParse"/>.</summary>
 /// <param name="Id">Correlation id chosen by the page, echoed in the reply; null when none.</param>
@@ -66,6 +67,13 @@ public sealed record ConsolePageReveal(string? Id, string Tab, string Result, in
 
 /// <summary>"Copiar como INSERT" for rows [from, to] (0-based, inclusive). Payload: <c>{"tab", "result", "from": int, "to": int}</c>.</summary>
 public sealed record ConsolePageCopyInsert(string? Id, string Tab, string Result, int From, int To) : ConsolePageMessage(Id);
+
+/// <summary>
+/// What to suggest at a place of the tab's text, sent after the text when it changed; answered by
+/// <see cref="ConsoleHostCompletions"/> with the same id, which is required. <c>auto</c>: asked because of a blank, not by the
+/// user. Payload: <c>{"tab": id, "offset": int, "auto": bool}</c>.
+/// </summary>
+public sealed record ConsolePageComplete(string Id, string Tab, int Offset, bool Automatic) : ConsolePageMessage(Id);
 
 /// <summary>A message the app sends to the Console page. Serialized only by <see cref="ConsoleBridge.Serialize"/>.</summary>
 /// <param name="Id">The id of the page message this answers; null for messages the app starts.</param>
@@ -192,6 +200,26 @@ public sealed record ConsoleHostEditInvalid(string? Id, string Tab, string Resul
 /// <summary>The changes were saved: the page drops them (the refreshed rows follow). Payload: <c>{"tab", "result"}</c>.</summary>
 public sealed record ConsoleHostEditSaved(string? Id, string Tab, string Result) : ConsoleHostMessage(Id);
 
+/// <summary>
+/// The suggestions asked by <see cref="ConsolePageComplete"/>, best first, for the text in [start, end). Build it with
+/// <see cref="ConsoleBridge.FitCompletions"/>. Payload: <c>{"start": int, "end": int, "incomplete": bool, "items": [{"label",
+/// "insert", "kind": one of <see cref="ConsoleBridge.CompletionKinds"/>, "detail": string, "snippet": bool}]}</c>.
+/// </summary>
+public sealed record ConsoleHostCompletions(string Id, int Start, int End, bool IsIncomplete, IReadOnlyList<SqlSuggestion> Items)
+    : ConsoleHostMessage(Id);
+
+/// <summary>Something to underline in [start, end) of a tab's text.</summary>
+/// <param name="IsTable">A table that does not exist; otherwise the syntax.</param>
+public sealed record ConsoleProblemView(int Start, int End, bool IsTable, string Text);
+
+/// <summary>
+/// Everything to underline in a tab, replacing what was; the marks of a failed run (<see cref="ConsoleHostMarker"/>) are others
+/// and stay. The id is the one of the text checked (<see cref="ConsolePageText"/>; none for a text the app sent), so that the
+/// page drops an answer about a text already changed. Payload: <c>{"tab": id, "items": [{"start": int, "end": int, "kind":
+/// "syntax" | "table", "text": string}]}</c>.
+/// </summary>
+public sealed record ConsoleHostProblems(string? Id, string Tab, IReadOnlyList<ConsoleProblemView> Items) : ConsoleHostMessage(Id);
+
 /// <summary>What the page may know about a connection.</summary>
 public sealed record ConsoleConnectionView(string Name, DatabaseKind Kind, EnvironmentKind Environment)
 {
@@ -259,7 +287,7 @@ public static class ConsoleBridge
 
     /// <summary>Types the page may send.</summary>
     public static IReadOnlyList<string> PageTypes { get; } =
-        ["ready", "echo", "text", "run", "explain", "cancel", "command", "result-action", "copy-rows", "edit-save", "reveal", "copy-insert"];
+        ["ready", "echo", "text", "run", "explain", "cancel", "command", "result-action", "copy-rows", "edit-save", "reveal", "copy-insert", "complete"];
 
     /// <summary>Names of <see cref="ConsolePageCommand"/>.</summary>
     public static IReadOnlyList<string> CommandNames { get; } = ["save", "save-as", "format", "save-query"];
@@ -286,6 +314,19 @@ public static class ConsoleBridge
     /// <summary>Codes of <see cref="ConsoleHostResultEdit"/> for a locked column: why it cannot be edited.</summary>
     public static IReadOnlyList<string> LockCodes { get; } =
         ["expression", "duplicate", "masked", "lob", "binary", "rowversion", "computed", "identity", "unsupported"];
+
+    /// <summary>Kinds of a suggestion, in the order of <see cref="SqlSuggestionKind"/>.</summary>
+    public static IReadOnlyList<string> CompletionKinds { get; } =
+    [
+        "column", "key", "table", "view", "synonym", "cte", "alias", "schema", "procedure", "function", "package", "join",
+        "keyword", "snippet",
+    ];
+
+    /// <summary>Most suggestions in one <see cref="ConsoleHostCompletions"/>.</summary>
+    public const int MaxCompletions = 200;
+
+    /// <summary>Most problems in one <see cref="ConsoleHostProblems"/>.</summary>
+    public const int MaxProblems = 50;
 
     /// <summary>Keys of <see cref="ConsoleHostStrings"/> (the page knows the same list).</summary>
     public static IReadOnlyList<string> StringKeys { get; } =
@@ -459,6 +500,31 @@ public static class ConsoleBridge
     }
 
     /// <summary>
+    /// The answer to <see cref="ConsolePageComplete"/> with as many suggestions as fit in one message; when some do not, it says
+    /// it is incomplete, so the page asks again as the user types.
+    /// </summary>
+    public static ConsoleHostCompletions FitCompletions(string id, SqlCompletionResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var items = Fit(result.Items.Where(item => item.Insert.Length <= MaxTextLength), MaxCompletions, WriteCompletion);
+        return new ConsoleHostCompletions(id, result.Start, result.End, result.IsIncomplete || items.Length < result.Items.Count, items);
+    }
+
+    /// <summary>The problems of a tab, as many as fit in one message.</summary>
+    public static ConsoleHostProblems FitProblems(string? id, string tab, IEnumerable<ConsoleProblemView> problems)
+    {
+        ArgumentNullException.ThrowIfNull(problems);
+        return new ConsoleHostProblems(id, tab, Fit(problems, MaxProblems, WriteProblem));
+    }
+
+    /// <summary>The first items, up to <paramref name="count"/>, that fit together in one message.</summary>
+    private static T[] Fit<T>(IEnumerable<T> items, int count, Action<Utf8JsonWriter, T> write)
+    {
+        var used = 0;
+        return items.Take(count).TakeWhile(item => (used += LengthOf(item, write)) <= RowBudget).ToArray();
+    }
+
+    /// <summary>
     /// A result set as messages to the page: <see cref="ConsoleHostResultBegin"/> (with <see cref="ConsoleHostResultColumns"/>
     /// after it when there are too many columns for one message), as many <see cref="ConsoleHostResultRows"/>
     /// as needed to keep each under <see cref="MaxMessageLength"/>, then <see cref="ConsoleHostResultEnd"/>.
@@ -524,7 +590,7 @@ public static class ConsoleBridge
         foreach (var column in columns)
         {
             var shown = column with { Name = Cut(column.Name, MaxLabelLength), Type = Cut(column.Type, MaxLabelLength) };
-            var size = ColumnLength(shown);
+            var size = LengthOf(shown, WriteColumn);
             if (group.Count > 0 && used + size > RowBudget)
             {
                 groups.Add([.. group]);
@@ -540,13 +606,13 @@ public static class ConsoleBridge
         return groups;
     }
 
-    /// <summary>Characters the column takes in a message (as <see cref="WriteColumns"/> writes it), plus a separator.</summary>
-    private static int ColumnLength(ConsoleColumnView column)
+    /// <summary>Characters the item takes in a message, plus a separator.</summary>
+    private static int LengthOf<T>(T item, Action<Utf8JsonWriter, T> write)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
-            WriteColumn(writer, column);
+            write(writer, item);
         }
 
         return buffer.WrittenCount + 1;
@@ -712,6 +778,16 @@ public static class ConsoleBridge
                     ? new ConsolePageCopyInsert(id, insertTab, insertResult, insertFrom, insertTo)
                     : null;
 
+            case "complete":
+                return id is not null
+                    && OnlyProperties(payload, "tab", "offset", "auto")
+                    && TryId(payload, "tab", out var completeTab)
+                    && TryInt(payload, "offset", 0, MaxOffset, out var offset)
+                    && payload.TryGetProperty("auto", out var automatic)
+                    && automatic.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    ? new ConsolePageComplete(id, completeTab, offset, automatic.GetBoolean())
+                    : null;
+
             default:
                 return null;
         }
@@ -814,6 +890,8 @@ public static class ConsoleBridge
         ConsoleHostResultEdit => "result-edit",
         ConsoleHostEditInvalid => "edit-invalid",
         ConsoleHostEditSaved => "edit-saved",
+        ConsoleHostCompletions => "completions",
+        ConsoleHostProblems => "problems",
         _ => throw new ArgumentException("Unknown message type.", nameof(message)),
     };
 
@@ -1011,7 +1089,63 @@ public static class ConsoleBridge
                 WriteTab(writer, saved.Tab);
                 writer.WriteString("result", RequireId(saved.Result, nameof(message)));
                 break;
+
+            case ConsoleHostCompletions completions:
+                RequireId(completions.Id, nameof(message));
+                if (completions.Items.Count > MaxCompletions || completions.Start < 0 || completions.End < completions.Start
+                    || completions.Items.Any(item => item.Insert.Length > MaxTextLength))
+                {
+                    throw new ArgumentException("Invalid suggestions.", nameof(message));
+                }
+
+                writer.WriteNumber("start", completions.Start);
+                writer.WriteNumber("end", completions.End);
+                writer.WriteBoolean("incomplete", completions.IsIncomplete);
+                WriteItems(writer, completions.Items, WriteCompletion);
+                break;
+
+            case ConsoleHostProblems problems:
+                if (problems.Items.Count > MaxProblems || problems.Items.Any(item => item.Start < 0 || item.End < item.Start))
+                {
+                    throw new ArgumentException("Invalid problems.", nameof(message));
+                }
+
+                WriteTab(writer, problems.Tab);
+                WriteItems(writer, problems.Items, WriteProblem);
+                break;
         }
+    }
+
+    private static void WriteItems<T>(Utf8JsonWriter writer, IReadOnlyList<T> items, Action<Utf8JsonWriter, T> write)
+    {
+        writer.WriteStartArray("items");
+        foreach (var item in items)
+        {
+            write(writer, item);
+        }
+
+        writer.WriteEndArray();
+    }
+
+    private static void WriteCompletion(Utf8JsonWriter writer, SqlSuggestion item)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("label", Cut(item.Label, MaxLabelLength));
+        writer.WriteString("insert", item.Insert);
+        writer.WriteString("kind", CompletionKinds[(int)item.Kind]);
+        writer.WriteString("detail", Cut(item.Detail ?? string.Empty, MaxLabelLength));
+        writer.WriteBoolean("snippet", item.IsSnippet);
+        writer.WriteEndObject();
+    }
+
+    private static void WriteProblem(Utf8JsonWriter writer, ConsoleProblemView problem)
+    {
+        writer.WriteStartObject();
+        writer.WriteNumber("start", problem.Start);
+        writer.WriteNumber("end", problem.End);
+        writer.WriteString("kind", problem.IsTable ? "table" : "syntax");
+        writer.WriteString("text", Cut(problem.Text, MaxLabelLength));
+        writer.WriteEndObject();
     }
 
     private static void WriteColumns(Utf8JsonWriter writer, IReadOnlyList<ConsoleColumnView> columns)

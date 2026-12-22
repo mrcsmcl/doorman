@@ -147,7 +147,7 @@ internal sealed class ConsoleResultSet
 /// pending changes, this model checks them against the result it holds, saves them and reads the rows again). The page owns the WebView2 and the dialogs: it hands every web message to <see cref="HandlePageMessage"/> and posts
 /// what <see cref="MessageForPage"/> raises. Every message is validated by <see cref="ConsoleBridge"/>.
 /// </summary>
-/// <remarks>The manual transaction mode is in ConsoleViewModel.Transactions.cs.</remarks>
+/// <remarks>The manual transaction mode is in ConsoleViewModel.Transactions.cs; suggestions and marks, in ConsoleViewModel.Completion.cs.</remarks>
 public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 {
     /// <summary>Messages posted before giving the UI thread a turn, while a large result streams to the page.</summary>
@@ -155,6 +155,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 
     private readonly IConnectionRepository _connections;
     private readonly ConsoleService _console;
+    private readonly ConsoleCatalog _catalog;
     private readonly ConsoleWorkspace _workspace;
     private readonly ISettingsStore _settings;
     private readonly ILogger<ConsoleViewModel> _logger;
@@ -178,12 +179,14 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     public ConsoleViewModel(
         IConnectionRepository connections,
         ConsoleService console,
+        ConsoleCatalog catalog,
         ConsoleWorkspace workspace,
         ISettingsStore settings,
         ILogger<ConsoleViewModel> logger)
     {
         _connections = connections;
         _console = console;
+        _catalog = catalog;
         _workspace = workspace;
         _settings = settings;
         _logger = logger;
@@ -192,6 +195,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         _connections.Changed += OnConnectionsChanged;
         IsRuntimeMissing = !ConsoleWebView.IsRuntimeAvailable();
         StartTransactions();
+        StartCompletion();
         Reload();
     }
 
@@ -357,6 +361,10 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             case ConsolePageCopyInsert insert:
                 CopyAsInsert(insert);
                 break;
+
+            case ConsolePageComplete complete:
+                _ = CompleteAsync(complete);
+                break;
         }
     }
 
@@ -479,6 +487,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         _connections.Changed -= OnConnectionsChanged;
         _running?.Cancel();
         StopTransactions();
+        StopCompletion();
         _saveSession.Stop();
         _workspace.Save();
     }
@@ -498,6 +507,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         SendConnection();
+        PrepareNames();
     }
 
     partial void OnSelectedTabChanged(ConsoleTabItem? value)
@@ -513,6 +523,8 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         {
             Send(new ConsoleHostTabActivate(null, value.Id));
         }
+
+        ScheduleCheck();
     }
 
     private void OnPageReady()
@@ -533,6 +545,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         Send(new ConsoleHostState(null, IsRunning));
+        PrepareNames();
     }
 
     private void OnText(ConsolePageText part)
@@ -543,8 +556,10 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         tab.Document.Text = text;
+        _textIds[tab.Id] = part.Id;
         tab.Refresh();
         _saveSession.Schedule();
+        ScheduleCheck();
     }
 
     private async Task CommandAsync(string name)
@@ -1384,6 +1399,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         _workspace.Documents.Remove(tab.Document);
         _results.Remove(tab.Id);
         _transactionTabs.Remove(tab.Id);
+        _textIds.Remove(tab.Id);
         foreach (var key in _revealed.Keys.Where(key => key.Tab == tab.Id).ToArray())
         {
             _revealed.Remove(key);
@@ -1412,6 +1428,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _textIds.Remove(document.Id);
         foreach (var json in ConsoleBridge.SerializeText(document.Id, text, replace))
         {
             MessageForPage?.Invoke(this, json);

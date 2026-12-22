@@ -580,4 +580,34 @@
   <data name="EditRefusal_StructureChanged" xml:space="preserve">
     <value>DDL pendente na transação aberta</value>
   </data>
+  <data name="CommandReload.Label" xml:space="preserve">
+    <value>Recarregar estrutura</value>
+  </data>
+  <data name="LogNamesLoaded" xml:space="preserve">
+    <value>Estrutura recarregada.</value>
+  </data>
+  <data name="LogNamesFailed" xml:space="preserve">
+    <value>Não foi possível ler a estrutura do banco. As sugestões ficam limitadas.</value>
+  </data>
+  <data name="Problem_OpenString" xml:space="preserve">
+    <value>Falta fechar o texto.</value>
+  </data>
+  <data name="Problem_OpenIdentifier" xml:space="preserve">
+    <value>Falta fechar o nome.</value>
+  </data>
+  <data name="Problem_OpenComment" xml:space="preserve">
+    <value>Falta fechar o comentário.</value>
+  </data>
+  <data name="Problem_OpenParenthesis" xml:space="preserve">
+    <value>Falta fechar o parêntese.</value>
+  </data>
+  <data name="Problem_ExtraParenthesis" xml:space="preserve">
+    <value>Parêntese a mais.</value>
+  </data>
+  <data name="Problem_UnexpectedCharacter" xml:space="preserve">
+    <value>Caractere inesperado.</value>
+  </data>
+  <data name="Problem_UnknownTable" xml:space="preserve">
+    <value>Tabela não encontrada: {0}</value>
+  </data>
 </root>

@@ -48,10 +48,10 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 |---|---|---|
 | `Doorman.Core` | Modelos, enums e interfaces (contratos). Sem lógica pesada. | — |
 | `Doorman.Security` | `Vault` (cofre), `ClientTokenService`. | Core |
-| `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. | Core |
+| `Doorman.SqlAnalysis` | `SqlAnalyzer`: separa instruções e classifica o que cada uma faz. `Completion/`: sugestões e marcas do Console sobre SQL incompleto. | Core |
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
 | `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`, `PostgreSqlProvider` (Npgsql com a reescrita de SQL desligada: o texto aprovado vai como está, uma instrução por comando, e toda conexão liga `standard_conforming_strings`; `SSL Mode` e afins em `ExtraOptions`). Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
-| `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
+| `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador; serviços do Console. | Core, SqlAnalysis |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
 | `Doorman.Bridge` | Console: ponte stdio ↔ HTTP para IAs que só falam stdio. | — |
@@ -518,6 +518,25 @@ Fonte de SQL: Cascadia Mono.
    Commit/Rollback/Cancelar. Bloqueio do cofre sem resposta em 30 s (`AnswerTimeout`): Rollback; no automático não há
    Cancelar. Queda do app: o banco desfaz. Histórico: `console_commit` e `console_rollback`, sem SQL nem valores. Um
    banco novo entra implementando `ITransactionalDatabaseProvider` (Core) com um `TransactionDialect` (Providers).
+   **Autocomplete (4.4)**: `ConsoleCatalog` (Gateway) guarda por conexão os nomes de tabelas, views, sinônimos,
+   procedures, funções e esquemas, e as colunas, chaves primárias e estrangeiras das tabelas que o texto cita. Nunca
+   valores (a coluna mascarada mostra só o nome); só em memória, até 5 conexões, apagado ao bloquear o cofre. A carga
+   começa ao abrir o editor ou trocar de conexão, em segundo plano, somente leitura, como usuário principal e em
+   conexão própria, nunca na transação manual; com DDL pendente nela, espera o fim. Primeiro os nomes dos esquemas em
+   uso, depois os dos outros (20 mil por leitura; esquema citado que não coube é lido à parte); colunas em lotes de 20
+   tabelas, no máximo 2 leituras ao mesmo tempo, 15 s cada. Falha vira uma linha em Mensagens e não se repete sozinha,
+   para não travar o usuário no banco. **Recarregar estrutura** lê de novo; DDL executada no Console também. Essas
+   leituras não vão para o histórico. **Sugestões** (`SqlCompletion`, sem banco): tabelas e views onde se espera uma;
+   colunas por apelido, tabela, CTE e subconsulta quando a lista é certa; `ON` pelas chaves estrangeiras; esquemas;
+   palavras-chave e funções do banco; trechos `sel` e `upd`. Aspas ou colchetes só quando o nome precisa. Nada dentro
+   de texto e comentário. **Marcas** (`SqlDiagnostics`), depois de uma pausa: texto, nome, comentário ou parêntese sem
+   fechar, parêntese a mais, caractere inválido e tabela inexistente. A tabela só é marcada quando o esquema está
+   completo e o próprio banco, perguntado pelo nome, confirma; CTE, temporária, sinônimo, objeto remoto, visão de
+   sistema e tabela criada no mesmo texto não contam, nem gravações quando há usuário de escrita, nem nada
+   numa transação aberta com ele. O nome sob o cursor
+   espera. As marcas nunca impedem executar e são outras que não a do erro da execução. Mensagens da ponte: `complete`
+   (página → app); `completions`, `problems` (app → página), com o id do pedido ou do texto, para descartar resposta
+   velha. Um banco novo entra com um `SqlVocabulary` (SqlAnalysis) e um `ConsoleCatalogQueries` (Gateway).
 9. **Histórico** — abas **Consultas** (filtros de período, conexão, cliente, situação e texto;
    lista; painel de detalhe com SQL, situação, motivo traduzido, erro, colunas mascaradas, copiar
    SQL; exportar CSV; "carregar mais") e **Eventos** (o que foi feito no app, com filtro).
