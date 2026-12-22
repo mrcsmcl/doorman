@@ -44,6 +44,10 @@ internal sealed class JsonConnectionDto
     public string? WriteUsername { get; set; }
     public bool? UseWindowsAuthentication { get; set; }
     public bool? UseWallet { get; set; }
+
+    /// <summary>Null means the environment's default.</summary>
+    public bool? AssistantAllowed { get; set; }
+
     public RulesDto? Rules { get; set; }
     public Dictionary<string, PermissionDto?>? Permissions { get; set; }
     public List<JsonSavedQueryDto?>? SavedQueries { get; set; }
@@ -88,6 +92,7 @@ internal sealed class JsonClientDto
     public DateTimeOffset? LastSeenAt { get; set; }
 }
 
+/// <summary>The assistant's key is never written, not even with the passwords.</summary>
 internal sealed class JsonSettingsDto
 {
     public int? Port { get; set; }
@@ -111,4 +116,11 @@ internal sealed class JsonSettingsDto
     public string? Language { get; set; }
     public int? ConsoleMaxRows { get; set; }
     public int? ConsoleTimeoutSeconds { get; set; }
+    public bool? AssistantEnabled { get; set; }
+    public string? AssistantProvider { get; set; }
+    public string? AssistantAddress { get; set; }
+    public string? AssistantModel { get; set; }
+    public string? AssistantFastModel { get; set; }
+    public int? AssistantDailyLimit { get; set; }
+    public bool? AssistantSendSamples { get; set; }
 }

@@ -1,4 +1,5 @@
 using Doorman.App.ViewModels;
+using Doorman.Assistant;
 using Doorman.ClientConfig;
 using Doorman.Core;
 using Doorman.Gateway;
@@ -118,6 +119,12 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton(provider => new ConsoleWorkspace(
             Path.Combine(dataDirectory, "console"), provider.GetRequiredService<ILogger<ConsoleWorkspace>>()));
 
+        // AI assistant: owner-only, off by default, never over MCP
+        services.AddSingleton<IAssistantStore, SqliteAssistantStore>();
+        services.AddSingleton<AssistantKeys>();
+        services.AddSingleton(new AssistantServiceOptions(Loc.Get("History", "AssistantClientName")));
+        services.AddSingleton<AssistantService>();
+
         // Backup: full file (collect and restore) and the daily copy of the database
         services.AddSingleton<BackupManager>();
         services.AddSingleton<AutoBackupService>();
@@ -151,6 +158,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<ConsoleViewModel>();
         services.AddTransient<ActivityViewModel>();
         services.AddTransient<HistoryViewModel>();
+        services.AddTransient<AssistantSettingsViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<ConnectionExportViewModel>();
         services.AddTransient<JsonExportViewModel>();

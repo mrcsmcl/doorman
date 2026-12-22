@@ -448,6 +448,39 @@
                   <TextBlock Grid.Row="8" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ReasonDetailText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" FontFamily="Cascadia Mono" FontSize="13" />
                 </Grid>
 
+                <!-- Assistant call: who answered, sizes and cost -->
+                <Grid
+                    ColumnSpacing="12"
+                    RowSpacing="{StaticResource GroupSpacing}"
+                    Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.SelectedEntry.IsAssistant), Mode=OneWay}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" x:Uid="/History/LabelProvider" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ProviderText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" x:Uid="/History/LabelModel" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ModelText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" x:Uid="/History/LabelSent" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.SentText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" x:Uid="/History/LabelReceived" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ReceivedText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="4" Grid.Column="0" x:Uid="/History/LabelCost" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.CostText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+                </Grid>
+
                 <!-- SQL, decrypted, selectable; Copiar on the title line -->
                 <StackPanel Spacing="{StaticResource GroupSpacing}">
                   <Grid ColumnSpacing="8" MinHeight="32">

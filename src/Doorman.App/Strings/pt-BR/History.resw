@@ -73,4 +73,14 @@
   <data name="CsvAffectedRows" xml:space="preserve"><value>Linhas alteradas</value></data>
   <data name="CsvSql" xml:space="preserve"><value>SQL</value></data>
   <data name="CsvError" xml:space="preserve"><value>Erro do banco</value></data>
+  <data name="AssistantClientName" xml:space="preserve"><value>Assistente</value></data>
+  <data name="LabelProvider.Text" xml:space="preserve"><value>Provedor</value></data>
+  <data name="LabelModel.Text" xml:space="preserve"><value>Modelo</value></data>
+  <data name="LabelSent.Text" xml:space="preserve"><value>Enviado</value></data>
+  <data name="LabelReceived.Text" xml:space="preserve"><value>Recebido</value></data>
+  <data name="LabelCost.Text" xml:space="preserve"><value>Custo estimado</value></data>
+  <data name="CharactersCount" xml:space="preserve"><value>{0} caracteres</value></data>
+  <data name="CsvSent" xml:space="preserve"><value>Caracteres enviados</value></data>
+  <data name="CsvReceived" xml:space="preserve"><value>Caracteres recebidos</value></data>
+  <data name="CsvCost" xml:space="preserve"><value>Custo estimado (US$)</value></data>
 </root>

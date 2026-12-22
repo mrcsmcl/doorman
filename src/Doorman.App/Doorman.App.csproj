@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Doorman.Core\Doorman.Core.csproj" />
+    <ProjectReference Include="..\Doorman.Assistant\Doorman.Assistant.csproj" />
     <ProjectReference Include="..\Doorman.ClientConfig\Doorman.ClientConfig.csproj" />
     <ProjectReference Include="..\Doorman.Security\Doorman.Security.csproj" />
     <ProjectReference Include="..\Doorman.SqlAnalysis\Doorman.SqlAnalysis.csproj" />

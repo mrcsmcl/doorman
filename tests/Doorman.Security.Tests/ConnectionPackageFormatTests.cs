@@ -138,6 +138,9 @@ public sealed class ConnectionPackageFormatTests
         var profile = Assert.Single(service.Read(content, null).Items).Profile;
 
         Assert.Null(profile.TnsAlias);
+        Assert.Null(profile.AssistantAllowed);
+        Assert.True(profile.AllowsAssistant());
+        Assert.False((profile with { Environment = EnvironmentKind.Production }).AllowsAssistant());
         Assert.Null(profile.WriteUsername);
         Assert.Equal("", profile.ExtraOptions);
         Assert.Equal(SensitiveValueKind.None, profile.Rules.MaskedValueKinds);
@@ -218,7 +221,7 @@ public sealed class ConnectionPackageFormatTests
 
         if (type == typeof(bool))
         {
-            return !(bool)current!;
+            return current is not true;
         }
 
         if (type == typeof(int))

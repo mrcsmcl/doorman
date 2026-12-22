@@ -46,9 +46,13 @@ public sealed class BackupServiceTests
             [client],
             [query],
             settings,
-            new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+            new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero))
+        {
+            AssistantKey = new AssistantKey(AssistantProvider.OpenAiCompatible, "https://ia.example.com", "chave-do-assistente"),
+        };
 
-        var read = Service.Read(Service.Create(original, FilePassword), FilePassword);
+        var content = Service.Create(original, FilePassword);
+        var read = Service.Read(content, FilePassword);
 
         var item = Assert.Single(read.Connections);
         Assert.Equal("senha-leitura", item.Password);
@@ -59,6 +63,8 @@ public sealed class BackupServiceTests
         FormatSamples.AssertSurvives(query, Assert.Single(read.SavedQueries), Exclusions);
         FormatSamples.AssertSurvives(settings, read.Settings, Exclusions);
         Assert.Equal(original.CreatedAt, read.CreatedAt);
+        Assert.Equal(original.AssistantKey, read.AssistantKey);
+        Assert.DoesNotContain("chave-do-assistente", content);
     }
 
     [Fact]
@@ -315,7 +321,7 @@ internal static class FormatSamples
 
         if (type == typeof(bool))
         {
-            return !(bool)current!;
+            return current is not true;
         }
 
         if (type == typeof(int))

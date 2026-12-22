@@ -52,6 +52,7 @@ a conexão é o Doorman, que aplica as regras, pede sua aprovação quando confi
 | `Doorman.Storage` | SQLite: migrações e repositórios. | Core |
 | `Doorman.Providers` | `OracleProvider`, `SqlServerProvider`, `PostgreSqlProvider` (Npgsql com a reescrita de SQL desligada: o texto aprovado vai como está, uma instrução por comando, e toda conexão liga `standard_conforming_strings`; `SSL Mode` e afins em `ExtraOptions`), `MySqlProvider` (MySqlConnector: leitura, escrita e `CALL` são preparados no servidor, que recusa duas instruções; `;` fora de texto é recusado antes de enviar; `LOCAL INFILE` desligado; toda conexão fixa o `sql_mode`, para `"` ser texto e `\` escapar como no analisador; gravar em tabela sem transação, como MyISAM, é recusado). Oracle com wallet: `User Id=/`, sem senha, `Tns_Admin` da pasta do apelido (`TnsLocator`); a pasta precisa ter o `sqlnet.ora` com `WALLET_LOCATION` e `SQLNET.WALLET_OVERRIDE=TRUE`. Sem apelido TNS encontrado, falha antes de conectar. | Core |
 | `Doorman.Gateway` | `QueryGateway` (pipeline), `ApprovalBroker`, `ActivityMonitor`, `ColumnMasker`, limitador. | Core |
+| `Doorman.Assistant` | Assistente de IA do dono (`AssistantService`): monta o texto, fala com o provedor (Anthropic ou compatível com OpenAI, só `HttpClient`) e registra. Nunca exposto por MCP. | Core, Gateway (só as máscaras e regras de tabela) |
 | `Doorman.Mcp` | Servidor MCP (ASP.NET Core + SDK oficial `ModelContextProtocol.AspNetCore`), autenticação, ferramentas. | Core |
 | `Doorman.App` | WinUI 3: composição (DI), telas, bandeja, notificações, inicialização. | todos |
 | `Doorman.Bridge` | Console: ponte stdio ↔ HTTP para IAs que só falam stdio. | — |
@@ -383,6 +384,12 @@ saved_queries(id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, des
 **Migração 4** (Console SQL): `history: + origin TEXT NOT NULL DEFAULT 'Ai'` — quem fez o pedido (`Ai` ou
 `Console`); o que já existia fica como `Ai`.
 
+**Migração 5** (assistente de IA): `connections: + assistant_allowed INTEGER NULL` (nulo = padrão do ambiente:
+permitido só em Desenvolvimento, inclusive nas conexões que já existiam) e `history: + assistant_provider,
+assistant_model, assistant_input_chars, assistant_output_chars, assistant_cost_usd` (só com `origin = 'Assistant'`,
+que fica fora das estatísticas do Painel). Em `settings`, duas linhas próprias: `assistant_key` (chave cifrada pelo
+cofre) e `assistant_calls` (dia local e número de chamadas).
+
 - O SQL das consultas salvas é cifrado pelo cofre, como o do histórico; apagar uma conexão apaga as consultas dela.
 - `write_password` é cifrada pelo cofre como `encrypted_password`. As regras novas (`MaskedValueKinds`,
   `MaxEstimatedRows`, `EstimateFailureAction`) ficam em `rules_json`, e as configurações novas no JSON de `settings`.
@@ -417,7 +424,7 @@ Fonte de SQL: Cascadia Mono.
    **Editor** (página): Identificação (nome, descrição, instruções para a IA — texto livre de até 2000 caracteres, ambiente) · Servidor (tipo, fonte de dados
    com exemplo, banco no SQL Server, no PostgreSQL e no MySQL, usuário, senha — nunca reexibida, só "Trocar senha" —,
    autenticação do Windows no SQL Server, **Usar a wallet do Oracle** só no Oracle: esconde usuário e senha, grava os dois como nulos, exige apelido TNS encontrado e mostra o aviso de que qualquer programa do mesmo usuário do Windows usa a wallet; sem credencial na wallet, o teste mostra mensagem curta; **Usuário para gravar** opcional, sempre com usuário e senha, a senha pedida só depois de digitar o usuário e obrigatória sem senha salva; apagar o usuário apaga a senha ao salvar) · Regras (máx. linhas, timeout, pedidos por minuto,
-   máx. linhas afetadas, aprovação para leitura, esquemas permitidos, tabelas bloqueadas, colunas
+   máx. linhas afetadas, aprovação para leitura, **Assistente permitido** (trocar o ambiente volta ao padrão dele), esquemas permitidos, tabelas bloqueadas, colunas
    mascaradas, **Mascarar pelo conteúdo**: CPF, CNPJ, e-mail e telefone, ligado por padrão em conexões novas de Produção) · botões **Testar conexão** (mostra a versão do servidor) e **Verificar
    privilégios** (lista o que o usuário pode gravar; com usuário para gravar, um trecho para cada usuário).
 
@@ -532,10 +539,32 @@ Fonte de SQL: Cascadia Mono.
 10. **Configurações** — Servidor MCP (porta, iniciar com o app, exigir token, situação, reiniciar)
     · Segurança (pedir senha mestra ao abrir + aviso, criar/trocar senha mestra, bloqueio
     automático: nunca/5/15/30/60 min, bloquear com o Windows, bloquear agora) · Aprovações
-    (prazo: 1/2/5 min) · Console (máximo de linhas e tempo máximo) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
+    (prazo: 1/2/5 min) · Console (máximo de linhas e tempo máximo) · Assistente (abaixo) · Histórico (retenção: 30/90/180/365 dias/sempre, limpar) · Aparência
     (tema) · Inicialização (iniciar com o Windows, iniciar minimizado, fechar vai para a bandeja)
     · Atualizações (versão atual, procurar automaticamente, procurar agora) · Sobre (versão, pasta de dados com botão para abri-la, Backup (backup completo, substituir tudo por um backup, backup automático: seção 19),
     abrir pasta de logs).
+
+**Assistente de IA (configuração)** — do dono, desligado por padrão, fora do MCP. Provedor (Anthropic ou compatível
+com OpenAI: OpenAI, Azure, Ollama, LM Studio), endereço (`https`; `http` só neste computador), modelo principal
+(`claude-sonnet-5-5`) e rápido (`claude-haiku-5-5`) em texto livre com sugestões, chave, limite de chamadas por dia
+(padrão 200, dia local) com contador, **Enviar amostra de resultados** (desligado) e **Testar** (uma chamada real com
+texto fixo, sem conexão; conta no limite e funciona com o assistente desligado).
+
+- **Chave**: cifrada pelo cofre junto com o provedor e o servidor para o qual foi digitada; com outro endereço ela não
+  é usada. Nunca é mostrada, nem vai para log. Apagar o cofre apaga a chave.
+- **O que vai**: SQL, dialeto e estrutura das tabelas citadas (nomes, tipos, chaves), até 20 tabelas; a mensagem ou o
+  plano do banco quando a tarefa pede; amostra (10 linhas) só com a opção ligada, sempre com as máscaras da conexão,
+  as padrão e todas as de conteúdo. A tela pode mostrar o texto exato antes (`PrepareAsync`), e é ele que vai
+  (`SendAsync`).
+- **O que não vai**: nome, endereço, usuários e senhas da conexão, comentários das tabelas, tabelas bloqueadas ou de
+  esquema não permitido (nem a amostra que possa vir delas) e credenciais escritas no SQL. Exceção: o código do SQL
+  (fora dos comentários) e `NOME.OBJETO` no pedido ficam como o dono escreveu, mesmo que o nome seja igual ao usuário,
+  ao apelido TNS ou a um servidor de uma palavra só (quase sempre é um esquema ou uma tabela).
+- **Recusa** com o cofre bloqueado, o assistente desligado, a conexão sem permissão ou o limite do dia atingido, antes
+  de ler o banco ou enviar algo; nada disso entra no histórico.
+- Uma tentativa por chamada, sem repetição automática nem redirecionamento. Toda chamada enviada conta, mesmo com erro.
+- **Histórico**: provedor, modelo, tamanhos e custo estimado (só com preço conhecido); nunca o conteúdo. A resposta é
+  texto: a biblioteca nunca a executa.
 
 Os motivos (`BlockReason`), situações (`RequestOutcome`) e eventos (`AppEventType`) são
 traduzidos na interface pelo `.resw` (chave = nome do enum). O código não monta frases em
@@ -633,13 +662,14 @@ descreve no relatório); não faz commit.
 PBKDF2-SHA256 600.000 + AES-256-GCM, como o `.doorman` de conexões). Só o cabeçalho é legível
 (`format`, `version`, `protection {kdf, iterations, salt, check}`); o corpo inteiro (`data`) é um bloco
 AES-GCM com conexões (com senhas, inclusive a de gravação), clientes de IA (hash e prefixo do token, conexões
-permitidas, somente leitura, ativo), consultas salvas e configurações. Ids são mantidos. Fora: histórico,
+permitidas, somente leitura, ativo), consultas salvas, configurações e a chave do assistente. Ids são mantidos. Fora: histórico,
 eventos e `ConfigTargets`. Senha errada → "senha incorreta"; corpo alterado → arquivo inválido.
 
 **Restaurar**: na primeira execução (**Restaurar de um backup**, num cofre vazio) ou em Configurações
 (**Substituir tudo por um backup**, com confirmação digitada). Troca conexões, clientes, consultas salvas e
 configurações **numa transação**; senhas e SQL são cifrados de novo com a chave do cofre atual; os hashes de
-token ficam como estavam (as IAs seguem com os mesmos tokens); as conexões voltam **desativadas**.
+token ficam como estavam (as IAs seguem com os mesmos tokens); as conexões voltam **desativadas**. Um backup sem
+chave do assistente mantém a atual.
 
 **Backup automático** (Configurações → Backup): uma cópia por dia (dia local; ao abrir e a cada hora) pela API de
 backup online do SQLite, em `doorman-AAAAMMDD-HHmm.db`, guardando as últimas N (padrão 7); só arquivos com esse nome
@@ -678,7 +708,7 @@ senhas são recifradas com o cofre local. Evento `ConnectionCreated` para cada u
 **Exportar JSON** (Conexões → Exportar → JSON): arquivo `.json` legível por outras ferramentas, indentado, nada
 cifrado. Conexões escolhidas (ou as selecionadas, pela ação em massa) com regras, permissões, instruções e consultas
 salvas; **opcionalmente** clientes de IA (sem hash nem prefixo do token, sem arquivos de configuração) e configurações.
-Nunca vão: senha cifrada pelo cofre, estado local (ativa, último uso), aprovação das consultas, histórico e eventos.
+Nunca vão: senha cifrada pelo cofre, chave do assistente (nem com senhas), estado local (ativa, último uso), aprovação das consultas, histórico e eventos.
 
 ```json
 { "format": "doorman-json", "version": 1, "exportedAt": "2026-12-14T12:00:00Z",

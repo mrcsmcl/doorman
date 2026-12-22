@@ -55,6 +55,9 @@ internal sealed class ConnectionDto
     /// <summary>Added in 0.3 (format version stays 1: older readers ignore it).</summary>
     public string? WriteUsername { get; set; }
 
+    /// <summary>Added in 0.4 (format version stays 1: older readers ignore it). Null means the environment's default.</summary>
+    public bool? AssistantAllowed { get; set; }
+
     public RulesDto? Rules { get; set; }
     public Dictionary<string, PermissionDto?>? Permissions { get; set; }
 

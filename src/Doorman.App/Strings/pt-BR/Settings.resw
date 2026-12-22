@@ -424,4 +424,88 @@
   <data name="ReplaceBackupInputHeader" xml:space="preserve">
     <value>Digite {0} para confirmar</value>
   </data>
+  <data name="SectionAssistant.Text" xml:space="preserve">
+    <value>Assistente</value>
+  </data>
+  <data name="AssistantEnabled.Header" xml:space="preserve">
+    <value>Usar o assistente de IA</value>
+  </data>
+  <data name="AssistantEnabled.Description" xml:space="preserve">
+    <value>Envia ao provedor o SQL e a estrutura das tabelas citadas.</value>
+  </data>
+  <data name="AssistantProvider.Header" xml:space="preserve">
+    <value>Provedor</value>
+  </data>
+  <data name="AssistantAddress.Header" xml:space="preserve">
+    <value>Endereço</value>
+  </data>
+  <data name="AssistantAddress.Description" xml:space="preserve">
+    <value>Vazio usa o do provedor.</value>
+  </data>
+  <data name="AssistantAddressBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Endereço</value>
+  </data>
+  <data name="AssistantModel.Header" xml:space="preserve">
+    <value>Modelo principal</value>
+  </data>
+  <data name="AssistantModel.Description" xml:space="preserve">
+    <value>Revisar, gerar, corrigir e explicar.</value>
+  </data>
+  <data name="AssistantModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Modelo principal</value>
+  </data>
+  <data name="AssistantFastModel.Header" xml:space="preserve">
+    <value>Modelo rápido</value>
+  </data>
+  <data name="AssistantFastModel.Description" xml:space="preserve">
+    <value>Sugestões ao digitar.</value>
+  </data>
+  <data name="AssistantFastModelBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Modelo rápido</value>
+  </data>
+  <data name="AssistantKey.Header" xml:space="preserve">
+    <value>Chave</value>
+  </data>
+  <data name="AssistantKey.Description" xml:space="preserve">
+    <value>Fica cifrada no cofre. Opcional em servidor deste computador.</value>
+  </data>
+  <data name="AssistantKeyBox.PlaceholderText" xml:space="preserve">
+    <value>Nova chave</value>
+  </data>
+  <data name="AssistantKeyBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Chave</value>
+  </data>
+  <data name="AssistantKeySave.Content" xml:space="preserve">
+    <value>Salvar</value>
+  </data>
+  <data name="AssistantKeyRemove.Content" xml:space="preserve">
+    <value>Remover</value>
+  </data>
+  <data name="AssistantDailyLimit.Header" xml:space="preserve">
+    <value>Limite de chamadas por dia</value>
+  </data>
+  <data name="AssistantDailyLimitBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Limite de chamadas por dia</value>
+  </data>
+  <data name="AssistantCallsToday" xml:space="preserve">
+    <value>Hoje: {0} de {1}</value>
+  </data>
+  <data name="AssistantSendSamples.Header" xml:space="preserve">
+    <value>Enviar amostra de resultados</value>
+  </data>
+  <data name="AssistantSendSamples.Description" xml:space="preserve">
+    <value>Até 10 linhas, sempre com máscara.</value>
+  </data>
+  <data name="AssistantTest.Header" xml:space="preserve">
+    <value>Testar o assistente</value>
+  </data>
+  <data name="AssistantTest.Description" xml:space="preserve">
+    <value>Faz uma chamada ao modelo principal.</value>
+  </data>
+  <data name="AssistantTestButton.Content" xml:space="preserve">
+    <value>Testar</value>
+  </data>
+  <data name="AssistantTestOk" xml:space="preserve">
+    <value>O assistente respondeu.</value>
+  </data>
 </root>

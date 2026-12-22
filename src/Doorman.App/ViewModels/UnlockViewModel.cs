@@ -13,13 +13,16 @@ public sealed partial class UnlockViewModel : ObservableObject
     private readonly IEventLog _events;
     private readonly IConnectionRepository _connections;
     private readonly IHistoryRepository _history;
+    private readonly IAssistantStore _assistant;
 
-    public UnlockViewModel(IVault vault, IEventLog events, IConnectionRepository connections, IHistoryRepository history)
+    public UnlockViewModel(
+        IVault vault, IEventLog events, IConnectionRepository connections, IHistoryRepository history, IAssistantStore assistant)
     {
         _vault = vault;
         _events = events;
         _connections = connections;
         _history = history;
+        _assistant = assistant;
     }
 
     /// <summary>True when the vault opens with Windows (no master password): the screen shows one button instead.</summary>
@@ -122,7 +125,7 @@ public sealed partial class UnlockViewModel : ObservableObject
         }
     }
 
-    /// <summary>Erases saved connection passwords, the encrypted history SQL and the vault itself. Requires the typed confirmation.</summary>
+    /// <summary>Erases saved connection passwords, the assistant key, the encrypted history SQL and the vault itself. Requires the typed confirmation.</summary>
     [RelayCommand]
     private void Erase()
     {
@@ -135,6 +138,7 @@ public sealed partial class UnlockViewModel : ObservableObject
         {
             _connections.ClearEncryptedPasswords();
             _history.ClearEncryptedContent();
+            _assistant.SaveEncryptedKey(null);
             _vault.Erase();
             EraseConfirmation = "";
             ErrorMessage = "";

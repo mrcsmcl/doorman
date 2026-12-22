@@ -271,6 +271,11 @@ public sealed partial class HistoryViewModel : ObservableObject
             Loc.Get("History", "CsvAffectedRows"),
             Loc.Get("History", "CsvSql"),
             Loc.Get("History", "CsvError"),
+            Loc.Get("History", "LabelProvider/Text"),
+            Loc.Get("History", "LabelModel/Text"),
+            Loc.Get("History", "CsvSent"),
+            Loc.Get("History", "CsvReceived"),
+            Loc.Get("History", "CsvCost"),
         };
 
         var content = await Task.Run(() => BuildCsv(search, filter, headers));
@@ -313,12 +318,17 @@ public sealed partial class HistoryViewModel : ObservableObject
                 Formatting.Operations(entry.Operations),
                 Loc.Enum(entry.Outcome),
                 entry.Reason is { } reason ? Loc.Enum(reason) : null,
-                entry.ReasonDetail,
+                Formatting.ReasonDetail(entry),
                 entry.DurationMs?.ToString(CultureInfo.InvariantCulture),
                 entry.RowCount?.ToString(CultureInfo.InvariantCulture),
                 entry.AffectedRows?.ToString(CultureInfo.InvariantCulture),
                 TryDecrypt(entry.EncryptedSql),
                 TryDecrypt(entry.EncryptedError),
+                entry.Assistant is { } usage ? Loc.Enum(usage.Provider) : null,
+                entry.Assistant?.Model,
+                entry.Assistant?.InputChars.ToString(CultureInfo.InvariantCulture),
+                entry.Assistant?.OutputChars.ToString(CultureInfo.InvariantCulture),
+                entry.Assistant?.EstimatedCostUsd?.ToString("0.######", CultureInfo.InvariantCulture),
             ];
             lines.Add(string.Join(';', fields.Select(Quote)));
         }
