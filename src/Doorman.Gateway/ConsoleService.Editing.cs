@@ -39,14 +39,19 @@ public sealed partial class ConsoleService
             return ConsoleEditPlan.Refused(connectionId, default, ConsoleEditRefusal.UnknownConnection);
         }
 
-        if (profile.Kind is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
+        if (profile.Kind is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql))
         {
             return ConsoleEditPlan.Refused(connectionId, profile.Kind, ConsoleEditRefusal.UnsupportedEngine);
         }
 
         try
         {
-            var timeoutSeconds = Math.Max(1, _settings.Load().ConsoleTimeoutSeconds);
+            if (StructureChangedIn(connectionId))
+            {
+                return ConsoleEditPlan.Refused(connectionId, profile.Kind, ConsoleEditRefusal.StructureChanged);
+            }
+
+            var timeoutSeconds = CatalogTimeout(connectionId, Math.Max(1, _settings.Load().ConsoleTimeoutSeconds));
             var reads = ConnectionCredentials.ForReads(profile);
             var (described, failure, _) = await RunAsync(
                 profile,
@@ -90,8 +95,11 @@ public sealed partial class ConsoleService
     /// commits only when each statement affected exactly one row; otherwise everything is rolled back and
     /// <see cref="ConsoleSaveResult.FailedChange"/> points at the change. Recorded in the history like any Console execution:
     /// the SQL with its placeholders, never the values. Never throws, except for a token cancelled before any work started.
+    /// With a manual transaction open on the connection it joins it, and in the manual mode (<paramref name="manual"/>) it opens
+    /// one: the same rule of one row holds, undoing only these changes, and nothing is committed until the owner's commit.
     /// </summary>
-    public async Task<ConsoleSaveResult> SaveEditsAsync(ConsoleEditPlan plan, ConsoleEditBatch batch, CancellationToken cancellationToken)
+    public async Task<ConsoleSaveResult> SaveEditsAsync(
+        ConsoleEditPlan plan, ConsoleEditBatch batch, CancellationToken cancellationToken, bool manual = false)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(batch);
@@ -116,6 +124,12 @@ public sealed partial class ConsoleService
             if (!plan.CanEdit || batch.Statements.Count == 0)
             {
                 return Refuse(trace, RequestOutcome.Blocked, BlockReason.StatementNotAllowed);
+            }
+
+            var (route, refusal) = RouteFor(profile, manual, readOnly: false);
+            if (refusal != ConsoleTransactionNote.None)
+            {
+                return Refuse(trace, RequestOutcome.Blocked, BlockReason.StatementNotAllowed) with { Transaction = refusal };
             }
 
             if (profile.Environment == EnvironmentKind.Production)
@@ -146,7 +160,7 @@ public sealed partial class ConsoleService
 
             int? failedStatement = null;
             int? failedRows = null;
-            Task<bool> CheckOneRowEach(ExecutionResult executed, CancellationToken token)
+            bool OneRowEach(ExecutionResult executed)
             {
                 for (var i = 0; i < executed.Statements.Count; i++)
                 {
@@ -154,19 +168,38 @@ public sealed partial class ConsoleService
                     {
                         failedStatement = i;
                         failedRows = executed.Statements[i].AffectedRows;
-                        return Task.FromResult(false);
+                        return false;
                     }
                 }
 
-                return Task.FromResult(executed.Statements.Count == batch.Statements.Count);
+                return executed.Statements.Count == batch.Statements.Count;
             }
 
-            var (result, failure, place) = await RunAsync(
-                profile,
-                ConnectionCredentials.ForWrites(profile),
-                timeoutSeconds,
-                (provider, target, password, token) => provider.ExecuteWithConfirmationAsync(target, password, request, CheckOneRowEach, token),
-                cancellationToken).ConfigureAwait(false);
+            ExecutionResult? result;
+            Denial? failure;
+            ErrorPlace place;
+            bool saved;
+            var inTransaction = false;
+            var note = ConsoleTransactionNote.None;
+            if (route is null)
+            {
+                (result, failure, place) = await RunAsync(
+                    profile,
+                    ConnectionCredentials.ForWrites(profile),
+                    timeoutSeconds,
+                    (provider, target, password, token) => provider.ExecuteWithConfirmationAsync(
+                        target, password, request, (executed, _) => Task.FromResult(OneRowEach(executed)), token),
+                    cancellationToken).ConfigureAwait(false);
+                saved = result?.Committed == true;
+            }
+            else
+            {
+                var ran = await RunInTransactionAsync(profile, route, request, OneRowEach, cancellationToken).ConfigureAwait(false);
+                (result, failure, place, note) = (ran.Run?.Result, ran.Failure, ran.Place, ran.Note);
+                saved = ran.Run?.Accepted == true && note != ConsoleTransactionNote.Ended;
+                inTransaction = saved || route.Joined is not null || note == ConsoleTransactionNote.Ended;
+            }
+
             if (failure is not null || result is null)
             {
                 var denial = failure ?? new Denial(RequestOutcome.Failed, BlockReason.DatabaseError, GatewayMessages.Unexpected);
@@ -177,29 +210,39 @@ public sealed partial class ConsoleService
                     Reason = denial.Reason,
                     Detail = denial.DatabaseMessage ?? denial.Detail,
                     FailedChange = place.Statement is { } index && index >= 0 && index < batch.Changes.Count ? batch.Changes[index] : null,
+                    InTransaction = inTransaction,
+                    Transaction = note,
                 };
             }
 
-            if (!result.Committed)
+            if (note == ConsoleTransactionNote.Ended)
+            {
+                trace.Complete(RequestOutcome.Failed, BlockReason.DatabaseError, "The transaction ended.");
+                return new ConsoleSaveResult { Outcome = RequestOutcome.Failed, Reason = BlockReason.DatabaseError, InTransaction = true, Transaction = note };
+            }
+
+            if (!saved)
             {
                 // Rolled back: a statement found no row (changed or deleted by someone else) or more than one.
                 var index = failedStatement ?? 0;
                 trace.Complete(
                     RequestOutcome.Failed,
                     BlockReason.DatabaseError,
-                    string.Create(CultureInfo.InvariantCulture, $"Statement {index + 1} affected {failedRows?.ToString(CultureInfo.InvariantCulture) ?? "no"} rows instead of 1; everything was rolled back."));
+                    string.Create(CultureInfo.InvariantCulture, $"Statement {index + 1} affected {failedRows?.ToString(CultureInfo.InvariantCulture) ?? "no"} rows instead of 1; the changes were rolled back."));
                 return new ConsoleSaveResult
                 {
                     Outcome = RequestOutcome.Failed,
                     Reason = BlockReason.DatabaseError,
                     FailedChange = index < batch.Changes.Count ? batch.Changes[index] : null,
                     FailedRows = failedRows,
+                    InTransaction = inTransaction,
+                    Transaction = note,
                 };
             }
 
             trace.AffectedRows = result.Statements.Sum(statement => statement.AffectedRows ?? 0);
             trace.Complete(RequestOutcome.Executed);
-            return new ConsoleSaveResult { Outcome = RequestOutcome.Executed };
+            return new ConsoleSaveResult { Outcome = RequestOutcome.Executed, InTransaction = inTransaction, Transaction = note };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -288,6 +331,11 @@ internal static class ConsoleColumnFlagsQuery
         DatabaseKind.Oracle => (
             "SELECT column_name, identity_column, virtual_column FROM all_tab_cols WHERE owner = :doorman_owner AND table_name = :doorman_table",
             new Dictionary<string, object?> { ["doorman_owner"] = schema, ["doorman_table"] = table }),
+        DatabaseKind.MySql => (
+            "SELECT COLUMN_NAME, EXTRA LIKE '%auto_increment%', " +
+            "EXTRA LIKE '%VIRTUAL%' OR EXTRA LIKE '%STORED GENERATED%' OR EXTRA LIKE '%PERSISTENT%' " +
+            "FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = @doorman_schema AND TABLE_NAME = @doorman_table",
+            new Dictionary<string, object?> { ["doorman_schema"] = schema, ["doorman_table"] = table }),
         _ => (
             "SELECT a.attname, a.attidentity <> '', a.attgenerated <> '' FROM pg_catalog.pg_attribute a " +
             "WHERE a.attrelid = CAST(@doorman_table AS regclass) AND a.attnum > 0 AND NOT a.attisdropped",

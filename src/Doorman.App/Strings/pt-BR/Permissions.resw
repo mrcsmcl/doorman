@@ -25,6 +25,21 @@
   <data name="ReadApproval.Content" xml:space="preserve">
     <value>Pedir aprovação para leitura</value>
   </data>
+  <data name="EstimateCard.Header" xml:space="preserve">
+    <value>Pedir aprovação acima de N linhas estimadas</value>
+  </data>
+  <data name="EstimateLimit.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Linhas estimadas</value>
+  </data>
+  <data name="EstimateSwitch.OnContent" xml:space="preserve">
+    <value>Ligada</value>
+  </data>
+  <data name="EstimateSwitch.OffContent" xml:space="preserve">
+    <value>Desligada</value>
+  </data>
+  <data name="EstimateFailureCard.Header" xml:space="preserve">
+    <value>Se a estimativa falhar</value>
+  </data>
   <data name="PreviewCard.Header" xml:space="preserve">
     <value>Mostrar prévia antes de aprovar</value>
   </data>
@@ -114,5 +129,11 @@
   </data>
   <data name="NoteMultiple" xml:space="preserve">
     <value>Tudo numa transação.</value>
+  </data>
+  <data name="SectionRead.Text" xml:space="preserve">
+    <value>Leitura</value>
+  </data>
+  <data name="SectionWrite.Text" xml:space="preserve">
+    <value>Gravação e código</value>
   </data>
 </root>

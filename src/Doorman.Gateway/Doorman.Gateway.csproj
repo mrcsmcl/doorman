@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Doorman.Core\Doorman.Core.csproj" />
+    <ProjectReference Include="..\Doorman.SqlAnalysis\Doorman.SqlAnalysis.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -10,6 +11,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Doorman.Gateway.Tests" />
+    <!-- The assistant applies the same table rules and masks to what it sends. -->
+    <InternalsVisibleTo Include="Doorman.Assistant" />
   </ItemGroup>
 
 </Project>

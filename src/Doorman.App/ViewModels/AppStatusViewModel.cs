@@ -24,14 +24,16 @@ public sealed partial class AppStatusViewModel : ObservableObject, IDisposable
     private const int TrayTooltipMaxLength = 127;
 
     private readonly IVault _vault;
+    private readonly VaultLocker _locker;
     private readonly IGatewayControl _control;
     private readonly IApprovalBroker _approvals;
     private readonly IMcpServer _server;
     private readonly DispatcherQueue _dispatcher;
 
-    public AppStatusViewModel(IVault vault, IGatewayControl control, IApprovalBroker approvals, IMcpServer server)
+    public AppStatusViewModel(IVault vault, VaultLocker locker, IGatewayControl control, IApprovalBroker approvals, IMcpServer server)
     {
         _vault = vault;
+        _locker = locker;
         _control = control;
         _approvals = approvals;
         _server = server;
@@ -94,7 +96,7 @@ public sealed partial class AppStatusViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanLock))]
-    private void Lock() => _vault.Lock();
+    private Task LockAsync() => _locker.LockAsync(automatic: false);
 
     public void Dispose()
     {

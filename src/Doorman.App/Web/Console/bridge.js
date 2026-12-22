@@ -29,6 +29,12 @@
   var MAX_VALUE = 8000;
   var MAX_CHANGES_PER_PART = 1000;
 
+  var COMPLETION_KINDS = ['column', 'key', 'table', 'view', 'synonym', 'cte', 'alias', 'schema', 'procedure', 'function',
+    'package', 'join', 'keyword', 'snippet'];
+  var MAX_COMPLETIONS = 200;
+  var MAX_PROBLEMS = 50;
+  var MAX_OFFSET = PAGE_TEXT_CHUNK * MAX_PARTS;
+
   var INVOKE_ACTIONS = ['run', 'run-current', 'explain', 'save', 'save-as', 'format', 'save-query'];
 
   var webview = window.chrome && window.chrome.webview;
@@ -83,6 +89,25 @@
     }
 
     return true;
+  }
+
+  function isCompletion(item) {
+    return isObject(item)
+      && exactly(item, ['label', 'insert', 'kind', 'detail', 'snippet'])
+      && isText(item.label, MAX_LABEL)
+      && isText(item.insert, MAX_TEXT)
+      && COMPLETION_KINDS.indexOf(item.kind) >= 0
+      && isText(item.detail, MAX_LABEL)
+      && typeof item.snippet === 'boolean';
+  }
+
+  function isProblem(item) {
+    return isObject(item)
+      && exactly(item, ['start', 'end', 'kind', 'text'])
+      && isInt(item.start, 0, MAX_OFFSET)
+      && isInt(item.end, item.start, MAX_OFFSET)
+      && (item.kind === 'syntax' || item.kind === 'table')
+      && isText(item.text, MAX_LABEL);
   }
 
   // Payload checks per type the app may send.
@@ -210,6 +235,22 @@
     },
     'edit-saved': function (p) {
       return exactly(p, ['tab', 'result']) && isId(p.tab) && isId(p.result);
+    },
+    completions: function (p) {
+      return exactly(p, ['start', 'end', 'incomplete', 'items'])
+        && isInt(p.start, 0, MAX_OFFSET)
+        && isInt(p.end, p.start, MAX_OFFSET)
+        && typeof p.incomplete === 'boolean'
+        && Array.isArray(p.items)
+        && p.items.length <= MAX_COMPLETIONS
+        && p.items.every(isCompletion);
+    },
+    problems: function (p) {
+      return exactly(p, ['tab', 'items'])
+        && isId(p.tab)
+        && Array.isArray(p.items)
+        && p.items.length <= MAX_PROBLEMS
+        && p.items.every(isProblem);
     }
   };
 
@@ -283,15 +324,15 @@
     return parts;
   }
 
-  // The whole text of a tab, in order, as "text" parts.
-  function sendText(tab, text) {
+  // The whole text of a tab, in order, as "text" parts. The id, when there is one, comes back with the problems found in it.
+  function sendText(tab, text, id) {
     var parts = splitText(text, PAGE_TEXT_CHUNK);
     if (!isId(tab) || parts.length > MAX_PARTS) {
       return false;
     }
 
     for (var i = 0; i < parts.length; i++) {
-      if (!send('text', { tab: tab, part: i, parts: parts.length, text: parts[i] })) {
+      if (!send('text', { tab: tab, part: i, parts: parts.length, text: parts[i] }, id)) {
         return false;
       }
     }
@@ -376,6 +417,7 @@
     splitText: splitText,
     on: on,
     parse: parse,
-    stringKeys: STRING_KEYS.slice()
+    stringKeys: STRING_KEYS.slice(),
+    completionKinds: COMPLETION_KINDS.slice()
   });
 })();

@@ -147,10 +147,19 @@
             <AdaptiveTrigger MinWindowWidth="0" />
           </VisualState.StateTriggers>
           <VisualState.Setters>
-            <Setter Target="MainGrid.ColumnSpacing" Value="0" />
-            <Setter Target="MainGrid.RowSpacing" Value="12" />
-            <Setter Target="DetailCol.Width" Value="Auto" />
-            <Setter Target="DetailRow.Height" Value="180" />
+            <Setter Target="FiltersGrid.RowSpacing" Value="12" />
+            <Setter Target="FilterCol4.Width" Value="0" />
+            <Setter Target="FilterCol5.Width" Value="0" />
+            <Setter Target="ConnectionFilter.(Grid.ColumnSpan)" Value="3" />
+            <Setter Target="ClientFilter.(Grid.Row)" Value="1" />
+            <Setter Target="ClientFilter.(Grid.Column)" Value="0" />
+            <Setter Target="ClientFilter.(Grid.ColumnSpan)" Value="2" />
+            <Setter Target="OutcomeFilter.(Grid.Row)" Value="1" />
+            <Setter Target="OutcomeFilter.(Grid.Column)" Value="2" />
+            <Setter Target="OutcomeFilter.(Grid.ColumnSpan)" Value="3" />
+            <Setter Target="DetailCard.Margin" Value="0,12,0,0" />
+            <Setter Target="DetailCard.Width" Value="NaN" />
+            <Setter Target="DetailCard.Height" Value="220" />
             <Setter Target="DetailCard.(Grid.Row)" Value="1" />
             <Setter Target="DetailCard.(Grid.Column)" Value="0" />
             <Setter Target="DetailCard.(Grid.ColumnSpan)" Value="2" />
@@ -182,90 +191,86 @@
         <RowDefinition Height="*" />
       </Grid.RowDefinitions>
 
-      <!-- Filter card: four columns, two rows (search takes two columns) -->
+      <!-- Filter card: five filters in one row, or two when the window is narrow -->
       <Border Style="{StaticResource CardBorderStyle}">
-        <Grid ColumnSpacing="{StaticResource CardSpacing}" RowSpacing="{StaticResource CardSpacing}">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
+        <Grid x:Name="FiltersGrid" ColumnSpacing="{StaticResource CardSpacing}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
-
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="4*" />
+            <ColumnDefinition Width="4*" />
+            <ColumnDefinition Width="5.5*" />
+            <ColumnDefinition x:Name="FilterCol4" Width="5.5*" />
+            <ColumnDefinition x:Name="FilterCol5" Width="5.5*" />
+          </Grid.ColumnDefinitions>
           <CalendarDatePicker
-              Grid.Row="0"
               Grid.Column="0"
               x:Uid="/History/FromDate"
               HorizontalAlignment="Stretch"
               Date="{x:Bind ViewModel.FromDate, Mode=TwoWay}" />
           <CalendarDatePicker
-              Grid.Row="0"
               Grid.Column="1"
               x:Uid="/History/ToDate"
               HorizontalAlignment="Stretch"
               Date="{x:Bind ViewModel.ToDate, Mode=TwoWay}" />
           <ComboBox
-              Grid.Row="0"
               Grid.Column="2"
+              x:Name="ConnectionFilter"
               x:Uid="/History/ConnectionFilter"
               HorizontalAlignment="Stretch"
               DisplayMemberPath="Text"
               ItemsSource="{x:Bind ViewModel.ConnectionOptions}"
               SelectedItem="{x:Bind ViewModel.SelectedConnection, Mode=TwoWay}" />
           <ComboBox
-              Grid.Row="0"
               Grid.Column="3"
+              x:Name="ClientFilter"
               x:Uid="/History/ClientFilter"
               HorizontalAlignment="Stretch"
               DisplayMemberPath="Text"
               ItemsSource="{x:Bind ViewModel.ClientOptions}"
               SelectedItem="{x:Bind ViewModel.SelectedClient, Mode=TwoWay}" />
           <ComboBox
-              Grid.Row="1"
-              Grid.Column="0"
+              Grid.Column="4"
+              x:Name="OutcomeFilter"
               x:Uid="/History/OutcomeFilter"
               HorizontalAlignment="Stretch"
               DisplayMemberPath="Text"
               ItemsSource="{x:Bind ViewModel.OutcomeOptions}"
               SelectedItem="{x:Bind ViewModel.SelectedOutcome, Mode=TwoWay}" />
-
-          <!-- SQL search: Enter or the magnifier -->
-          <AutoSuggestBox
-              x:Name="SearchBox"
-              Grid.Row="1"
-              Grid.Column="1"
-              Grid.ColumnSpan="2"
-              x:Uid="/History/SearchBox"
-              QueryIcon="Find"
-              VerticalAlignment="Bottom"
-              Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}"
-              QuerySubmitted="SearchBox_QuerySubmitted" />
-          <Button
-              Grid.Row="1"
-              Grid.Column="3"
-              x:Uid="/History/ClearFilters"
-              VerticalAlignment="Bottom"
-              Command="{x:Bind ViewModel.ClearFiltersCommand}" />
         </Grid>
       </Border>
 
-      <!-- Counter on the left, export on the right -->
-      <Grid Grid.Row="1" ColumnSpacing="12">
+      <!-- Search, counter, clear and export -->
+      <Grid Grid.Row="1" ColumnSpacing="{StaticResource CardSpacing}">
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" MaxWidth="360" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
+
+        <!-- SQL search: Enter or the magnifier -->
+        <AutoSuggestBox
+            x:Name="SearchBox"
+            x:Uid="/History/SearchBox"
+            QueryIcon="Find"
+            VerticalAlignment="Center"
+            Text="{x:Bind ViewModel.SearchText, Mode=TwoWay}"
+            QuerySubmitted="SearchBox_QuerySubmitted" />
         <TextBlock
+            Grid.Column="1"
             Text="{x:Bind ViewModel.ResultsText, Mode=OneWay}"
             Style="{StaticResource CaptionTextBlockStyle}"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
             TextTrimming="CharacterEllipsis"
             VerticalAlignment="Center" />
-        <Button Grid.Column="1" Click="Export_Click">
+        <Button
+            Grid.Column="2"
+            x:Uid="/History/ClearFilters"
+            Command="{x:Bind ViewModel.ClearFiltersCommand}" />
+        <Button Grid.Column="3" Click="Export_Click">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <FontIcon Glyph="&#xE896;" FontSize="14" />
             <TextBlock x:Uid="/History/ExportText" />
@@ -274,14 +279,14 @@
       </Grid>
 
       <!-- Table (left, star) and detail pane (right) -->
-      <Grid x:Name="MainGrid" Grid.Row="2" ColumnSpacing="{StaticResource CardSpacing}">
+      <Grid Grid.Row="2">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition x:Name="DetailCol" Width="380" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
           <RowDefinition Height="*" />
-          <RowDefinition x:Name="DetailRow" Height="Auto" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <Border x:Name="TableCard" Style="{StaticResource CardBorderStyle}" Padding="0" SizeChanged="TableCard_SizeChanged">
@@ -360,32 +365,28 @@
           </Grid>
         </Border>
 
-        <!-- Detail pane: always on screen, with an empty state until a request is selected -->
-        <Border x:Name="DetailCard" Grid.Column="1" Style="{StaticResource CardBorderStyle}" Padding="0">
+        <!-- Detail pane: on screen only while a request is selected, so the table has the whole width before -->
+        <Border
+            x:Name="DetailCard"
+            Grid.Column="1"
+            Style="{StaticResource CardBorderStyle}"
+            Width="380"
+            Margin="12,0,0,0"
+            Padding="0"
+            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasDetail), Mode=OneWay}">
           <Grid>
-            <StackPanel
-                Spacing="{StaticResource GroupSpacing}"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasDetail), Mode=OneWay}">
-              <FontIcon Glyph="&#xE8A5;" FontSize="32" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-              <TextBlock
-                  x:Uid="/History/DetailEmpty"
-                  Style="{StaticResource BodyTextBlockStyle}"
-                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                  TextAlignment="Center"
-                  TextWrapping="Wrap"
-                  MaxWidth="240" />
-            </StackPanel>
-
             <ScrollViewer
-                x:Name="DetailScroll"
-                Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasDetail), Mode=OneWay}">
+                x:Name="DetailScroll">
               <StackPanel Padding="{StaticResource CardPadding}" Spacing="16">
 
                 <!-- Header: outcome badge and date/time -->
                 <StackPanel Spacing="{StaticResource GroupSpacing}">
-                  <TextBlock x:Uid="/History/DetailTitle" Style="{StaticResource SectionTitleTextStyle}" />
+                  <Grid>
+                    <TextBlock x:Uid="/History/DetailTitle" Style="{StaticResource SectionTitleTextStyle}" VerticalAlignment="Center" />
+                    <Button x:Uid="/History/CloseDetail" Padding="8" HorizontalAlignment="Right" Style="{StaticResource SubtleButtonStyle}" Click="CloseDetail_Click">
+                      <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                  </Grid>
                   <StackPanel Orientation="Horizontal" Spacing="{StaticResource GroupSpacing}">
                     <Border Style="{StaticResource StatusBadgeBorderStyle}" Background="{x:Bind ViewModel.SelectedEntry.OutcomeBackground, Mode=OneWay}">
                       <TextBlock
@@ -446,6 +447,39 @@
 
                   <TextBlock Grid.Row="8" Grid.Column="0" x:Uid="/History/LabelReasonDetail" Style="{StaticResource LabelTextStyle}" />
                   <TextBlock Grid.Row="8" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ReasonDetailText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" FontFamily="Cascadia Mono" FontSize="13" />
+                </Grid>
+
+                <!-- Assistant call: who answered, sizes and cost -->
+                <Grid
+                    ColumnSpacing="12"
+                    RowSpacing="{StaticResource GroupSpacing}"
+                    Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.SelectedEntry.IsAssistant), Mode=OneWay}">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="120" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+
+                  <TextBlock Grid.Row="0" Grid.Column="0" x:Uid="/History/LabelProvider" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ProviderText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="1" Grid.Column="0" x:Uid="/History/LabelModel" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ModelText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="2" Grid.Column="0" x:Uid="/History/LabelSent" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.SentText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="3" Grid.Column="0" x:Uid="/History/LabelReceived" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="3" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.ReceivedText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
+
+                  <TextBlock Grid.Row="4" Grid.Column="0" x:Uid="/History/LabelCost" Style="{StaticResource LabelTextStyle}" />
+                  <TextBlock Grid.Row="4" Grid.Column="1" Text="{x:Bind ViewModel.SelectedEntry.CostText, Mode=OneWay}" Style="{StaticResource ValueTextStyle}" />
                 </Grid>
 
                 <!-- SQL, decrypted, selectable; Copiar on the title line -->

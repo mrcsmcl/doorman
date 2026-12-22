@@ -20,7 +20,7 @@ internal readonly record struct Chunk(int FirstToken, int EndToken, int TextStar
 
 /// <summary>
 /// Separates statements: ';' at depth 0, Oracle '/' lines and blocks, SQL Server GO batches. PostgreSQL has only
-/// ';' (code bodies are dollar-quoted strings, so their ';' are inside one token).
+/// ';' (code bodies are dollar-quoted strings, so their ';' are inside one token), and so does MySQL.
 /// </summary>
 internal static class StatementSplitter
 {
@@ -32,7 +32,7 @@ internal static class StatementSplitter
     public static List<Chunk> Split(string sql, IReadOnlyList<Token> tokens, DatabaseKind dialect) => dialect switch
     {
         DatabaseKind.Oracle => SplitOracle(sql, tokens),
-        DatabaseKind.PostgreSql => SplitOnSemicolons(sql, tokens),
+        DatabaseKind.PostgreSql or DatabaseKind.MySql => SplitOnSemicolons(sql, tokens),
         _ => SplitSqlServer(sql, tokens),
     };
 
@@ -224,10 +224,10 @@ internal static class StatementSplitter
             || WordAt(t, k, int.MaxValue, "TYPE");
     }
 
-    private static bool IsSlashLine(string sql, IReadOnlyList<Token> t, int i) =>
+    internal static bool IsSlashLine(string sql, IReadOnlyList<Token> t, int i) =>
         t[i].IsPunctuation('/') && IsAloneOnLine(sql, t[i]);
 
-    private static bool IsGoLine(string sql, IReadOnlyList<Token> t, int i) =>
+    internal static bool IsGoLine(string sql, IReadOnlyList<Token> t, int i) =>
         t[i].IsWord("GO") && IsAloneOnLine(sql, t[i]);
 
     /// <summary>True when the token is the only thing on its line (only blanks around it).</summary>

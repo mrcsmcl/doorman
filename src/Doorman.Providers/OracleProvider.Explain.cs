@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Doorman.Core;
 
@@ -11,6 +12,13 @@ public sealed partial class OracleProvider
 
     private const string PlanReadText =
         "SELECT plan_table_output FROM TABLE(DBMS_XPLAN.DISPLAY('PLAN_TABLE', :id, 'TYPICAL'))";
+
+    /// <summary>
+    /// Row 0 of the plan is the whole statement. The clamp keeps the value inside a long: the optimizer may expect
+    /// more rows than that from a cartesian product.
+    /// </summary>
+    internal const string PlanRowsText =
+        "SELECT LEAST(cardinality, 9223372036854775807) FROM PLAN_TABLE WHERE statement_id = :id AND id = 0";
 
     private static readonly Regex StatementIdPattern = new("^DMN[0-9A-F]{24}$", RegexOptions.CultureInvariant);
 
@@ -54,6 +62,46 @@ public sealed partial class OracleProvider
             }
 
             return PlanResult.FromLines(lines);
+        }
+        finally
+        {
+            await ExecutionRunner.TryRollbackAsync(transaction);
+        }
+    }
+
+    /// <summary>
+    /// EXPLAIN PLAN as in <see cref="ExplainAsync"/>, also rolled back, then the cardinality of the plan's row 0.
+    /// Bind variables may stay unbound: the statement is only planned. Null when the plan has no cardinality.
+    /// </summary>
+    /// <inheritdoc />
+    public async Task<long?> EstimateRowsAsync(
+        ConnectionProfile profile, string? password, SqlStatement statement, int timeoutSeconds,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(statement);
+        if (timeoutSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "Timeout cannot be negative.");
+        }
+
+        var statementId = NewStatementId();
+        var explainText = BuildExplainText(statementId, statement.Text);
+
+        await using var connection = await OpenAsync(profile, password, cancellationToken);
+        await using DbTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            using (DbCommand explain = DbCommands.Create(connection, explainText, timeoutSeconds, transaction))
+            using (DbCommands.CancelOnCancellation(explain, cancellationToken))
+            {
+                await explain.ExecuteNonQueryAsync(cancellationToken);
+            }
+
+            using DbCommand read = DbCommands.Create(connection, PlanRowsText, timeoutSeconds, transaction);
+            using var registration = DbCommands.CancelOnCancellation(read, cancellationToken);
+            DbCommands.AddParameter(read, "id", statementId);
+            var rows = await read.ExecuteScalarAsync(cancellationToken);
+            return rows is null or DBNull ? null : Convert.ToInt64(rows, CultureInfo.InvariantCulture);
         }
         finally
         {

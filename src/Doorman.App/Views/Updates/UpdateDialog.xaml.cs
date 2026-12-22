@@ -41,7 +41,9 @@ public sealed partial class UpdateDialog : ContentDialog
         if (handedOver)
         {
             Hide();
-            await App.Current.ShutdownAsync();
+
+            // The installer is already waiting for this process to end.
+            await App.Current.ShutdownAsync(canCancel: false);
         }
         else
         {

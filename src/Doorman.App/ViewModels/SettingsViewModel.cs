@@ -62,6 +62,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private readonly ISettingsStore _settings;
     private readonly IVault _vault;
+    private readonly VaultLocker _locker;
     private readonly IMcpServer _server;
     private readonly IHistoryRepository _history;
     private readonly IEventLog _events;
@@ -80,6 +81,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public SettingsViewModel(
         ISettingsStore settings,
         IVault vault,
+        VaultLocker locker,
         IMcpServer server,
         IHistoryRepository history,
         IEventLog events,
@@ -88,10 +90,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         BackupManager backups,
         IBackupService backupFiles,
         AutoBackupService autoBackup,
+        AssistantSettingsViewModel assistant,
         TimeProvider time)
     {
         _settings = settings;
         _vault = vault;
+        _locker = locker;
         _server = server;
         _history = history;
         _events = events;
@@ -100,6 +104,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _backups = backups;
         _backupFiles = backupFiles;
         _autoBackup = autoBackup;
+        Assistant = assistant;
         _time = time;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _serverChanged = (_, _) => _dispatcher.TryEnqueue(RefreshServer);
@@ -150,6 +155,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     /// <summary>Dialog host, set by the page right after it is created.</summary>
     public ISettingsPrompts? Prompts { get; set; }
+
+    /// <summary>The "Assistente" section.</summary>
+    public AssistantSettingsViewModel Assistant { get; }
 
     public IReadOnlyList<SettingChoice> AutoLockChoices { get; }
 
@@ -609,6 +617,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
             // The restored settings are now the saved ones: show them, apply the theme and restart the server on them.
             Load();
+            Assistant.Load();
             _theme.Apply(_settings.Load().Theme);
             await RestoreServerAsync();
             ShowSuccess(Loc.Get("Settings", "BackupRestored"));
@@ -731,7 +740,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _vault.Lock();
+        _ = _locker.LockAsync(automatic: false);
     }
 
     [RelayCommand]
@@ -777,6 +786,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         _server.StateChanged -= _serverChanged;
         _autoBackup.Attempted -= _autoBackupAttempted;
+        Assistant.Dispose();
     }
 
     // ---- Automatic saves (not while Load runs) ----

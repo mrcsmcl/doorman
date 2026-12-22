@@ -35,7 +35,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
     /// a clear message instead of creating connections that no screen can edit or run.
     /// </summary>
     private static readonly DatabaseKind[] ImportableKinds =
-        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql];
+        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql, DatabaseKind.MySql];
 
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 
@@ -404,6 +404,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
         TnsAlias = profile.TnsAlias,
         ExtraOptions = profile.ExtraOptions,
         WriteUsername = profile.WriteUsername,
+        AssistantAllowed = profile.AssistantAllowed,
         Rules = ToRulesDto(profile.Rules),
         Permissions = ToPermissionsDto(profile.Permissions),
         Password = password,
@@ -470,6 +471,7 @@ public sealed class ConnectionPackageService : IConnectionPackageService
             TnsAlias = dto.TnsAlias,
             ExtraOptions = dto.ExtraOptions ?? "",
             WriteUsername = dto.WriteUsername,
+            AssistantAllowed = dto.AssistantAllowed,
             EncryptedPassword = null,
             EncryptedWritePassword = null,
             IsEnabled = false,

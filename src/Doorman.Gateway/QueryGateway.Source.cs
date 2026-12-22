@@ -83,7 +83,7 @@ public sealed partial class QueryGateway
                     RequestOutcome.Blocked, BlockReason.ParseError, GatewayMessages.ObjectNameRequired));
             }
 
-            var preCheck = ObjectRules.Check(profile.Rules, objectName);
+            var preCheck = ObjectRules.CheckBeforeLookup(profile.Rules, objectName);
             if (preCheck is not null)
             {
                 return Fail<ObjectSource>(trace, BlockedObjectDenial(profile.Name, objectName, preCheck.Value, objectName));

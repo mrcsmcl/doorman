@@ -472,4 +472,142 @@
   <data name="ReviewCancel" xml:space="preserve">
     <value>Cancelar</value>
   </data>
+  <data name="LongTransactionBanner.Title" xml:space="preserve">
+    <value>Transação aberta há muito tempo</value>
+  </data>
+  <data name="LongTransactionBanner.Message" xml:space="preserve">
+    <value>Outros usuários podem estar esperando. Faça Commit ou Rollback.</value>
+  </data>
+  <data name="ModePicker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve">
+    <value>Modo de transação</value>
+  </data>
+  <data name="ModeAutomatic.Content" xml:space="preserve">
+    <value>Automático</value>
+  </data>
+  <data name="ModeManual.Content" xml:space="preserve">
+    <value>Manual</value>
+  </data>
+  <data name="CommandCommit.Label" xml:space="preserve">
+    <value>Commit</value>
+  </data>
+  <data name="CommandRollback.Label" xml:space="preserve">
+    <value>Rollback</value>
+  </data>
+  <data name="TxOpenFor" xml:space="preserve">
+    <value>Transação aberta há {0}</value>
+  </data>
+  <data name="TxAskTitle" xml:space="preserve">
+    <value>Transação aberta em {0}</value>
+  </data>
+  <data name="TxAskText" xml:space="preserve">
+    <value>Gravar (Commit) ou desfazer (Rollback) as alterações?</value>
+  </data>
+  <data name="TxAskLimit" xml:space="preserve">
+    <value>Sem resposta em {0} s: Rollback.</value>
+  </data>
+  <data name="TxCommit" xml:space="preserve">
+    <value>Commit</value>
+  </data>
+  <data name="TxRollback" xml:space="preserve">
+    <value>Rollback</value>
+  </data>
+  <data name="TxCancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="TxDdlTitle" xml:space="preserve">
+    <value>DDL grava a transação aberta</value>
+  </data>
+  <data name="TxDdlText" xml:space="preserve">
+    <value>Neste banco, DDL faz commit do que está pendente, mesmo se falhar.</value>
+  </data>
+  <data name="TxDdlConfirm" xml:space="preserve">
+    <value>Commit e executar</value>
+  </data>
+  <data name="LogTxOpened" xml:space="preserve">
+    <value>Transação aberta. Leituras e gravações desta conexão rodam nela até o Commit ou Rollback.</value>
+  </data>
+  <data name="LogTxOpenedWriteUser" xml:space="preserve">
+    <value>Transação aberta com o usuário de gravação. Leituras e gravações desta conexão rodam nela, com esse usuário, até o Commit ou Rollback.</value>
+  </data>
+  <data name="LogTxPending" xml:space="preserve">
+    <value>Alterações pendentes até o Commit.</value>
+  </data>
+  <data name="LogTxCommitted" xml:space="preserve">
+    <value>Commit feito.</value>
+  </data>
+  <data name="LogTxCommittedForDdl" xml:space="preserve">
+    <value>Commit feito antes da DDL.</value>
+  </data>
+  <data name="LogTxRolledBack" xml:space="preserve">
+    <value>Rollback feito. Nada foi gravado.</value>
+  </data>
+  <data name="LogTxCommitRefused" xml:space="preserve">
+    <value>O banco recusou o commit. Nada foi gravado. {0}</value>
+  </data>
+  <data name="LogTxCommitUnknown" xml:space="preserve">
+    <value>A conexão caiu durante o commit. Confira se os dados foram gravados.</value>
+  </data>
+  <data name="LogTxEnded" xml:space="preserve">
+    <value>A transação acabou: o banco a encerrou (com commit ou rollback) ou a conexão caiu. Confira os dados.</value>
+  </data>
+  <data name="LogTxRestarted" xml:space="preserve">
+    <value>O código executado encerrou a transação anterior. Confira os dados; o que veio depois continua pendente.</value>
+  </data>
+  <data name="LogTxRunUndone" xml:space="preserve">
+    <value>Só esta execução foi desfeita. A transação continua aberta.</value>
+  </data>
+  <data name="LogTxCancelled" xml:space="preserve">
+    <value>Cancelado.</value>
+  </data>
+  <data name="LogTxUseButtons" xml:space="preserve">
+    <value>COMMIT e ROLLBACK não são aceitos no texto. Use o modo Manual e os botões Commit e Rollback.</value>
+  </data>
+  <data name="LogTxOtherConnection" xml:space="preserve">
+    <value>Há uma transação aberta em outra conexão. Faça Commit ou Rollback antes.</value>
+  </data>
+  <data name="LogTxUnsupported" xml:space="preserve">
+    <value>Este banco não tem modo Manual.</value>
+  </data>
+  <data name="LogTxStructureChanged" xml:space="preserve">
+    <value>A transação aberta tem DDL pendente. Faça Commit ou Rollback antes.</value>
+  </data>
+  <data name="LogTxDdlAlone" xml:space="preserve">
+    <value>No modo Manual, execute a DDL separada das outras instruções: neste banco ela faz commit.</value>
+  </data>
+  <data name="LogTxEditSaved" xml:space="preserve">
+    <value>Na transação: {0} alteradas, {1} incluídas, {2} excluídas. Falta o Commit.</value>
+  </data>
+  <data name="EditRefusal_StructureChanged" xml:space="preserve">
+    <value>DDL pendente na transação aberta</value>
+  </data>
+  <data name="CommandReload.Label" xml:space="preserve">
+    <value>Recarregar estrutura</value>
+  </data>
+  <data name="LogNamesLoaded" xml:space="preserve">
+    <value>Estrutura recarregada.</value>
+  </data>
+  <data name="LogNamesFailed" xml:space="preserve">
+    <value>Não foi possível ler a estrutura do banco. As sugestões ficam limitadas.</value>
+  </data>
+  <data name="Problem_OpenString" xml:space="preserve">
+    <value>Falta fechar o texto.</value>
+  </data>
+  <data name="Problem_OpenIdentifier" xml:space="preserve">
+    <value>Falta fechar o nome.</value>
+  </data>
+  <data name="Problem_OpenComment" xml:space="preserve">
+    <value>Falta fechar o comentário.</value>
+  </data>
+  <data name="Problem_OpenParenthesis" xml:space="preserve">
+    <value>Falta fechar o parêntese.</value>
+  </data>
+  <data name="Problem_ExtraParenthesis" xml:space="preserve">
+    <value>Parêntese a mais.</value>
+  </data>
+  <data name="Problem_UnexpectedCharacter" xml:space="preserve">
+    <value>Caractere inesperado.</value>
+  </data>
+  <data name="Problem_UnknownTable" xml:space="preserve">
+    <value>Tabela não encontrada: {0}</value>
+  </data>
 </root>

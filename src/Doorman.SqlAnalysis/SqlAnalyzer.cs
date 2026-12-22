@@ -5,7 +5,7 @@ using SqlAnalysisResult = Doorman.Core.SqlAnalysis;
 namespace Doorman.SqlAnalysis;
 
 /// <summary>
-/// Splits and classifies SQL text for Oracle, SQL Server and PostgreSQL, and maps it to the permissions it needs.
+/// Splits and classifies SQL text for Oracle, SQL Server, PostgreSQL and MySQL, and maps it to the permissions it needs.
 /// Best effort: the database user's own privileges remain the real barrier. Never throws for bad input.
 /// </summary>
 public sealed class SqlAnalyzer : ISqlAnalyzer
@@ -13,7 +13,7 @@ public sealed class SqlAnalyzer : ISqlAnalyzer
     /// <inheritdoc/>
     public SqlAnalysisResult Analyze(string sql, DatabaseKind dialect)
     {
-        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql))
+        if (dialect is not (DatabaseKind.Oracle or DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql))
         {
             return Invalid($"SQL analysis is not supported for {dialect} yet.", BlockReason.ParseError);
         }

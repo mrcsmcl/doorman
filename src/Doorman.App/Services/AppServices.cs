@@ -1,4 +1,5 @@
 using Doorman.App.ViewModels;
+using Doorman.Assistant;
 using Doorman.ClientConfig;
 using Doorman.Core;
 using Doorman.Gateway;
@@ -99,6 +100,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<OracleProvider>();
         services.AddSingleton<SqlServerProvider>();
         services.AddSingleton<PostgreSqlProvider>();
+        services.AddSingleton<MySqlProvider>();
         services.AddSingleton<IDatabaseProviderFactory, DatabaseProviderFactory>();
 
         // Gateway and MCP
@@ -111,10 +113,18 @@ internal sealed class AppServices : IAsyncDisposable
 
         // SQL Console: owner-only, in the app, never over MCP
         services.AddSingleton<IConsoleWriteConfirmer, ConsoleWriteConfirmer>();
+        services.AddSingleton<IConsoleTransactionPrompt, ConsoleTransactionPrompt>();
         services.AddSingleton(new ConsoleServiceOptions(Loc.Get("Console", "HistoryClientName")));
         services.AddSingleton<ConsoleService>();
+        services.AddSingleton<ConsoleCatalog>();
         services.AddSingleton(provider => new ConsoleWorkspace(
             Path.Combine(dataDirectory, "console"), provider.GetRequiredService<ILogger<ConsoleWorkspace>>()));
+
+        // AI assistant: owner-only, off by default, never over MCP
+        services.AddSingleton<IAssistantStore, SqliteAssistantStore>();
+        services.AddSingleton<AssistantKeys>();
+        services.AddSingleton(new AssistantServiceOptions(Loc.Get("History", "AssistantClientName")));
+        services.AddSingleton<AssistantService>();
 
         // Backup: full file (collect and restore) and the daily copy of the database
         services.AddSingleton<BackupManager>();
@@ -122,6 +132,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddSingleton<AutoBackupScheduler>();
 
         // App background services
+        services.AddSingleton<VaultLocker>();
         services.AddSingleton<IdleLockMonitor>();
         services.AddSingleton<HistoryJanitor>();
         services.AddSingleton<AppEventWiring>();
@@ -148,6 +159,7 @@ internal sealed class AppServices : IAsyncDisposable
         services.AddTransient<ConsoleViewModel>();
         services.AddTransient<ActivityViewModel>();
         services.AddTransient<HistoryViewModel>();
+        services.AddTransient<AssistantSettingsViewModel>();
         services.AddTransient<SettingsViewModel>();
         services.AddTransient<ConnectionExportViewModel>();
         services.AddTransient<JsonExportViewModel>();

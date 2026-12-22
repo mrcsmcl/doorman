@@ -11,7 +11,7 @@ namespace Doorman.Security;
 /// <summary>
 /// Writes and reads the full backup file ("doorman-backup", version 1; see docs/PLAN.md section 19). Unlike the
 /// ".doorman" connections file, nothing but the header is readable: the whole body (connections with their passwords,
-/// AI clients with token hashes and permissions, saved queries, settings) is one AES-256-GCM blob under a key derived
+/// AI clients with token hashes and permissions, saved queries, settings, assistant key) is one AES-256-GCM blob under a key derived
 /// from the file password with PBKDF2-SHA256, so no part of it can be edited without the password. Same derivation
 /// and cipher as <see cref="ConnectionPackageService"/>. Stateless, hence thread-safe.
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class BackupService : IBackupService
 
     /// <summary>Kinds this version can restore: the ones with a registered provider.</summary>
     private static readonly DatabaseKind[] RestorableKinds =
-        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql];
+        [DatabaseKind.Oracle, DatabaseKind.SqlServer, DatabaseKind.PostgreSql, DatabaseKind.MySql];
 
     private static readonly byte[] CheckBytes = Encoding.UTF8.GetBytes(CheckText);
 
@@ -108,6 +108,7 @@ public sealed class BackupService : IBackupService
             Clients = backup.Clients.ToList(),
             SavedQueries = backup.SavedQueries.ToList(),
             Settings = backup.Settings,
+            AssistantKey = backup.AssistantKey,
         };
         byte[] plain = JsonSerializer.SerializeToUtf8Bytes(body, BodyOptions);
         byte[] salt = RandomNumberGenerator.GetBytes(PackageCrypto.SaltSize);
@@ -326,7 +327,10 @@ public sealed class BackupService : IBackupService
         DateTimeOffset createdAt = body.CreatedAt == default
             ? DateTimeOffset.UtcNow.ToUniversalTime()
             : body.CreatedAt.ToUniversalTime();
-        return new FullBackup(connections, clients, queries, body.Settings ?? new AppSettings(), createdAt);
+        return new FullBackup(connections, clients, queries, body.Settings ?? new AppSettings(), createdAt)
+        {
+            AssistantKey = body.AssistantKey is { Origin.Length: > 0, Key.Length: > 0 } key ? key : null,
+        };
     }
 
     /// <summary>Throws <see cref="PackagePasswordException"/> unless the key opens the check block to the known text.</summary>
@@ -398,6 +402,7 @@ public sealed class BackupService : IBackupService
         public List<ConnectionPackageItem>? Connections { get; set; }
         public List<AiClient>? Clients { get; set; }
         public List<SavedQuery>? SavedQueries { get; set; }
+        public AssistantKey? AssistantKey { get; set; }
         public AppSettings? Settings { get; set; }
     }
 }

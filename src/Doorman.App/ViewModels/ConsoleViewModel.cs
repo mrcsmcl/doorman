@@ -141,12 +141,13 @@ internal sealed class ConsoleResultSet
 }
 
 /// <summary>
-/// State of the Console page (phases 4.0 to 4.2): the connection picker, editor tabs backed by .sql files (kept by
+/// State of the Console page (phases 4.0 to 4.3): the connection picker, editor tabs backed by .sql files (kept by
 /// <see cref="ConsoleWorkspace"/>), running with Cancel, results kept for "Buscar mais", export and copy, parameters, plan and
 /// format; masked columns revealed per tab and connection; editing single-table results in the grid (the page keeps the
 /// pending changes, this model checks them against the result it holds, saves them and reads the rows again). The page owns the WebView2 and the dialogs: it hands every web message to <see cref="HandlePageMessage"/> and posts
 /// what <see cref="MessageForPage"/> raises. Every message is validated by <see cref="ConsoleBridge"/>.
 /// </summary>
+/// <remarks>The manual transaction mode is in ConsoleViewModel.Transactions.cs; suggestions and marks, in ConsoleViewModel.Completion.cs.</remarks>
 public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 {
     /// <summary>Messages posted before giving the UI thread a turn, while a large result streams to the page.</summary>
@@ -154,6 +155,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 
     private readonly IConnectionRepository _connections;
     private readonly ConsoleService _console;
+    private readonly ConsoleCatalog _catalog;
     private readonly ConsoleWorkspace _workspace;
     private readonly ISettingsStore _settings;
     private readonly ILogger<ConsoleViewModel> _logger;
@@ -172,16 +174,19 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     private bool _dark;
     private bool _initialized;
     private bool _disposed;
+    private bool _reloading;
 
     public ConsoleViewModel(
         IConnectionRepository connections,
         ConsoleService console,
+        ConsoleCatalog catalog,
         ConsoleWorkspace workspace,
         ISettingsStore settings,
         ILogger<ConsoleViewModel> logger)
     {
         _connections = connections;
         _console = console;
+        _catalog = catalog;
         _workspace = workspace;
         _settings = settings;
         _logger = logger;
@@ -189,6 +194,8 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         _saveSession = new ThrottledAction(_dispatcher, TimeSpan.FromSeconds(2), _workspace.Save);
         _connections.Changed += OnConnectionsChanged;
         IsRuntimeMissing = !ConsoleWebView.IsRuntimeAvailable();
+        StartTransactions();
+        StartCompletion();
         Reload();
     }
 
@@ -215,6 +222,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NoConnections))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchConnection))]
     public partial bool HasConnections { get; set; }
 
     public bool NoConnections => !HasConnections;
@@ -238,6 +246,9 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     /// <summary>Something runs (a query, "Buscar mais" or a plan): Run is off, Cancel is on.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanRun))]
+    [NotifyPropertyChangedFor(nameof(CanEndTransaction))]
+    [NotifyPropertyChangedFor(nameof(CanChangeMode))]
+    [NotifyPropertyChangedFor(nameof(CanSwitchConnection))]
     public partial bool IsRunning { get; set; }
 
     /// <summary>The editor answered: its commands can be used.</summary>
@@ -246,7 +257,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CanEdit))]
     public partial bool IsPageReady { get; set; }
 
-    public bool CanRun => !IsRunning && SelectedConnection is not null && ShowsBrowser && IsPageReady;
+    public bool CanRun => !IsRunning && !IsLeaving && SelectedConnection is not null && ShowsBrowser && IsPageReady;
 
     public bool CanEdit => ShowsBrowser && IsPageReady;
 
@@ -350,6 +361,10 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             case ConsolePageCopyInsert insert:
                 CopyAsInsert(insert);
                 break;
+
+            case ConsolePageComplete complete:
+                _ = CompleteAsync(complete);
+                break;
         }
     }
 
@@ -448,6 +463,11 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             }
         }
 
+        if (_transactionTabs.Contains(tab.Id) && !await LeaveAsync(ConsoleTransactionCause.TabClose))
+        {
+            return;
+        }
+
         if (Tabs.Count == 1)
         {
             AddTab(_workspace.NewScript());
@@ -466,12 +486,20 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         _disposed = true;
         _connections.Changed -= OnConnectionsChanged;
         _running?.Cancel();
+        StopTransactions();
+        StopCompletion();
         _saveSession.Stop();
         _workspace.Save();
     }
 
     partial void OnSelectedConnectionChanged(ConsoleConnectionItem? value)
     {
+        if (!_reloading && value is not null && _console.Transaction is { } open && open.ConnectionId != value.Id)
+        {
+            _ = SwitchConnectionAsync(open.ConnectionId, value.Id);
+            return;
+        }
+
         if (_initialized && value is not null)
         {
             _workspace.ConnectionId = value.Id;
@@ -479,6 +507,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         SendConnection();
+        PrepareNames();
     }
 
     partial void OnSelectedTabChanged(ConsoleTabItem? value)
@@ -494,6 +523,8 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         {
             Send(new ConsoleHostTabActivate(null, value.Id));
         }
+
+        ScheduleCheck();
     }
 
     private void OnPageReady()
@@ -514,6 +545,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         Send(new ConsoleHostState(null, IsRunning));
+        PrepareNames();
     }
 
     private void OnText(ConsolePageText part)
@@ -524,8 +556,10 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         }
 
         tab.Document.Text = text;
+        _textIds[tab.Id] = part.Id;
         tab.Refresh();
         _saveSession.Schedule();
+        ScheduleCheck();
     }
 
     private async Task CommandAsync(string name)
@@ -632,6 +666,11 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             }
 
             BeginResults(tab.Id);
+            if (HasTransaction || (IsManual && _console.IsWrite(target.Text, connection.Kind)))
+            {
+                _transactionTabs.Add(tab.Id);
+            }
+
             using var cancellation = StartRunning();
             var result = await _console.ExecuteAsync(
                 new ConsoleRequest
@@ -640,6 +679,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                     Sql = target.Text,
                     Parameters = parameters,
                     RevealedColumns = Revealed(tab.Id, connection.Id),
+                    Manual = IsManual,
                 },
                 cancellation.Token);
             if (_disposed)
@@ -647,9 +687,14 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            LogTransactionNote(tab.Id, result.Transaction);
             if (result.IsSuccess && result.Execution is { } execution)
             {
                 await ShowExecutionAsync(tab.Id, connection, target, parameters, execution, cancellation.Token);
+                if (result is { InTransaction: true, IsWrite: true } && result.Transaction != ConsoleTransactionNote.Ended && !_disposed)
+                {
+                    Log(tab.Id, false, Loc.Get("Console", "LogTxPending"));
+                }
             }
             else
             {
@@ -815,19 +860,25 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             }
 
             using var cancellation = StartRunning();
-            var result = await _console.SaveEditsAsync(plan, batch, cancellation.Token);
+            if (IsManual)
+            {
+                _transactionTabs.Add(tabId);
+            }
+
+            var result = await _console.SaveEditsAsync(plan, batch, cancellation.Token, IsManual);
             if (_disposed)
             {
                 return;
             }
 
+            LogTransactionNote(tabId, result.Transaction);
             if (!result.IsSuccess)
             {
                 ShowSaveFailure(tabId, resultId, result);
                 return;
             }
 
-            Log(tabId, false, Loc.Format("Console", "LogEditSaved", batch.Updates, batch.Inserts, batch.Deletes));
+            Log(tabId, false, Loc.Format("Console", result.InTransaction ? "LogTxEditSaved" : "LogEditSaved", batch.Updates, batch.Inserts, batch.Deletes));
             Send(new ConsoleHostEditSaved(null, tabId, resultId));
 
             // Read again, so values the database filled (identity, defaults, triggers) and the query's own order show.
@@ -843,8 +894,9 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     {
         var text = result.Reason switch
         {
+            _ when RefusalText(result.Transaction) is { } refusal => refusal,
             BlockReason.ApprovalDenied => Loc.Get("Console", "LogNotConfirmed"),
-            BlockReason.CancelledByUser => Loc.Get("Console", "LogCancelled"),
+            BlockReason.CancelledByUser => Loc.Get("Console", result.InTransaction ? "LogTxCancelled" : "LogCancelled"),
             _ when result.FailedRows is { } rows => rows > 1
                 ? Loc.Format("Console", "LogEditManyRows", rows)
                 : Loc.Get("Console", "LogEditNoRow"),
@@ -860,7 +912,14 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         Log(tabId, result.Reason != BlockReason.CancelledByUser, text);
         if (result.Reason != BlockReason.ApprovalDenied)
         {
-            Log(tabId, false, Loc.Get("Console", "LogEditRolledBack"));
+            if (!result.InTransaction)
+            {
+                Log(tabId, false, Loc.Get("Console", "LogEditRolledBack"));
+            }
+            else if (result.Transaction != ConsoleTransactionNote.Ended)
+            {
+                Log(tabId, false, Loc.Get("Console", "LogTxRunUndone"));
+            }
         }
 
         Send(new ConsoleHostShow(null, tabId, "messages"));
@@ -921,6 +980,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                 Parameters = set.Parameters,
                 MaxRows = Math.Clamp(Math.Max(rows, page), 1, ConsoleService.MaxRowsCeiling),
                 RevealedColumns = Revealed(tabId, set.ConnectionId),
+                Manual = IsManual,
             },
             token);
         if (_disposed)
@@ -1054,6 +1114,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
                     Parameters = set.Parameters,
                     MaxRows = (int)Math.Min(ConsoleService.MaxRowsCeiling, (long)set.Data.Rows.Count + page),
                     RevealedColumns = Revealed(tabId, set.ConnectionId),
+                    Manual = IsManual,
                 },
                 cancellation.Token);
             if (_disposed)
@@ -1216,13 +1277,21 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     {
         var text = result.Reason switch
         {
-            BlockReason.CancelledByUser => Loc.Get("Console", "LogCancelled"),
+            _ when RefusalText(result.Transaction) is { } refusal => refusal,
+            BlockReason.StatementNotAllowed when result.Detail == nameof(StatementKind.TransactionControl) => Loc.Get("Console", "LogTxUseButtons"),
+            BlockReason.DdlMustBeAlone => Loc.Get("Console", "LogTxDdlAlone"),
+            BlockReason.CancelledByUser => Loc.Get("Console", result.InTransaction ? "LogTxCancelled" : "LogCancelled"),
             BlockReason.ApprovalDenied => Loc.Get("Console", "LogNotConfirmed"),
             BlockReason.DatabaseError when !string.IsNullOrEmpty(result.Detail) => result.Detail,
             { } reason => Loc.Enum(reason),
             null => Loc.Enum(BlockReason.DatabaseError),
         };
         Log(tabId, result.Reason != BlockReason.CancelledByUser, text);
+        if (result.InTransaction && result.Transaction != ConsoleTransactionNote.Ended)
+        {
+            Log(tabId, false, Loc.Get("Console", "LogTxRunUndone"));
+        }
+
         if (markError && result.Reason == BlockReason.DatabaseError)
         {
             var place = StatementLocator.LocateError(
@@ -1238,7 +1307,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     {
         tab = Find(tabId)!;
         connection = SelectedConnection!;
-        if (IsRunning || _disposed || tab is null)
+        if (IsRunning || IsLeaving || _disposed || tab is null)
         {
             return false;
         }
@@ -1329,6 +1398,8 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
         Tabs.Remove(tab);
         _workspace.Documents.Remove(tab.Document);
         _results.Remove(tab.Id);
+        _transactionTabs.Remove(tab.Id);
+        _textIds.Remove(tab.Id);
         foreach (var key in _revealed.Keys.Where(key => key.Tab == tab.Id).ToArray())
         {
             _revealed.Remove(key);
@@ -1357,6 +1428,7 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
             return;
         }
 
+        _textIds.Remove(document.Id);
         foreach (var json in ConsoleBridge.SerializeText(document.Id, text, replace))
         {
             MessageForPage?.Invoke(this, json);
@@ -1383,13 +1455,29 @@ public sealed partial class ConsoleViewModel : ObservableObject, IDisposable
     {
         var selectedId = SelectedConnection?.Id ?? _workspace.ConnectionId;
         var items = _connections.GetAll().Select(profile => new ConsoleConnectionItem(profile)).ToArray();
-        Connections.Clear();
-        foreach (var item in items)
+
+        // Clearing the list empties the picker for a moment: that is not the owner changing connection.
+        _reloading = true;
+        try
         {
-            Connections.Add(item);
+            Connections.Clear();
+            foreach (var item in items)
+            {
+                Connections.Add(item);
+            }
+
+            HasConnections = items.Length > 0;
+            SelectedConnection = items.FirstOrDefault(item => item.Id == selectedId) ?? items.FirstOrDefault();
+        }
+        finally
+        {
+            _reloading = false;
         }
 
-        HasConnections = items.Length > 0;
-        SelectedConnection = items.FirstOrDefault(item => item.Id == selectedId) ?? items.FirstOrDefault();
+        if (_console.Transaction is { } open && items.All(item => item.Id != open.ConnectionId))
+        {
+            // Its connection was deleted: there is nothing left to show it under.
+            _ = _console.AbandonTransactionAsync(ConsoleTransactionCause.ConnectionChange);
+        }
     }
 }

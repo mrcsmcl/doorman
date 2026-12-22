@@ -12,11 +12,12 @@ internal static class GatewayMessages
     public const string NoStatement = "No SQL statement was found in the text sent.";
 
     public const string RunQuerySingleSelect =
-        "run_query accepts exactly one plain SELECT or WITH statement. Use execute_sql for other statements; " +
+        "run_query accepts exactly one plain SELECT or WITH statement. " + CallsCountAsCode + " Use execute_sql for other statements; " +
         "the user may need to enable the matching permissions in Doorman.";
 
     public const string ExplainQuerySingleSelect =
-        "explain_query accepts exactly one plain SELECT or WITH statement. The plan of other statements is not available.";
+        "explain_query accepts exactly one plain SELECT or WITH statement. The plan of other statements is not available. " +
+        CallsCountAsCode;
 
     public const string DdlMustBeAlone =
         "DDL statements (CREATE, ALTER, DROP, TRUNCATE, RENAME, GRANT, REVOKE, COMMENT) must be sent alone, " +
@@ -31,7 +32,7 @@ internal static class GatewayMessages
 
     public const string ClientReadOnly =
         "This client is read-only in Doorman: only plain SELECT or WITH statements are allowed. " +
-        "The user can change it in Doorman, screen Clientes de IA.";
+        CallsCountAsCode + " The user can change it in Doorman, screen Clientes de IA.";
 
     public static string UnknownConnection(string name) =>
         $"No connection named '{name}' exists in Doorman. Call list_connections to see the connections you can use.";
@@ -59,9 +60,24 @@ internal static class GatewayMessages
     public static string TableBlocked(string connection, string objectName) =>
         $"Table '{objectName}' is blocked on connection '{connection}'. The user can change the blocked tables in Doorman.";
 
+    /// <summary>The name is refused because a part is missing: a blocked table has that name in some schema (or database).</summary>
+    public static string TableMayBeBlocked(string connection, string objectName)
+    {
+        var parts = objectName.Split('.');
+        var (missing, form) = parts.Length < 2 || parts[^2].Length == 0
+            ? ("schema", "SCHEMA.TABLE")
+            : ("database", "DATABASE.SCHEMA.TABLE");
+        return $"'{objectName}' does not say its {missing}, and a table with that name is blocked on connection '{connection}'. " +
+            $"Write it as {form}: it runs if that table is not the blocked one. The user can change the blocked tables in Doorman.";
+    }
+
     public static string PermissionDenied(string connection, SqlPermission permission) =>
         $"{OperationName(permission)} is not allowed on connection '{connection}'. " +
+        (permission == SqlPermission.ProceduralCode ? CallsCountAsCode + " " : string.Empty) +
         "The user can enable it in Doorman, screen Permissões.";
+
+    private const string CallsCountAsCode =
+        "A statement that calls a package or a function that Doorman does not know to be harmless counts as code.";
 
     public static string ApprovalDenied(string connection) =>
         $"The user denied this request for connection '{connection}' in Doorman. " +

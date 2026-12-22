@@ -60,7 +60,10 @@ public sealed class BackupManager
             .Select(client => client with { ConfigTargets = [] })
             .ToList();
 
-        return new FullBackup(connections, clients, _savedQueries.List(), _settings.Load(), now);
+        using var database = _database.OpenConnection();
+        var assistantKey = SqliteAssistantStore.ReadKey(database) is { } encryptedKey ? AssistantKey.Decrypt(_vault, encryptedKey) : null;
+
+        return new FullBackup(connections, clients, _savedQueries.List(), _settings.Load(), now) { AssistantKey = assistantKey };
     }
 
     /// <summary>
@@ -82,7 +85,8 @@ public sealed class BackupManager
     /// <summary>
     /// Replaces connections, clients, saved queries and settings with the backup's. Connections come back disabled;
     /// client token hashes are kept byte for byte. Saved queries whose connection is not in the backup are dropped.
-    /// The caller is responsible for asking the person to confirm first.
+    /// A backup without an assistant key keeps the current one. The caller is responsible for asking the person to
+    /// confirm first.
     /// </summary>
     public void Restore(FullBackup backup)
     {
@@ -102,6 +106,7 @@ public sealed class BackupManager
             .Where(query => connectionIds.Contains(query.ConnectionId))
             .Select(query => (Query: query, EncryptedSql: _vault.Encrypt(query.Sql)))
             .ToList();
+        var assistantKey = backup.AssistantKey?.Encrypt(_vault);
 
         using (var connection = _database.OpenConnection())
         using (var transaction = connection.BeginTransaction())
@@ -129,6 +134,11 @@ public sealed class BackupManager
             }
 
             SqliteSettingsStore.Write(connection, transaction, backup.Settings);
+            if (assistantKey is not null)
+            {
+                SqliteAssistantStore.WriteKey(connection, transaction, assistantKey);
+            }
+
             transaction.Commit();
         }
 

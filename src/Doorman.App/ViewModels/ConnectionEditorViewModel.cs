@@ -170,6 +170,9 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     public partial bool RequireApprovalForReads { get; set; }
 
     [ObservableProperty]
+    public partial bool AssistantAllowed { get; set; }
+
+    [ObservableProperty]
     public partial string AllowedSchemasText { get; set; } = "";
 
     [ObservableProperty]
@@ -208,8 +211,8 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
     /// <summary>Wallet, tnsnames aliases and descriptors exist only for Oracle.</summary>
     private bool IsOracle => SelectedKind == DatabaseKind.Oracle;
 
-    /// <summary>SQL Server and PostgreSQL name the database in a field of its own.</summary>
-    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql;
+    /// <summary>SQL Server, PostgreSQL and MySQL name the database in a field of its own.</summary>
+    public bool ShowDatabase => SelectedKind is DatabaseKind.SqlServer or DatabaseKind.PostgreSql or DatabaseKind.MySql;
 
     private DatabaseKind? SelectedKind => KindIndex >= 0 && KindIndex < _kindOrder.Length ? _kindOrder[KindIndex] : null;
 
@@ -252,6 +255,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         {
             DatabaseKind.SqlServer => "DataSourcePlaceholderSqlServer",
             DatabaseKind.PostgreSql => "DataSourcePlaceholderPostgreSql",
+            DatabaseKind.MySql => "DataSourcePlaceholderMySql",
             _ => "DataSourcePlaceholderOracle",
         });
 
@@ -295,6 +299,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             RateLimitValue = rules.MaxRequestsPerMinute;
             AffectedLimit = rules.MaxAffectedRows;
             RequireApprovalForReads = rules.RequireApprovalForReads;
+            AssistantAllowed = profile?.AllowsAssistant() ?? ConnectionProfile.AssistantDefaultFor(EnvironmentOrder[EnvironmentIndex]);
             AllowedSchemasText = string.Join(LineBreak, rules.AllowedSchemas);
             BlockedTablesText = string.Join(LineBreak, rules.BlockedTables);
             MaskedColumnsText = string.Join(LineBreak, rules.MaskedColumnPatterns);
@@ -469,9 +474,17 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
         return true;
     }
 
-    /// <summary>Choosing Produção on a new connection turns on the approval for reads (PLAN section 7).</summary>
+    /// <summary>
+    /// Choosing Produção on a new connection turns on the approval for reads (PLAN section 7). The assistant always
+    /// goes to the default of the new environment, so it never stays allowed by accident when a connection moves.
+    /// </summary>
     partial void OnEnvironmentIndexChanged(int value)
     {
+        if (!_loading)
+        {
+            AssistantAllowed = ConnectionProfile.AssistantDefaultFor(EnvironmentOrder[value]);
+        }
+
         if (!_loading && IsNew && EnvironmentOrder[value] == EnvironmentKind.Production)
         {
             RequireApprovalForReads = true;
@@ -659,6 +672,7 @@ public sealed partial class ConnectionEditorViewModel : ObservableObject
             IsEnabled = _existing?.IsEnabled ?? false,
             EnabledUntil = _existing?.EnabledUntil,
             LastUsedAt = _existing?.LastUsedAt,
+            AssistantAllowed = AssistantAllowed,
             Rules = rules,
             Permissions = _existing?.Permissions ?? PermissionSet.ReadOnly,
             CreatedAt = _existing?.CreatedAt ?? now,

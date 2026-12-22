@@ -37,6 +37,11 @@
               Visibility="{x:Bind shared:UiBindings.TextToVisibility(PreviewText)}"
               Style="{StaticResource BodyStrongTextBlockStyle}"
               Foreground="{ThemeResource DoormanCautionBrush}" />
+          <TextBlock
+              Text="{x:Bind EstimateText}"
+              Visibility="{x:Bind shared:UiBindings.TextToVisibility(EstimateText)}"
+              Style="{StaticResource BodyStrongTextBlockStyle}"
+              Foreground="{ThemeResource DoormanCautionBrush}" />
 
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="{x:Bind ConnectionName}" Style="{StaticResource BodyTextBlockStyle}" VerticalAlignment="Center" />
@@ -177,7 +182,7 @@
               <TextBlock Text="{x:Bind AgentText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <TextBlock Text="{x:Bind ConnectedSinceText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <TextBlock Text="{x:Bind LastActivityText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+            <TextBlock Text="{x:Bind LastActivityText}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
           </StackPanel>
           <TextBlock
               Grid.Column="1"
@@ -205,19 +210,40 @@
         </TransitionCollection>
       </StackPanel.ChildrenTransitions>
 
-      <!-- Aprovações pendentes -->
-      <StackPanel Spacing="{StaticResource CardSpacing}">
-        <TextBlock x:Uid="/Activity/PendingTitle" Style="{StaticResource SectionTitleTextStyle}" />
+      <!-- Nothing going on -->
+      <StackPanel
+          Spacing="12"
+          Margin="0,48,0,0"
+          HorizontalAlignment="Center"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibilityWhenNone(ViewModel.HasPending, ViewModel.HasGrants, ViewModel.HasRunning, ViewModel.HasSessions), Mode=OneWay}">
+        <FontIcon
+            Glyph="&#xE9D9;"
+            FontSize="40"
+            HorizontalAlignment="Center"
+            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         <TextBlock
-            x:Uid="/Activity/PendingEmpty"
+            x:Uid="/Activity/IdleTitle"
+            Style="{StaticResource SubtitleTextBlockStyle}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center" />
+        <TextBlock
+            x:Uid="/Activity/IdleText"
             Style="{StaticResource BodyTextBlockStyle}"
             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+            HorizontalAlignment="Center"
+            TextAlignment="Center"
             TextWrapping="Wrap"
-            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasPending), Mode=OneWay}" />
+            MaxWidth="480" />
+      </StackPanel>
+
+      <!-- Aprovações pendentes -->
+      <StackPanel
+          Spacing="{StaticResource CardSpacing}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasPending), Mode=OneWay}">
+        <TextBlock x:Uid="/Activity/PendingTitle" Style="{StaticResource SectionTitleTextStyle}" />
         <ItemsControl
             ItemsSource="{x:Bind ViewModel.Pending}"
-            ItemTemplate="{StaticResource ApprovalCardTemplate}"
-            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasPending), Mode=OneWay}">
+            ItemTemplate="{StaticResource ApprovalCardTemplate}">
           <ItemsControl.ItemContainerTransitions>
           <TransitionCollection>
             <AddDeleteThemeTransition />
@@ -255,18 +281,13 @@
       </StackPanel>
 
       <!-- Consultas em execução -->
-      <StackPanel Spacing="{StaticResource CardSpacing}">
+      <StackPanel
+          Spacing="{StaticResource CardSpacing}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasRunning), Mode=OneWay}">
         <TextBlock x:Uid="/Activity/RunningTitle" Style="{StaticResource SectionTitleTextStyle}" />
-        <TextBlock
-            x:Uid="/Activity/RunningEmpty"
-            Style="{StaticResource BodyTextBlockStyle}"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            TextWrapping="Wrap"
-            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasRunning), Mode=OneWay}" />
         <ItemsControl
             ItemsSource="{x:Bind ViewModel.Running}"
-            ItemTemplate="{StaticResource RunningCardTemplate}"
-            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasRunning), Mode=OneWay}">
+            ItemTemplate="{StaticResource RunningCardTemplate}">
           <ItemsControl.ItemContainerTransitions>
           <TransitionCollection>
             <AddDeleteThemeTransition />
@@ -282,18 +303,13 @@
       </StackPanel>
 
       <!-- Clientes conectados -->
-      <StackPanel Spacing="{StaticResource CardSpacing}">
+      <StackPanel
+          Spacing="{StaticResource CardSpacing}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasSessions), Mode=OneWay}">
         <TextBlock x:Uid="/Activity/SessionsTitle" Style="{StaticResource SectionTitleTextStyle}" />
-        <TextBlock
-            x:Uid="/Activity/SessionsEmpty"
-            Style="{StaticResource BodyTextBlockStyle}"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-            TextWrapping="Wrap"
-            Visibility="{x:Bind local:ViewHelpers.ToInverseVisibility(ViewModel.HasSessions), Mode=OneWay}" />
         <ItemsControl
             ItemsSource="{x:Bind ViewModel.Sessions}"
-            ItemTemplate="{StaticResource SessionCardTemplate}"
-            Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasSessions), Mode=OneWay}">
+            ItemTemplate="{StaticResource SessionCardTemplate}">
           <ItemsControl.ItemContainerTransitions>
           <TransitionCollection>
             <AddDeleteThemeTransition />

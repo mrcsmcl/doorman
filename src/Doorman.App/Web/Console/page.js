@@ -1,4 +1,4 @@
-// The Console page (phases 4.1 and 4.2): Monaco editor with one model per tab, and the results area (one tab per result
+// The Console page (phases 4.1 to 4.4): Monaco editor with one model per tab, and the results area (one tab per result
 // set, Mensagens and Plano) with editing in the grid when the app allows it. The app owns files, runs, results and saving;
 // this page shows them and sends what the person does through the bridge. Every word on screen comes from the app
 // ("strings"); the page has none of its own.
@@ -6,8 +6,12 @@
   'use strict';
 
   var bridge = window.doormanBridge;
+  var assist = window.doormanAssist;
   var TEXT_DELAY = 300;
   var MAX_LOG = 500;
+
+  // Longer than this is a script (SqlCompletion.MaxTextLength): the app suggests nothing in it.
+  var MAX_ASSIST = 500000;
 
   var strings = {};
   bridge.stringKeys.forEach(function (key) { strings[key] = ''; });
@@ -21,6 +25,7 @@
   var tabs = Object.create(null);
   var pendingText = Object.create(null);
   var quiet = false;
+  var questions = assist.createRequests();
 
   var resultsTabs = document.getElementById('results-tabs');
   var resultsBar = document.getElementById('results-bar');
@@ -88,7 +93,11 @@
         byId: Object.create(null),
         log: [],
         panel: 'messages',
-        timer: 0
+        timer: 0,
+        textId: undefined,
+        isExact: true,
+        problems: [],
+        problemsId: undefined
       };
       tabs[id] = tab;
     }
@@ -99,6 +108,10 @@
   function languageFor(kind) {
     if (kind === 'PostgreSql') {
       return 'pgsql';
+    }
+
+    if (kind === 'MySql') {
+      return 'mysql';
     }
 
     return kind === 'SqlServer' ? 'sql' : 'doorman-sql';
@@ -121,7 +134,14 @@
       quiet = true;
       tab.model.setValue(text);
       quiet = false;
+      clearTimeout(tab.timer);
+      tab.timer = 0;
     }
+
+    // Until it is edited, this text is the one the app has, unless the editor had to change its line breaks.
+    tab.textId = undefined;
+    tab.isExact = tab.model.getValue() === text;
+    setProblems(tab, [], undefined);
   }
 
   function scheduleText(tab) {
@@ -134,7 +154,8 @@
     clearTimeout(tab.timer);
     tab.timer = 0;
     if (tab.model) {
-      bridge.sendText(tab.id, tab.model.getValue());
+      tab.textId = 'v' + tab.model.getVersionId();
+      bridge.sendText(tab.id, tab.model.getValue(), tab.textId);
     }
   }
 
@@ -152,6 +173,7 @@
         editor.restoreViewState(tab.view);
       }
 
+      drawProblems(tab);
       editor.focus();
     }
 
@@ -231,6 +253,55 @@
     bridge.send('command', { name: name });
   }
 
+  // ---- Writing help ------------------------------------------------------------------------------------------------
+
+  // Suggestions: the app answers from the tab's text and the names of the connection's database.
+  function suggest(model, position, context, token) {
+    var tab = tabs[activeTab];
+    if (!tab || tab.model !== model || connectionKind === null || model.getValueLength() > MAX_ASSIST) {
+      return { suggestions: [] };
+    }
+
+    if (tab.timer || tab.textId === undefined) {
+      flushText(tab);
+    }
+
+    var offset = model.getOffsetAt(position);
+    var line = model.getLineContent(position.lineNumber);
+    return questions.ask(function (id) {
+      return bridge.send('complete', { tab: tab.id, offset: offset, auto: context.triggerCharacter === ' ' }, id);
+    }, token).then(function (answer) {
+      return assist.toList(monaco, answer, offset, position, line);
+    });
+  }
+
+  function setProblems(tab, items, id) {
+    tab.problems = items;
+    tab.problemsId = id;
+    drawProblems(tab);
+  }
+
+  // Marks of their own: the ones of a failed run stay, whatever is checked meanwhile.
+  function drawProblems(tab) {
+    if (!monaco || !tab.model || tab.timer || tab.problemsId !== tab.textId) {
+      return; // edited since: the next check brings the new places
+    }
+
+    var cursor = tab.id === activeTab && editor.getModel() === tab.model ? tab.model.getOffsetAt(editor.getPosition()) : null;
+    monaco.editor.setModelMarkers(tab.model, 'doorman-check', assist.visibleProblems(tab.problems, cursor).map(function (item) {
+      var start = tab.model.getPositionAt(item.start);
+      var end = tab.model.getPositionAt(Math.max(item.end, item.start + 1));
+      return {
+        severity: item.kind === 'table' ? monaco.MarkerSeverity.Warning : monaco.MarkerSeverity.Error,
+        message: item.text,
+        startLineNumber: start.lineNumber,
+        startColumn: start.column,
+        endLineNumber: end.lineNumber,
+        endColumn: end.column
+      };
+    }));
+  }
+
   function registerLanguages(sql, pgsql) {
     monaco.languages.register({ id: 'sql' });
     monaco.languages.setMonarchTokensProvider('sql', sql.language);
@@ -240,7 +311,7 @@
     monaco.languages.setMonarchTokensProvider('pgsql', pgsql.language);
     monaco.languages.setLanguageConfiguration('pgsql', pgsql.conf);
 
-    // Oracle (and MySQL): the generic SQL rules plus the words they add.
+    // Oracle: the generic SQL rules plus the words they add.
     var extra = ['VARCHAR2', 'NVARCHAR2', 'NUMBER', 'CLOB', 'NCLOB', 'BLOB', 'RAW', 'ROWNUM', 'ROWID', 'SYSDATE',
       'SYSTIMESTAMP', 'DUAL', 'MINUS', 'CONNECT', 'PRIOR', 'START', 'NVL', 'NVL2', 'DECODE', 'TO_CHAR', 'TO_DATE',
       'TO_NUMBER', 'TRUNC', 'SUBSTR', 'INSTR', 'LISTAGG', 'MERGE', 'SEQUENCE', 'NEXTVAL', 'CURRVAL', 'PACKAGE', 'BODY',
@@ -255,11 +326,44 @@
     monaco.languages.register({ id: 'doorman-sql' });
     monaco.languages.setMonarchTokensProvider('doorman-sql', oracle);
     monaco.languages.setLanguageConfiguration('doorman-sql', sql.conf);
+
+    // MySQL: "#" comments, "--" only before a blank, `names`, and "..." as a string with backslash escapes.
+    var mySqlKeywords = sql.language.keywords.slice();
+    ['AUTO_INCREMENT', 'CALL', 'DELAYED', 'DISTINCTROW', 'DIV', 'DUAL', 'DUPLICATE', 'ENGINE', 'ENUM', 'EXPLAIN', 'FORCE',
+      'IGNORE', 'JSON_TABLE', 'LATERAL', 'LIMIT', 'LOCK', 'LOW_PRIORITY', 'MODE', 'OFFSET', 'PARTITION', 'QUICK', 'RECURSIVE',
+      'REGEXP', 'RENAME', 'REPLACE', 'RLIKE', 'SEPARATOR', 'SHARE', 'STRAIGHT_JOIN', 'TRUNCATE', 'UNSIGNED', 'WINDOW', 'XOR',
+      'ZEROFILL'].forEach(function (word) {
+      if (mySqlKeywords.indexOf(word) < 0) {
+        mySqlKeywords.push(word);
+      }
+    });
+    var mySqlRules = Object.assign({}, sql.language.tokenizer, {
+      comments: [[/#.*/, 'comment'], [/--(?=\s|$).*/, 'comment'], [/\/\*/, { token: 'comment.quote', next: '@comment' }]],
+      strings: [
+        [/[nN]?'/, { token: 'string', next: '@string' }],
+        [/"/, { token: 'string', next: '@doubleString' }]
+      ],
+      string: [[/[^'\\]+/, 'string'], [/\\./, 'string'], [/''/, 'string'], [/\\$/, 'string'], [/'/, { token: 'string', next: '@pop' }]],
+      doubleString: [[/[^"\\]+/, 'string'], [/\\./, 'string'], [/""/, 'string'], [/\\$/, 'string'], [/"/, { token: 'string', next: '@pop' }]],
+      complexIdentifiers: [[/`/, { token: 'identifier.quote', next: '@backtickIdentifier' }]],
+      backtickIdentifier: [[/[^`]+/, 'identifier'], [/``/, 'identifier'], [/`/, { token: 'identifier.quote', next: '@pop' }]]
+    });
+    var quotes = [{ open: '`', close: '`' }];
+    monaco.languages.register({ id: 'mysql' });
+    monaco.languages.setMonarchTokensProvider('mysql', Object.assign({}, sql.language, { keywords: mySqlKeywords, tokenizer: mySqlRules }));
+    monaco.languages.setLanguageConfiguration('mysql', Object.assign({}, sql.conf, {
+      autoClosingPairs: sql.conf.autoClosingPairs.concat(quotes),
+      surroundingPairs: sql.conf.surroundingPairs.concat(quotes)
+    }));
   }
 
   function startEditor(api, sql, pgsql) {
     monaco = api;
     registerLanguages(sql, pgsql);
+    monaco.languages.registerCompletionItemProvider(['sql', 'pgsql', 'mysql', 'doorman-sql'], {
+      triggerCharacters: ['.', ' ', '[', '"', '`'],
+      provideCompletionItems: suggest
+    });
     editor = monaco.editor.create(document.getElementById('editor'), {
       model: null,
       theme: theme === 'dark' ? 'vs-dark' : 'vs',
@@ -271,10 +375,18 @@
       renderWhitespace: 'selection',
       tabSize: 4,
       insertSpaces: true,
-      wordBasedSuggestions: 'currentDocument',
+      wordBasedSuggestions: 'off',
+      acceptSuggestionOnEnter: 'smart',
       fixedOverflowWidgets: true,
       contextmenu: true,
       links: false
+    });
+
+    editor.onDidChangeCursorPosition(function () {
+      var tab = tabs[activeTab];
+      if (tab && tab.problems.length > 0) {
+        drawProblems(tab);
+      }
     });
 
     var KeyMod = monaco.KeyMod;
@@ -541,6 +653,7 @@
   bridge.on('connection', function (payload) {
     var connection = payload.connection;
     connectionKind = connection ? connection.kind : null;
+    questions.cancel();
     document.documentElement.dataset.environment = connection ? connection.environment : 'none';
     if (monaco) {
       var language = languageFor(connectionKind);
@@ -548,6 +661,9 @@
         if (tabs[id].model) {
           monaco.editor.setModelLanguage(tabs[id].model, language);
         }
+
+        // Found in another database.
+        setProblems(tabs[id], [], tabs[id].textId);
       });
     }
   });
@@ -650,6 +766,19 @@
     var tab = tabs[payload.tab];
     if (monaco && tab && tab.model) {
       monaco.editor.setModelMarkers(tab.model, 'doorman', []);
+    }
+  });
+
+  bridge.on('completions', function (payload, id) {
+    questions.answer(id, payload);
+  });
+
+  bridge.on('problems', function (payload, id) {
+    var tab = tabs[payload.tab];
+
+    // Found in a text that is no longer this one: the check of the new text is on its way.
+    if (tab && tab.model && !tab.timer && id === tab.textId && (id !== undefined || tab.isExact)) {
+      setProblems(tab, payload.items, id);
     }
   });
 

@@ -133,12 +133,12 @@ public sealed class PrivilegeAndValidationTests
 
     [Theory]
     [MemberData(nameof(Providers))]
-    public async Task Providers_do_not_implement_the_later_phase_members_yet(IDatabaseProvider provider)
+    public async Task Providers_refuse_a_negative_estimate_timeout_before_connecting(IDatabaseProvider provider)
     {
         var profile = new ConnectionProfile { Name = "X", DataSource = "db.local" };
         var statement = new SqlStatement { Text = "SELECT 1", Kind = StatementKind.Select };
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => provider.EstimateRowsAsync(profile, null, statement, 5, default));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => provider.EstimateRowsAsync(profile, null, statement, -1, default));
     }
 
     [Fact]

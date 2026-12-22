@@ -336,4 +336,94 @@
   <data name="SavedQueryParameterType_Date" xml:space="preserve">
     <value>Data</value>
   </data>
+  <data name="EstimateFailureAction_Run" xml:space="preserve">
+    <value>Rodar mesmo assim</value>
+  </data>
+  <data name="EstimateFailureAction_AskApproval" xml:space="preserve">
+    <value>Pedir aprovação</value>
+  </data>
+  <data name="AssistantProvider_Anthropic" xml:space="preserve">
+    <value>Anthropic</value>
+  </data>
+  <data name="AssistantProvider_OpenAiCompatible" xml:space="preserve">
+    <value>Compatível com OpenAI</value>
+  </data>
+  <data name="AssistantKeyState_None" xml:space="preserve">
+    <value>Nenhuma chave salva</value>
+  </data>
+  <data name="AssistantKeyState_Saved" xml:space="preserve">
+    <value>Chave salva</value>
+  </data>
+  <data name="AssistantKeyState_ForAnotherAddress" xml:space="preserve">
+    <value>A chave salva é de outro endereço</value>
+  </data>
+  <data name="AssistantError_Disabled" xml:space="preserve">
+    <value>O assistente está desligado.</value>
+  </data>
+  <data name="AssistantError_VaultLocked" xml:space="preserve">
+    <value>O cofre está bloqueado.</value>
+  </data>
+  <data name="AssistantError_ConnectionNotFound" xml:space="preserve">
+    <value>A conexão não existe mais.</value>
+  </data>
+  <data name="AssistantError_ConnectionNotAllowed" xml:space="preserve">
+    <value>Esta conexão não permite o assistente.</value>
+  </data>
+  <data name="AssistantError_DailyLimitReached" xml:space="preserve">
+    <value>O limite de chamadas de hoje acabou.</value>
+  </data>
+  <data name="AssistantError_ModelMissing" xml:space="preserve">
+    <value>Informe o modelo.</value>
+  </data>
+  <data name="AssistantError_InvalidAddress" xml:space="preserve">
+    <value>Endereço inválido. Use https; http só neste computador.</value>
+  </data>
+  <data name="AssistantError_KeyMissing" xml:space="preserve">
+    <value>Informe a chave.</value>
+  </data>
+  <data name="AssistantError_KeyForAnotherAddress" xml:space="preserve">
+    <value>A chave salva é de outro endereço. Informe a chave deste.</value>
+  </data>
+  <data name="AssistantError_Changed" xml:space="preserve">
+    <value>As configurações ou a conexão mudaram. Tente de novo.</value>
+  </data>
+  <data name="AssistantError_TooLarge" xml:space="preserve">
+    <value>O texto é grande demais.</value>
+  </data>
+  <data name="AssistantError_InvalidKey" xml:space="preserve">
+    <value>A chave é inválida ou não tem permissão.</value>
+  </data>
+  <data name="AssistantError_NoCredit" xml:space="preserve">
+    <value>A conta do provedor está sem crédito.</value>
+  </data>
+  <data name="AssistantError_RateLimited" xml:space="preserve">
+    <value>O provedor pediu para esperar. Tente daqui a pouco.</value>
+  </data>
+  <data name="AssistantError_ModelNotFound" xml:space="preserve">
+    <value>Modelo ou endereço não encontrado.</value>
+  </data>
+  <data name="AssistantError_RequestRejected" xml:space="preserve">
+    <value>O provedor não aceitou o pedido. Confira o modelo.</value>
+  </data>
+  <data name="AssistantError_Refused" xml:space="preserve">
+    <value>O modelo se recusou a responder.</value>
+  </data>
+  <data name="AssistantError_Overloaded" xml:space="preserve">
+    <value>O provedor está sobrecarregado. Tente daqui a pouco.</value>
+  </data>
+  <data name="AssistantError_ServerError" xml:space="preserve">
+    <value>O provedor falhou. Tente daqui a pouco.</value>
+  </data>
+  <data name="AssistantError_InvalidResponse" xml:space="preserve">
+    <value>Resposta inesperada. Confira o provedor e o endereço.</value>
+  </data>
+  <data name="AssistantError_Interrupted" xml:space="preserve">
+    <value>A resposta foi interrompida.</value>
+  </data>
+  <data name="AssistantError_Offline" xml:space="preserve">
+    <value>Não foi possível conectar ao provedor.</value>
+  </data>
+  <data name="AssistantError_Timeout" xml:space="preserve">
+    <value>O provedor demorou demais.</value>
+  </data>
 </root>

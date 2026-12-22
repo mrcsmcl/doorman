@@ -298,6 +298,9 @@
   <data name="DataSourcePlaceholderPostgreSql" xml:space="preserve">
     <value>servidor ou servidor:5432</value>
   </data>
+  <data name="DataSourcePlaceholderMySql" xml:space="preserve">
+    <value>servidor ou servidor:3306</value>
+  </data>
   <data name="SaveFailed" xml:space="preserve">
     <value>Não foi possível salvar: {0}</value>
   </data>
@@ -786,5 +789,11 @@
   </data>
   <data name="CopyWritePasswordDone" xml:space="preserve">
     <value>Senha de gravação de {0} copiada. A área de transferência é limpa em {1} s.</value>
+  </data>
+  <data name="AssistantAllowed.Header" xml:space="preserve">
+    <value>Assistente permitido</value>
+  </data>
+  <data name="AssistantAllowed.Description" xml:space="preserve">
+    <value>O assistente de IA pode receber o SQL e a estrutura desta conexão.</value>
   </data>
 </root>

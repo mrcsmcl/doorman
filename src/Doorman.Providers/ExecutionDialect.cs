@@ -7,7 +7,7 @@ namespace Doorman.Providers;
 /// <param name="ReadCell">Reads one cell of a result set and returns it normalized.</param>
 /// <param name="ProcedureResultSets">
 /// True: EXEC and code blocks run as readers and the first result set with columns is returned (SQL Server).
-/// False: they run with ExecuteNonQuery (Oracle).
+/// False: they run with ExecuteNonQuery (Oracle), except a SELECT that is code because of what it calls.
 /// </param>
 /// <param name="CancelTruncatedReads">
 /// True: a read cut at the row limit cancels the command so the server stops sending rows (SQL Server).

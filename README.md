@@ -1,6 +1,6 @@
 # Doorman
 
-Doorman guarda as senhas dos seus bancos **Oracle**, **SQL Server** e **PostgreSQL** e deixa **qualquer IA compatível com
+Doorman guarda as senhas dos seus bancos **Oracle**, **SQL Server**, **PostgreSQL** e **MySQL** e deixa **qualquer IA compatível com
 MCP** (Claude Code, Claude Desktop, Cursor, VS Code/Copilot, Codex CLI, Gemini CLI...) consultá-los
 **sem nunca receber a senha**. A IA só enxerga ferramentas; quem abre a conexão é o Doorman, que aplica as
 suas regras, pede a sua aprovação quando você quiser e registra tudo.
@@ -10,7 +10,7 @@ A especificação completa está em [docs/PLAN.md](docs/PLAN.md).
 ## Como funciona
 
 ```
-IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ──usuário e senha──► Oracle / SQL Server / PostgreSQL
+IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ──usuário e senha──► Oracle / SQL Server / PostgreSQL / MySQL
 ```
 
 - **Leitura sempre liberada**; escrita (INSERT, UPDATE, DELETE, MERGE, DDL, código, várias instruções,
@@ -22,6 +22,8 @@ IA ──MCP (HTTP, token do cliente)──► Doorman (127.0.0.1:7410/mcp) ─�
 - O Doorman só escuta em `127.0.0.1`. Cada IA tem o seu **token** (tela **Clientes de IA**); um cliente
   pode ser **somente leitura**, mesmo onde a conexão permite gravar.
 - Conexões Oracle podem usar a **wallet do Oracle**: o Doorman não guarda senha nenhuma.
+- O **Console** é a sua área de SQL: editor com autocomplete, grade com edição de dados e transações manuais
+  (Commit e Rollback). As IAs não têm acesso a ele.
 
 ## Instalar
 
@@ -125,8 +127,9 @@ colunas pelo nome), `get_source` (código de views, procedures, functions, packa
 | `src/Doorman.Security` | Cofre (AES-256-GCM, PBKDF2, DPAPI), tokens, arquivo `.doorman` |
 | `src/Doorman.SqlAnalysis` | Separa e classifica o SQL |
 | `src/Doorman.Storage` | SQLite (`doorman.db`) |
-| `src/Doorman.Providers` | Oracle (ODP.NET), SQL Server (SqlClient) e PostgreSQL (Npgsql) |
+| `src/Doorman.Providers` | Oracle (ODP.NET), SQL Server (SqlClient), PostgreSQL (Npgsql) e MySQL (MySqlConnector) |
 | `src/Doorman.Gateway` | Regras, permissões, aprovação, máscara, histórico |
+| `src/Doorman.Assistant` | Assistente de IA do dono (Anthropic ou compatível com OpenAI); ainda sem tela |
 | `src/Doorman.Mcp` | Servidor MCP HTTP, autenticação por token |
 | `src/Doorman.App` | Interface WinUI 3 (textos em `Strings/pt-BR/*.resw`) |
 | `src/Doorman.Bridge` | Ponte stdio ↔ HTTP |

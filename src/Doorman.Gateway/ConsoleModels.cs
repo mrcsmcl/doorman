@@ -28,6 +28,12 @@ public sealed record ConsoleRequest
     /// <see cref="ConsoleService.MaxRowsCeiling"/>. Null: the setting.
     /// </summary>
     public int? MaxRows { get; init; }
+
+    /// <summary>
+    /// Manual mode: a write opens the manual transaction instead of committing. With one open on the connection, everything
+    /// runs in it whatever this says.
+    /// </summary>
+    public bool Manual { get; init; }
 }
 
 /// <summary>The outcome of one Console execution, as the page shows it.</summary>
@@ -63,6 +69,11 @@ public sealed record ConsoleResult
 
     /// <summary>Rows per result set this execution read at most (the setting or the request's override).</summary>
     public int MaxRows { get; init; }
+
+    /// <summary>It ran in the manual transaction (or failed there): what it changed is pending, not committed.</summary>
+    public bool InTransaction { get; init; }
+
+    public ConsoleTransactionNote Transaction { get; init; }
 
     public bool IsSuccess => Outcome == RequestOutcome.Executed;
 }

@@ -9,7 +9,7 @@ public enum DatabaseKind
     /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
     PostgreSql,
 
-    /// <summary>Not available yet: no provider is registered, so screens do not offer it.</summary>
+    /// <summary>MySQL and MariaDB.</summary>
     MySql,
 }
 
@@ -24,7 +24,7 @@ public enum SensitiveValueKind
     Phone = 8,
 }
 
-/// <summary>What to do when the row estimate of a statement is above the limit or cannot be obtained.</summary>
+/// <summary>What to do when the row estimate of a read cannot be obtained. Above the limit always asks for approval.</summary>
 public enum EstimateFailureAction
 {
     /// <summary>Run the statement anyway.</summary>
@@ -81,10 +81,10 @@ public sealed record ConnectionRules
     /// <summary>Kinds of values masked by their content, in any column.</summary>
     public SensitiveValueKind MaskedValueKinds { get; init; } = SensitiveValueKind.None;
 
-    /// <summary>Statements estimated to touch more rows than this are held back. Null turns the limit off.</summary>
+    /// <summary>Reads estimated to return more rows than this always wait for approval. Null turns the limit off.</summary>
     public long? MaxEstimatedRows { get; init; }
 
-    /// <summary>What to do when the estimate is above <see cref="MaxEstimatedRows"/> or fails.</summary>
+    /// <summary>What to do when <see cref="MaxEstimatedRows"/> is set and the estimate fails. Not used above the limit.</summary>
     public EstimateFailureAction EstimateFailureAction { get; init; } = EstimateFailureAction.Run;
 
     public static ConnectionRules DefaultsFor(EnvironmentKind environment) =>
@@ -163,6 +163,17 @@ public sealed record ConnectionProfile
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public DateTimeOffset UpdatedAt { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
+    /// Whether the AI assistant may be used with this connection. Null means the environment's default; read it with
+    /// <see cref="AllowsAssistant"/>.
+    /// </summary>
+    public bool? AssistantAllowed { get; init; }
+
+    /// <summary>The owner's choice, or the default of the environment: on for development only.</summary>
+    public bool AllowsAssistant() => AssistantAllowed ?? AssistantDefaultFor(Environment);
+
+    public static bool AssistantDefaultFor(EnvironmentKind environment) => environment == EnvironmentKind.Development;
 
     public bool IsActiveAt(DateTimeOffset now) => IsEnabled && (EnabledUntil is null || EnabledUntil > now);
 }

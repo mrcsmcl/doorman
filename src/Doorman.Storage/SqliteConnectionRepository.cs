@@ -13,22 +13,24 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
     private const string ColumnList =
         "id, name, description, kind, environment, data_source, database, username, use_windows_auth, " +
         "encrypted_password, is_enabled, enabled_until, last_used_at, rules_json, permissions_json, " +
-        "created_at, updated_at, ai_instructions, use_wallet, tns_alias, write_username, write_password, extra_options";
+        "created_at, updated_at, ai_instructions, use_wallet, tns_alias, write_username, write_password, extra_options, " +
+        "assistant_allowed";
 
     private const string UpsertSql = """
         INSERT INTO connections (id, name, description, kind, environment, data_source, database, username,
             use_windows_auth, encrypted_password, is_enabled, enabled_until, last_used_at, rules_json,
             permissions_json, created_at, updated_at, ai_instructions, use_wallet, tns_alias, write_username,
-            write_password, extra_options)
+            write_password, extra_options, assistant_allowed)
         VALUES (@id, @name, @description, @kind, @environment, @dataSource, @database, @username,
             @useWindowsAuthentication, @encryptedPassword, @isEnabled, @enabledUntil, @lastUsedAt, @rulesJson,
             @permissionsJson, @createdAt, @updatedAt, @aiInstructions, @useWallet, @tnsAlias, @writeUsername,
-            @writePassword, @extraOptions)
+            @writePassword, @extraOptions, @assistantAllowed)
         ON CONFLICT(id) DO UPDATE SET
             tns_alias = excluded.tns_alias,
             write_username = excluded.write_username,
             write_password = excluded.write_password,
             extra_options = excluded.extra_options,
+            assistant_allowed = excluded.assistant_allowed,
             ai_instructions = excluded.ai_instructions,
             use_wallet = excluded.use_wallet,
             name = excluded.name,
@@ -137,7 +139,8 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
                 .WithParameter("@tnsAlias", profile.TnsAlias)
                 .WithParameter("@writeUsername", profile.WriteUsername)
                 .WithParameter("@writePassword", profile.EncryptedWritePassword)
-                .WithParameter("@extraOptions", profile.ExtraOptions);
+                .WithParameter("@extraOptions", profile.ExtraOptions)
+                .WithParameter("@assistantAllowed", profile.AssistantAllowed is { } allowed ? SqliteValues.FormatBool(allowed) : null);
 
             try
             {
@@ -230,5 +233,6 @@ public sealed class SqliteConnectionRepository : IConnectionRepository
         WriteUsername = reader.GetStringOrNull(20),
         EncryptedWritePassword = reader.GetBytesOrNull(21),
         ExtraOptions = reader.GetString(22),
+        AssistantAllowed = reader.GetInt64OrNull(23) is { } allowed ? allowed != 0 : null,
     };
 }

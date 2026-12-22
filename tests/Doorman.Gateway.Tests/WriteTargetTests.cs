@@ -49,6 +49,8 @@ public sealed class WriteTargetTests
     [Theory]
     [InlineData("IF 1 = 1 INSERT SECRET VALUES (1)", DatabaseKind.SqlServer)]
     [InlineData("WITH SECRET AS (SELECT * FROM OUTRA) DELETE FROM SECRET", DatabaseKind.PostgreSql)]
+    [InlineData("DELETE x FROM OUTRA JOIN `secret` x ON 1", DatabaseKind.MySql)]
+    [InlineData("INSERT INTO OUTRA WITH secret AS (SELECT * FROM secret) SELECT * FROM secret", DatabaseKind.MySql)]
     public async Task Blocked_write_target_in_a_batch_or_named_like_a_cte_is_refused(string sql, DatabaseKind dialect)
     {
         var fx = new GatewayFixture();

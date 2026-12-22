@@ -26,7 +26,13 @@ public sealed class HistoryEntryItemViewModel
             ? Loc.Format("History", "RowsCount", rows.ToString("N0", Formatting.Culture))
             : Formatting.Dash;
         AffectedText = entry.AffectedRows is { } affected ? affected.ToString("N0", Formatting.Culture) : Formatting.Dash;
-        ReasonDetailText = entry.ReasonDetail ?? Formatting.Dash;
+        ReasonDetailText = Formatting.ReasonDetail(entry) ?? Formatting.Dash;
+        IsAssistant = entry.Assistant is not null;
+        ProviderText = entry.Assistant is { } usage ? Loc.Enum(usage.Provider) : Formatting.Dash;
+        ModelText = entry.Assistant?.Model ?? Formatting.Dash;
+        SentText = Characters(entry.Assistant?.InputChars);
+        ReceivedText = Characters(entry.Assistant?.OutputChars);
+        CostText = Formatting.Cost(entry.Assistant?.EstimatedCostUsd);
     }
 
     public HistoryEntry Entry { get; }
@@ -61,4 +67,20 @@ public sealed class HistoryEntryItemViewModel
     public string AffectedText { get; }
 
     public string ReasonDetailText { get; }
+
+    /// <summary>True for a call to the AI assistant, which has the fields below.</summary>
+    public bool IsAssistant { get; }
+
+    public string ProviderText { get; }
+
+    public string ModelText { get; }
+
+    public string SentText { get; }
+
+    public string ReceivedText { get; }
+
+    public string CostText { get; }
+
+    private static string Characters(int? count) =>
+        count is { } value ? Loc.Format("History", "CharactersCount", value.ToString("N0", Formatting.Culture)) : Formatting.Dash;
 }

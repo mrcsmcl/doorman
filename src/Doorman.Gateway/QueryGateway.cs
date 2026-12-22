@@ -157,7 +157,7 @@ public sealed partial class QueryGateway : IQueryGateway
                 return Fail<TableDescription>(trace, denial ?? InternalFailure());
             }
 
-            var preCheck = ObjectRules.Check(profile.Rules, table);
+            var preCheck = ObjectRules.CheckBeforeLookup(profile.Rules, table);
             if (preCheck is not null)
             {
                 return Fail<TableDescription>(trace, BlockedObjectDenial(profile.Name, table, preCheck.Value, table));
@@ -457,7 +457,7 @@ public sealed partial class QueryGateway : IQueryGateway
                 var reason = ObjectRules.Check(profile.Rules, objectName);
                 if (reason is not null)
                 {
-                    return BlockedObjectDenial(profile.Name, objectName, reason.Value, objectName);
+                    return BlockedNameDenial(profile, objectName, reason.Value);
                 }
             }
         }
@@ -485,7 +485,7 @@ public sealed partial class QueryGateway : IQueryGateway
     /// <summary>
     /// Steps 12 and 13 of execute_sql. Without approval: run. With approval: normally ask first and run after;
     /// with a write preview (see <see cref="UsesPreview"/>): run in an open transaction, ask with the affected rows,
-    /// then commit or roll back.
+    /// then commit or roll back. A waived approval waives the row limit of reads as well, since all it could do is ask.
     /// </summary>
     private async Task<(ExecutionResult? Value, Denial? Failure)> ApproveAndExecuteAsync(
         RequestTrace trace,
@@ -505,7 +505,8 @@ public sealed partial class QueryGateway : IQueryGateway
                     trace, client, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
             }
 
-            var denial = await RequestApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+            var denial = await RequestApprovalAsync(
+                trace, client, profile, analysis, cancellationToken, parameters).ConfigureAwait(false);
             if (denial is not null)
             {
                 return (default, denial);
@@ -515,9 +516,11 @@ public sealed partial class QueryGateway : IQueryGateway
         return await ExecuteAsync(trace, profile, analysis, maxRows, cancellationToken, parameters).ConfigureAwait(false);
     }
 
+    /// <summary>Execute counts as a read too: a SELECT that calls code has that kind, and a procedure may return rows.</summary>
     private static bool NeedsApproval(ConnectionProfile profile, SqlAnalysis analysis) =>
         analysis.RequiredPermissions.Any(permission => profile.Permissions.Get(permission).RequiresApproval)
-        || (profile.Rules.RequireApprovalForReads && analysis.Statements.Any(statement => statement.Kind == StatementKind.Select));
+        || (profile.Rules.RequireApprovalForReads
+            && analysis.Statements.Any(statement => statement.Kind is StatementKind.Select or StatementKind.Execute));
 
     /// <summary>
     /// The preview applies only when approval is needed, the connection opted in and every statement is
@@ -531,20 +534,35 @@ public sealed partial class QueryGateway : IQueryGateway
             statement.Kind is StatementKind.Insert or StatementKind.Update or StatementKind.Delete or StatementKind.Merge)
         && NeedsApproval(profile, analysis);
 
-    /// <summary>Step 12: approval when a required permission asks for it or when reads need approval.</summary>
+    /// <summary>
+    /// Step 12: approval when a required permission asks for it, when reads need approval or when the row estimate of
+    /// a read-only request requires it (<see cref="CheckEstimateAsync"/>).
+    /// The estimate comes first, so there is a single question and it shows the estimate.
+    /// </summary>
     private async Task<Denial?> RequestApprovalAsync(
         RequestTrace trace,
         ClientContext client,
         ConnectionProfile profile,
         SqlAnalysis analysis,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, object?>? parameters = null)
     {
-        if (!NeedsApproval(profile, analysis))
+        var (estimateRequiresApproval, failure) = await CheckEstimateAsync(
+            trace, profile, analysis, parameters, cancellationToken).ConfigureAwait(false);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var needsApproval = NeedsApproval(profile, analysis);
+        if (!estimateRequiresApproval && !needsApproval)
         {
             return null;
         }
 
-        var decision = await AskApprovalAsync(trace, client, profile, analysis, cancellationToken).ConfigureAwait(false);
+        var onlyEstimateFailed = !needsApproval && trace.EstimatedRows is null;
+        var decision = await AskApprovalAsync(
+            trace, client, profile, analysis, onlyEstimateFailed, cancellationToken).ConfigureAwait(false);
         return decision switch
         {
             ApprovalDecision.Approved => null,
@@ -564,9 +582,13 @@ public sealed partial class QueryGateway : IQueryGateway
         ClientContext client,
         ConnectionProfile profile,
         SqlAnalysis analysis,
+        bool estimateFailed,
         CancellationToken cancellationToken)
     {
-        var request = NewApprovalRequest(trace, client, profile, analysis, previewAffectedRows: null);
+        var request = NewApprovalRequest(trace, client, profile, analysis, previewAffectedRows: null) with
+        {
+            EstimateFailed = estimateFailed,
+        };
         return ApprovedByGrant(trace, request)
             ? Task.FromResult(ApprovalDecision.Approved)
             : _approvals.RequestAsync(request, cancellationToken);
@@ -594,6 +616,7 @@ public sealed partial class QueryGateway : IQueryGateway
             Sql = trace.Sql ?? string.Empty,
             Statements = analysis.Statements,
             PreviewAffectedRows = previewAffectedRows,
+            EstimatedRows = trace.EstimatedRows,
         };
     }
 
@@ -617,6 +640,12 @@ public sealed partial class QueryGateway : IQueryGateway
         reason == BlockReason.SchemaNotAllowed
             ? new Denial(RequestOutcome.Blocked, reason, GatewayMessages.SchemaNotAllowed(connection, objectName), detail)
             : new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableBlocked(connection, objectName), detail);
+
+    /// <summary>The denial for a name of a statement. One blocked only because a part is missing says which part to write.</summary>
+    private static Denial BlockedNameDenial(ConnectionProfile profile, string objectName, BlockReason reason) =>
+        reason == BlockReason.TableBlocked && ObjectRules.CheckBeforeLookup(profile.Rules, objectName) is null
+            ? new Denial(RequestOutcome.Blocked, reason, GatewayMessages.TableMayBeBlocked(profile.Name, objectName), objectName)
+            : BlockedObjectDenial(profile.Name, objectName, reason, objectName);
 
     private string? DecryptPassword(ConnectionProfile profile) =>
         profile.UseWallet || profile.EncryptedPassword is null ? null : _vault.Decrypt(profile.EncryptedPassword);

@@ -3,6 +3,7 @@ using Doorman.App.Services;
 using Doorman.App.ViewModels;
 using Doorman.App.Views;
 using Doorman.Core;
+using Doorman.Gateway;
 using Microsoft.UI;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Windowing;
@@ -227,17 +228,28 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>With "close to tray" on, the close button only hides the window. Otherwise it quits (same as "Sair").</summary>
+    /// <summary>
+    /// With "close to tray" on, the close button only hides the window, after asking about a transaction open in the Console
+    /// (it would keep its locks out of sight). Otherwise it quits (same as "Sair").
+    /// </summary>
     private void OnAppWindowClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
         args.Cancel = true;
         if (_settings.Load().CloseToTray)
         {
-            sender.Hide();
+            _ = HideAsync(sender);
         }
         else
         {
             _ = App.Current.ShutdownAsync();
+        }
+    }
+
+    private static async Task HideAsync(AppWindow window)
+    {
+        if (await App.Current.Services.Get<ConsoleService>().LeaveAsync(ConsoleTransactionCause.AppClose))
+        {
+            window.Hide();
         }
     }
 }

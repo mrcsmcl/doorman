@@ -36,25 +36,54 @@ internal sealed class SqlSyntaxException(string message) : Exception(message);
 /// <summary>
 /// Hand-written tokenizer for Oracle, SQL Server and PostgreSQL. Comments and whitespace are skipped. PostgreSQL
 /// follows the server's lexer: nested block comments, line comments that end at CR or LF, E'' strings with
-/// backslash escapes, dollar-quoted strings ($$...$$, $tag$...$tag$) and $n parameters.
+/// backslash escapes, dollar-quoted strings ($$...$$, $tag$...$tag$) and $n parameters. SQL Server also nests block
+/// comments and ends a line comment at CR. A place where the server may split the text in another way is refused:
+/// a comment or a word read differently here would hide the tables after it. MySQL has its own tokenizer.
 /// </summary>
 internal static class SqlTokenizer
 {
+    /// <summary>Deepest parentheses accepted: the readers above are recursive, and a stack overflow cannot be caught.</summary>
+    internal const int MaxDepth = 500;
+
     /// <summary>Splits the SQL into tokens. Throws <see cref="SqlSyntaxException"/> for unterminated text.</summary>
     public static List<Token> Tokenize(string sql, DatabaseKind dialect)
     {
+        if (dialect == DatabaseKind.MySql)
+        {
+            return MySqlTokenizer.Tokenize(sql);
+        }
+
         var tokens = new List<Token>();
         int depth = 0;
         int i = 0;
+        Scan(sql, dialect, tokens, ref i, ref depth);
+        if (depth != 0)
+        {
+            throw new SqlSyntaxException("Unbalanced parentheses.");
+        }
+
+        return tokens;
+    }
+
+    /// <summary>
+    /// Adds the tokens from <paramref name="i"/> on. When it throws, <paramref name="i"/> is the start of what could not be
+    /// read and <paramref name="tokens"/> holds everything before it, so a tolerant reader can go on from there.
+    /// </summary>
+    internal static void Scan(string sql, DatabaseKind dialect, List<Token> tokens, ref int i, ref int depth)
+    {
+        if (dialect == DatabaseKind.MySql)
+        {
+            MySqlTokenizer.Scan(sql, tokens, ref i, ref depth);
+            return;
+        }
+
         int n = sql.Length;
 
         while (i < n)
         {
             char c = sql[i];
 
-            // PostgreSQL separates tokens only with ASCII blanks: any other character above 0x7F, a non-breaking
-            // space included, is part of an identifier there.
-            if (dialect == DatabaseKind.PostgreSql ? c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v' : char.IsWhiteSpace(c))
+            if (IsBlank(c, dialect))
             {
                 i++;
                 continue;
@@ -62,13 +91,19 @@ internal static class SqlTokenizer
 
             if (c == '-' && i + 1 < n && sql[i + 1] == '-')
             {
-                // PostgreSQL ends a line comment at CR as well as at LF.
-                int eol = dialect == DatabaseKind.PostgreSql ? sql.IndexOfAny(['\n', '\r'], i) : sql.IndexOf('\n', i);
+                // PostgreSQL and SQL Server end a line comment at CR as well as at LF. Oracle is not known to, so a CR
+                // alone inside a comment is refused there: what follows it could be code.
+                int eol = sql.IndexOfAny(['\n', '\r'], i);
+                if (dialect == DatabaseKind.Oracle && eol >= 0 && eol + 1 < n && sql[eol] == '\r' && sql[eol + 1] != '\n')
+                {
+                    throw new SqlSyntaxException("A line comment has a carriage return without a line feed.");
+                }
+
                 i = eol < 0 ? n : eol + 1;
                 continue;
             }
 
-            if (c == '/' && i + 1 < n && sql[i + 1] == '*' && dialect == DatabaseKind.PostgreSql)
+            if (c == '/' && i + 1 < n && sql[i + 1] == '*' && dialect is DatabaseKind.PostgreSql or DatabaseKind.SqlServer)
             {
                 i = SkipNestedComment(sql, i);
                 continue;
@@ -118,11 +153,7 @@ internal static class SqlTokenizer
 
             if (char.IsAsciiDigit(c))
             {
-                while (i < n && (char.IsAsciiDigit(sql[i]) || sql[i] == '.'))
-                {
-                    i++;
-                }
-
+                i = ScanNumber(sql, i, dialect);
                 tokens.Add(Make(TokenKind.Number, sql, start, i, depth));
                 continue;
             }
@@ -167,8 +198,15 @@ internal static class SqlTokenizer
                     }
                 }
 
+                if (dialect == DatabaseKind.PostgreSql && j == i + 1 && c is 'U' or 'u'
+                    && j + 1 < n && sql[j] == '&' && sql[j + 1] == '"')
+                {
+                    // U&"s\0065cret": the escapes would have to be decoded to know the name.
+                    throw new SqlSyntaxException("Identifiers with Unicode escapes (U&\"...\") are not supported.");
+                }
+
                 i = j;
-                tokens.Add(Make(TokenKind.Word, sql, start, j, depth, asciiUpper: dialect == DatabaseKind.PostgreSql));
+                tokens.Add(Make(TokenKind.Word, sql, start, j, depth));
                 continue;
             }
 
@@ -182,7 +220,11 @@ internal static class SqlTokenizer
             if (c == '(')
             {
                 tokens.Add(Make(TokenKind.Punctuation, sql, i, i + 1, depth));
-                depth++;
+                if (++depth > MaxDepth)
+                {
+                    throw new SqlSyntaxException("Too many nested parentheses.");
+                }
+
                 i++;
                 continue;
             }
@@ -200,16 +242,14 @@ internal static class SqlTokenizer
                 continue;
             }
 
+            if (dialect != DatabaseKind.PostgreSql && (c < ' ' || c >= '\x7F'))
+            {
+                throw new SqlSyntaxException("Unexpected character in the SQL.");
+            }
+
             tokens.Add(Make(TokenKind.Punctuation, sql, i, i + 1, depth));
             i++;
         }
-
-        if (depth != 0)
-        {
-            throw new SqlSyntaxException("Unbalanced parentheses.");
-        }
-
-        return tokens;
     }
 
     /// <summary>
@@ -281,7 +321,86 @@ internal static class SqlTokenizer
     }
 
     /// <summary>
-    /// Skips a PostgreSQL block comment that starts at <paramref name="start"/>. PostgreSQL nests them, so
+    /// Characters that separate tokens. PostgreSQL: only ASCII blanks (any character above 0x7F, a non-breaking space
+    /// included, is part of an identifier there). SQL Server: also control characters and the zero-width space.
+    /// </summary>
+    private static bool IsBlank(char c, DatabaseKind dialect) => dialect switch
+    {
+        DatabaseKind.PostgreSql => c is ' ' or '\t' or '\n' or '\r' or '\f' or '\v',
+        DatabaseKind.SqlServer => char.IsWhiteSpace(c) || c is (> '\0' and < ' ') or '\u200B',
+        _ => char.IsWhiteSpace(c),
+    };
+
+    /// <summary>
+    /// Scans a number the way the server does, because it may end right where a word starts: SQL Server reads "0x1JOIN"
+    /// as 0x1 JOIN and "1eFROM" as 1e FROM. Oracle and PostgreSQL are not as clear (it changes with the version), so a
+    /// word glued to a number there is accepted only when its first letter cannot belong to the number.
+    /// </summary>
+    private static int ScanNumber(string sql, int start, DatabaseKind dialect)
+    {
+        int n = sql.Length;
+        bool postgres = dialect == DatabaseKind.PostgreSql;
+        bool certain = true;
+        int i = start;
+        if (sql[i] == '0' && i + 1 < n && dialect != DatabaseKind.Oracle
+            && (sql[i + 1] is 'x' or 'X' || (postgres && sql[i + 1] is 'o' or 'O' or 'b' or 'B')))
+        {
+            i += 2;
+            while (i < n && (char.IsAsciiHexDigit(sql[i]) || (postgres && sql[i] == '_')))
+            {
+                i++;
+            }
+
+            certain = false;
+        }
+        else
+        {
+            i = SkipDigits(sql, i, postgres);
+            if (i < n && sql[i] == '.' && !(i + 1 < n && sql[i + 1] == '.'))
+            {
+                i = SkipDigits(sql, i + 1, postgres); // not the ".." of a PL/SQL range
+            }
+
+            if (i < n && sql[i] is 'e' or 'E')
+            {
+                i++;
+                if (i + 1 < n && sql[i] is '+' or '-' && char.IsAsciiDigit(sql[i + 1]))
+                {
+                    i++;
+                }
+
+                i = SkipDigits(sql, i, postgres);
+                certain = false;
+            }
+
+            if (dialect == DatabaseKind.Oracle && i < n && sql[i] is 'f' or 'F' or 'd' or 'D')
+            {
+                i++;
+                certain = false;
+            }
+        }
+
+        if (dialect != DatabaseKind.SqlServer && i < n && IsWordChar(sql[i], dialect) && (!certain || sql[i] == '_'))
+        {
+            throw new SqlSyntaxException("Separate the number from the word after it.");
+        }
+
+        return i;
+    }
+
+    private static int SkipDigits(string sql, int i, bool underscores)
+    {
+        while (i < sql.Length && (char.IsAsciiDigit(sql[i])
+            || (underscores && sql[i] == '_' && i + 1 < sql.Length && char.IsAsciiDigit(sql[i + 1]))))
+        {
+            i++;
+        }
+
+        return i;
+    }
+
+    /// <summary>
+    /// Skips a PostgreSQL or SQL Server block comment that starts at <paramref name="start"/>. They nest, so
     /// "/* /* */ */" is one comment. Returns the index just after it.
     /// </summary>
     private static int SkipNestedComment(string sql, int start)
@@ -444,28 +563,30 @@ internal static class SqlTokenizer
 
     /// <summary>
     /// PostgreSQL identifiers are letters, digits, '_' and '$', and every non-ASCII character counts as a letter;
-    /// '#' and '@' are operators there.
+    /// '#' and '@' are operators there. SQL Server takes '@' inside a name, and combining marks and format characters
+    /// that .NET does not call letters: every non-ASCII character that is not a blank counts as a letter.
     /// </summary>
-    private static bool IsWordStart(char c, DatabaseKind dialect) => dialect == DatabaseKind.PostgreSql
-        ? char.IsLetter(c) || c == '_' || c > '\x7F'
-        : char.IsLetter(c) || c == '_' || c == '#' || (dialect == DatabaseKind.SqlServer && c == '@');
+    private static bool IsWordStart(char c, DatabaseKind dialect) => dialect switch
+    {
+        DatabaseKind.PostgreSql => char.IsLetter(c) || c == '_' || c > '\x7F',
+        DatabaseKind.SqlServer => char.IsLetter(c) || c is '_' or '#' or '@' || (c > '\x7F' && !IsBlank(c, dialect)),
+        _ => char.IsLetter(c) || c is '_' or '#',
+    };
 
-    private static bool IsWordChar(char c, DatabaseKind dialect) => dialect == DatabaseKind.PostgreSql
-        ? char.IsLetterOrDigit(c) || c == '_' || c == '$' || c > '\x7F'
-        : char.IsLetterOrDigit(c) || c == '_' || c == '#' || c == '$';
+    private static bool IsWordChar(char c, DatabaseKind dialect) =>
+        IsWordStart(c, dialect) || char.IsLetterOrDigit(c) || c == '$';
 
-    /// <param name="asciiUpper">
-    /// Upper-case ASCII letters only. PostgreSQL keywords are ASCII, so a non-ASCII letter that upper-cases to
-    /// an ASCII one (U+017F upper-cases to 'S') must not turn an identifier into a keyword.
-    /// </param>
-    private static Token Make(TokenKind kind, string sql, int start, int end, int depth, bool asciiUpper = false)
+    /// <summary>
+    /// <see cref="Token.Upper"/> has only its ASCII letters upper-cased. Keywords are ASCII, so a non-ASCII letter that
+    /// upper-cases to an ASCII one (U+017F upper-cases to 'S') must not turn an identifier into a keyword.
+    /// </summary>
+    private static Token Make(TokenKind kind, string sql, int start, int end, int depth)
     {
         string value = sql.Substring(start, end - start);
-        string upper = kind != TokenKind.Word ? value : asciiUpper ? AsciiUpper(value) : value.ToUpperInvariant();
-        return new Token(kind, value, upper, start, end, depth);
+        return new Token(kind, value, kind == TokenKind.Word ? AsciiUpper(value) : value, start, end, depth);
     }
 
-    private static string AsciiUpper(string value) =>
+    internal static string AsciiUpper(string value) =>
         string.Create(value.Length, value, static (span, source) =>
         {
             for (int k = 0; k < source.Length; k++)

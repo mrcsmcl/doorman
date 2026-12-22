@@ -8,6 +8,14 @@
     xmlns:shared="using:Doorman.App.Views.Shared"
     Background="Transparent">
 
+  <local:PageHeader.Actions>
+    <Button
+        x:Uid="/SavedQueries/NewQuery"
+        Style="{StaticResource AccentButtonStyle}"
+        IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}"
+        Click="NewQuery_Click" />
+  </local:PageHeader.Actions>
+
   <Page.Resources>
     <DataTemplate x:Key="SavedQueryCardTemplate" x:DataType="vm:SavedQueryItemViewModel">
       <Border Style="{StaticResource CardBorderStyle}">
@@ -81,12 +89,12 @@
             <TextBlock
                 Text="{x:Bind ParametersText, Mode=OneWay}"
                 Style="{StaticResource CaptionTextBlockStyle}"
-                Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                 TextWrapping="Wrap" />
           </StackPanel>
 
           <!-- Controls -->
-          <Button Grid.Column="2" Padding="10,6" VerticalAlignment="Center">
+          <Button Grid.Column="2" x:Uid="/Connections/MoreButton" Padding="10,6" VerticalAlignment="Center">
             <FontIcon Glyph="&#xE712;" FontSize="14" />
             <Button.Flyout>
               <MenuFlyout>
@@ -134,15 +142,6 @@
             Severity="Informational"
             IsClosable="False"
             IsOpen="{x:Bind ViewModel.NoConnections, Mode=OneWay}" />
-
-        <Grid>
-          <Button
-              x:Uid="/SavedQueries/NewQuery"
-              HorizontalAlignment="Right"
-              Style="{StaticResource AccentButtonStyle}"
-              IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}"
-              Click="NewQuery_Click" />
-        </Grid>
 
         <!-- Empty state -->
         <StackPanel

@@ -46,9 +46,13 @@ public sealed class BackupServiceTests
             [client],
             [query],
             settings,
-            new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero));
+            new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero))
+        {
+            AssistantKey = new AssistantKey(AssistantProvider.OpenAiCompatible, "https://ia.example.com", "chave-do-assistente"),
+        };
 
-        var read = Service.Read(Service.Create(original, FilePassword), FilePassword);
+        var content = Service.Create(original, FilePassword);
+        var read = Service.Read(content, FilePassword);
 
         var item = Assert.Single(read.Connections);
         Assert.Equal("senha-leitura", item.Password);
@@ -59,6 +63,8 @@ public sealed class BackupServiceTests
         FormatSamples.AssertSurvives(query, Assert.Single(read.SavedQueries), Exclusions);
         FormatSamples.AssertSurvives(settings, read.Settings, Exclusions);
         Assert.Equal(original.CreatedAt, read.CreatedAt);
+        Assert.Equal(original.AssistantKey, read.AssistantKey);
+        Assert.DoesNotContain("chave-do-assistente", content);
     }
 
     [Fact]
@@ -200,22 +206,24 @@ public sealed class BackupServiceTests
         var twice = Backup([
             new ConnectionPackageItem(Profile("VENDAS_DEV"), null, null),
             new ConnectionPackageItem(Profile("vendas_dev"), null, null)]);
-        var mySql = Backup([new ConnectionPackageItem(Profile("MY") with { Kind = DatabaseKind.MySql }, null, null)]);
+        var unknown = Backup([new ConnectionPackageItem(Profile("X") with { Kind = (DatabaseKind)99 }, null, null)]);
 
         Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(twice, FilePassword), FilePassword));
-        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(mySql, FilePassword), FilePassword));
+        var error = Assert.Throws<InvalidDataException>(() => Service.Read(Service.Create(unknown, FilePassword), FilePassword));
         Assert.Contains("does not support yet", error.Message);
     }
 
-    [Fact]
-    public void PostgreSql_connections_round_trip()
+    [Theory]
+    [InlineData(DatabaseKind.PostgreSql)]
+    [InlineData(DatabaseKind.MySql)]
+    public void PostgreSql_and_MySql_connections_round_trip(DatabaseKind kind)
     {
-        var postgres = Profile("PG") with { Kind = DatabaseKind.PostgreSql, DataSource = "db.local:5432", Database = "sales" };
+        var saved = Profile("PG") with { Kind = kind, DataSource = "db.local:5432", Database = "sales" };
 
-        var read = Service.Read(Service.Create(Backup([new ConnectionPackageItem(postgres, null, null)]), FilePassword), FilePassword);
+        var read = Service.Read(Service.Create(Backup([new ConnectionPackageItem(saved, null, null)]), FilePassword), FilePassword);
 
         var profile = Assert.Single(read.Connections).Profile;
-        Assert.Equal(DatabaseKind.PostgreSql, profile.Kind);
+        Assert.Equal(kind, profile.Kind);
         Assert.Equal("sales", profile.Database);
     }
 
@@ -313,7 +321,7 @@ internal static class FormatSamples
 
         if (type == typeof(bool))
         {
-            return !(bool)current!;
+            return current is not true;
         }
 
         if (type == typeof(int))

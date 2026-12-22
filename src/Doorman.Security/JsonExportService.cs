@@ -212,6 +212,7 @@ public sealed class JsonExportService : IJsonExportService
             WriteUsername = profile.WriteUsername,
             UseWindowsAuthentication = profile.UseWindowsAuthentication,
             UseWallet = profile.UseWallet,
+            AssistantAllowed = profile.AssistantAllowed,
             Rules = ConnectionPackageService.ToRulesDto(profile.Rules),
             Permissions = ConnectionPackageService.ToPermissionsDto(profile.Permissions),
             SavedQueries = queries.OrderBy(query => query.Name, StringComparer.OrdinalIgnoreCase)
@@ -270,6 +271,13 @@ public sealed class JsonExportService : IJsonExportService
         Language = settings.Language.ToString(),
         ConsoleMaxRows = settings.ConsoleMaxRows,
         ConsoleTimeoutSeconds = settings.ConsoleTimeoutSeconds,
+        AssistantEnabled = settings.AssistantEnabled,
+        AssistantProvider = settings.AssistantProvider.ToString(),
+        AssistantAddress = settings.AssistantAddress,
+        AssistantModel = settings.AssistantModel,
+        AssistantFastModel = settings.AssistantFastModel,
+        AssistantDailyLimit = settings.AssistantDailyLimit,
+        AssistantSendSamples = settings.AssistantSendSamples,
     };
 
     /// <summary>The same entry in the ".doorman" shape, so both imports share one validation.</summary>
@@ -288,6 +296,7 @@ public sealed class JsonExportService : IJsonExportService
         TnsAlias = dto.TnsAlias,
         ExtraOptions = dto.ExtraOptions,
         WriteUsername = dto.WriteUsername,
+        AssistantAllowed = dto.AssistantAllowed,
         Rules = dto.Rules,
         Permissions = dto.Permissions,
     };
@@ -424,6 +433,13 @@ public sealed class JsonExportService : IJsonExportService
             Language = EnumOrDefault(dto.Language, defaults.Language),
             ConsoleMaxRows = dto.ConsoleMaxRows is int rows and > 0 ? rows : defaults.ConsoleMaxRows,
             ConsoleTimeoutSeconds = dto.ConsoleTimeoutSeconds is int seconds and > 0 ? seconds : defaults.ConsoleTimeoutSeconds,
+            AssistantEnabled = dto.AssistantEnabled ?? defaults.AssistantEnabled,
+            AssistantProvider = EnumOrDefault(dto.AssistantProvider, defaults.AssistantProvider),
+            AssistantAddress = dto.AssistantAddress ?? defaults.AssistantAddress,
+            AssistantModel = dto.AssistantModel ?? defaults.AssistantModel,
+            AssistantFastModel = dto.AssistantFastModel ?? defaults.AssistantFastModel,
+            AssistantDailyLimit = dto.AssistantDailyLimit is int calls and > 0 ? calls : defaults.AssistantDailyLimit,
+            AssistantSendSamples = dto.AssistantSendSamples ?? defaults.AssistantSendSamples,
         };
     }
 

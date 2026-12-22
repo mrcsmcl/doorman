@@ -101,6 +101,26 @@ public sealed record AppSettings
 
     /// <summary>Statement timeout, in seconds, in the SQL Console.</summary>
     public int ConsoleTimeoutSeconds { get; init; } = 60;
+
+    /// <summary>The AI assistant. Off by default. Its key is not here: see <see cref="IAssistantStore"/>.</summary>
+    public bool AssistantEnabled { get; init; }
+
+    public AssistantProvider AssistantProvider { get; init; } = AssistantProvider.Anthropic;
+
+    /// <summary>Base address of the provider. Empty means the provider's own.</summary>
+    public string AssistantAddress { get; init; } = "";
+
+    /// <summary>Model that reviews, generates, fixes and explains.</summary>
+    public string AssistantModel { get; init; } = "claude-sonnet-5-5";
+
+    /// <summary>Model of the inline suggestions.</summary>
+    public string AssistantFastModel { get; init; } = "claude-haiku-5-5";
+
+    /// <summary>Calls allowed per local day.</summary>
+    public int AssistantDailyLimit { get; init; } = 200;
+
+    /// <summary>Allows a masked sample of the results to go with the SQL.</summary>
+    public bool AssistantSendSamples { get; init; }
 }
 
 public interface ISettingsStore

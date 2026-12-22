@@ -28,6 +28,14 @@
   (transações manuais, autocomplete, assistente de IA).
 - Correções continuam entrando na 0.3.
 
+## Escopo da 0.4.0 (decisão de 22/12)
+
+- **Entram**: 3.13 (trava de custo), 3.15 (MySQL), 4.3 (transações manuais), 4.4 (autocomplete), a correção das
+  tabelas bloqueadas e a melhoria visual das telas.
+- **Ficam para depois**: 3.16 (inglês), 4.6 e 4.7 (assistente no editor, na branch `feature/assistente-console`) e
+  as atualizações do Dependabot. A 4.5 (configuração do assistente) está no código, com as telas escondidas
+  (`Visibility="Collapsed"` em `SettingsPage.xaml` e `ConnectionEditorPage.xaml`) até a 4.6 entrar.
+
 ## Pendente de decisão do dono
 
 - **winget** (fase 3.17): identificador do pacote; a primeira PR no repositório de manifestos e o token são do dono.
@@ -490,12 +498,14 @@ Commit: `Amostra das linhas na prévia da aprovação`.
 
 ## 3.13 — Trava de custo
 
-- Permissões → **Pedir aprovação acima de N linhas estimadas** (desligado por padrão). Vale para leituras
-  (`run_query` e consultas salvas).
+- Permissões → **Pedir aprovação acima de N linhas estimadas** (desligado por padrão). Vale para pedidos de
+  IA só de leitura (`run_query`, `execute_sql` e consultas salvas); lote com gravação segue como antes.
 - Usar **linhas estimadas**, não custo (as unidades de custo mudam entre bancos). Oracle: cardinalidade da
   linha 0 do plano (mesma mecânica do `explain_query`, com rollback); SQL Server: `SHOWPLAN_XML`.
 - Se a estimativa falhar (sem permissão, por exemplo): **Rodar mesmo assim** (padrão) ou **Pedir aprovação**.
-  O histórico guarda a estimativa; a aprovação mostra "Estimativa: N linhas".
+  Acima do limite sempre pergunta. O histórico guarda a estimativa; a aprovação mostra "Estimativa: N linhas" ou, quando
+  pergunta só por isso, que a estimativa falhou (`ApprovalRequest.EstimateFailed`).
+- Consulta salva com parâmetros no PostgreSQL fica sem estimativa e segue a regra de falha.
 
 **Testes**: gateway com estimativas falsas (abaixo, acima, falha em cada modo); LocalDB para o `SHOWPLAN_XML`.
 

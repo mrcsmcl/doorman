@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Doorman.App/Doorman.App.csproj" />
+    <Project Path="src/Doorman.Assistant/Doorman.Assistant.csproj" />
     <Project Path="src/Doorman.Bridge/Doorman.Bridge.csproj" />
     <Project Path="src/Doorman.ClientConfig/Doorman.ClientConfig.csproj" />
     <Project Path="src/Doorman.Core/Doorman.Core.csproj" />
@@ -13,6 +14,7 @@
     <Project Path="src/Doorman.Updates/Doorman.Updates.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Doorman.Assistant.Tests/Doorman.Assistant.Tests.csproj" />
     <Project Path="tests/Doorman.Bridge.Tests/Doorman.Bridge.Tests.csproj" />
     <Project Path="tests/Doorman.ClientConfig.Tests/Doorman.ClientConfig.Tests.csproj" />
     <Project Path="tests/Doorman.Gateway.Tests/Doorman.Gateway.Tests.csproj" />

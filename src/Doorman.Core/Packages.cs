@@ -45,7 +45,11 @@ public sealed record FullBackup(
     IReadOnlyList<AiClient> Clients,
     IReadOnlyList<SavedQuery> SavedQueries,
     AppSettings Settings,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt)
+{
+    /// <summary>Key of the AI assistant. Goes only into the encrypted full backup, never into the JSON export.</summary>
+    public AssistantKey? AssistantKey { get; init; }
+}
 
 /// <summary>Writes and reads the full backup file, protected by a password chosen for the file.</summary>
 public interface IBackupService

@@ -24,14 +24,14 @@
       <RowDefinition Height="*" />
     </Grid.RowDefinitions>
 
-    <!-- Connection picker: name, engine and environment badge -->
+    <!-- Connection picker: name, engine and environment badge; beside it, how long the manual transaction has been open -->
     <StackPanel Orientation="Horizontal" Spacing="12">
       <ComboBox
           x:Uid="/Console/ConnectionPicker"
           MinWidth="320"
           ItemsSource="{x:Bind ViewModel.Connections}"
           SelectedItem="{x:Bind ViewModel.SelectedConnection, Mode=TwoWay}"
-          IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}">
+          IsEnabled="{x:Bind ViewModel.CanSwitchConnection, Mode=OneWay}">
         <ComboBox.ItemTemplate>
           <DataTemplate x:DataType="vm:ConsoleConnectionItem">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -57,26 +57,38 @@
           Margin="0,0,0,6"
           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
           Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.NoConnections), Mode=OneWay}" />
+      <TextBlock
+          Text="{x:Bind ViewModel.TransactionText, Mode=OneWay}"
+          VerticalAlignment="Bottom"
+          Margin="0,0,0,6"
+          Style="{StaticResource BodyStrongTextBlockStyle}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.HasTransaction), Mode=OneWay}" />
     </StackPanel>
 
-    <!-- Production: writes ask before running -->
-    <InfoBar
-        x:Uid="/Console/ProductionBanner"
-        Grid.Row="1"
-        Severity="Error"
-        IsClosable="False"
-        IsOpen="{x:Bind ViewModel.IsProduction, Mode=OneWay}" />
+    <!-- Production: writes ask before running. Long transaction: it may be holding locks. -->
+    <StackPanel Grid.Row="1" Spacing="8">
+      <InfoBar
+          x:Uid="/Console/ProductionBanner"
+          Severity="Error"
+          IsClosable="False"
+          IsOpen="{x:Bind ViewModel.IsProduction, Mode=OneWay}" />
+      <InfoBar
+          x:Uid="/Console/LongTransactionBanner"
+          Severity="Warning"
+          IsClosable="False"
+          IsOpen="{x:Bind ViewModel.IsTransactionLong, Mode=OneWay}" />
+    </StackPanel>
 
-    <!-- Files, run and tools. The editor's own shortcuts (F5, Ctrl+Enter, Ctrl+S, Shift+Alt+F) do the same. -->
+    <!-- Files, run, transaction and tools. Files and plan are the first to overflow. The editor's own shortcuts (F5, Ctrl+Enter, Ctrl+S, Shift+Alt+F) do the same. -->
     <CommandBar
         Grid.Row="2"
         HorizontalAlignment="Left"
         DefaultLabelPosition="Right"
         IsDynamicOverflowEnabled="True"
         Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.ShowsBrowser), Mode=OneWay}">
-      <AppBarButton x:Uid="/Console/CommandNew" Icon="Add" Command="{x:Bind ViewModel.NewTabCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-      <AppBarButton x:Uid="/Console/CommandOpen" Icon="OpenFile" Command="{x:Bind ViewModel.OpenCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
-      <AppBarButton x:Uid="/Console/CommandSave" Icon="Save" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandNew" DynamicOverflowOrder="1" Icon="Add" Command="{x:Bind ViewModel.NewTabCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandOpen" DynamicOverflowOrder="1" Icon="OpenFile" Command="{x:Bind ViewModel.OpenCommand}" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+      <AppBarButton x:Uid="/Console/CommandSave" DynamicOverflowOrder="1" Icon="Save" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
       <AppBarSeparator />
       <AppBarButton x:Uid="/Console/CommandRun" Icon="Play" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}" />
       <AppBarButton x:Uid="/Console/CommandRunCurrent" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="run-current" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
@@ -85,15 +97,41 @@
         </AppBarButton.Icon>
       </AppBarButton>
       <AppBarButton x:Uid="/Console/CommandCancel" Icon="Stop" Command="{x:Bind ViewModel.CancelRunCommand}" IsEnabled="{x:Bind ViewModel.IsRunning, Mode=OneWay}" />
-      <AppBarButton x:Uid="/Console/CommandPlan" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="explain" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
+      <AppBarButton x:Uid="/Console/CommandPlan" DynamicOverflowOrder="2" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="explain" IsEnabled="{x:Bind ViewModel.CanRun, Mode=OneWay}">
         <AppBarButton.Icon>
           <FontIcon Glyph="&#xE9D9;" />
         </AppBarButton.Icon>
       </AppBarButton>
+      <AppBarSeparator />
+      <AppBarElementContainer VerticalContentAlignment="Center">
+        <ComboBox
+            x:Uid="/Console/ModePicker"
+            MinWidth="130"
+            Margin="4,0"
+            SelectedIndex="{x:Bind ViewModel.ModeIndex, Mode=TwoWay}"
+            IsEnabled="{x:Bind ViewModel.CanChangeMode, Mode=OneWay}">
+          <ComboBoxItem x:Uid="/Console/ModeAutomatic" />
+          <ComboBoxItem x:Uid="/Console/ModeManual" />
+        </ComboBox>
+      </AppBarElementContainer>
+      <AppBarButton
+          x:Uid="/Console/CommandCommit"
+          Icon="Accept"
+          Command="{x:Bind ViewModel.CommitCommand}"
+          IsEnabled="{x:Bind ViewModel.CanEndTransaction, Mode=OneWay}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsManual), Mode=OneWay}" />
+      <AppBarButton
+          x:Uid="/Console/CommandRollback"
+          Icon="Undo"
+          Command="{x:Bind ViewModel.RollbackCommand}"
+          IsEnabled="{x:Bind ViewModel.CanEndTransaction, Mode=OneWay}"
+          Visibility="{x:Bind local:ViewHelpers.ToVisibility(ViewModel.IsManual), Mode=OneWay}" />
       <CommandBar.SecondaryCommands>
         <AppBarButton x:Uid="/Console/CommandSaveAs" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-as" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
         <AppBarButton x:Uid="/Console/CommandFormat" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="format" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
         <AppBarButton x:Uid="/Console/CommandSaveQuery" Command="{x:Bind ViewModel.InvokeCommand}" CommandParameter="save-query" IsEnabled="{x:Bind ViewModel.CanEdit, Mode=OneWay}" />
+        <AppBarSeparator />
+        <AppBarButton x:Uid="/Console/CommandReload" Command="{x:Bind ViewModel.ReloadNamesCommand}" IsEnabled="{x:Bind ViewModel.HasConnections, Mode=OneWay}" />
       </CommandBar.SecondaryCommands>
     </CommandBar>
 

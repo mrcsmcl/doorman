@@ -1,7 +1,9 @@
 using Doorman.App.ViewModels;
 using Doorman.App.Services;
+using Doorman.Gateway;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Navigation;
 
 namespace Doorman.App.Views;
 
@@ -80,9 +82,41 @@ public sealed partial class ShellPage : Page
             return;
         }
 
+        // Installing closes the app: a transaction open in the Console is resolved before, while staying is still possible.
+        if (!await App.Current.Services.Get<ConsoleService>().LeaveAsync(ConsoleTransactionCause.AppClose))
+        {
+            return;
+        }
+
         var dialog = new UpdateDialog(new UpdateDialogViewModel(App.Current.Services.Get<UpdateService>(), release), XamlRoot);
         await dialog.ShowThemedAsync();
     }
+
+    private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
+    {
+        var actions = e.Content is Page page ? PageHeader.GetActions(page) : null;
+        PageActionsHost.Content = actions;
+        PageActions.Visibility = ViewHelpers.ToVisibility(actions is not null);
+    }
+
+    /// <summary>Below this the title, the page buttons and the two global buttons do not fit in one row.</summary>
+    private const double OneRowHeaderWidth = 860;
+
+    private void Header_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var oneRow = e.NewSize.Width >= OneRowHeaderWidth;
+        Grid.SetRow(PageActions, oneRow ? 0 : 1);
+        Grid.SetColumn(PageActions, oneRow ? 1 : 0);
+        Grid.SetColumnSpan(PageActions, oneRow ? 1 : 4);
+        PageActions.Margin = new Thickness(0, oneRow ? 0 : 12, 0, 0);
+        ShowActionsDivider();
+    }
+
+    private void PageActionsHost_SizeChanged(object sender, SizeChangedEventArgs e) => ShowActionsDivider();
+
+    /// <summary>Between the page's buttons and the global ones: only in one row, and not while the page hides its buttons.</summary>
+    private void ShowActionsDivider() =>
+        PageActionsDivider.Visibility = ViewHelpers.ToVisibility(Grid.GetRow(PageActions) == 0 && PageActionsHost.ActualWidth > 0);
 
     private void NavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
     {
@@ -94,6 +128,36 @@ public sealed partial class ShellPage : Page
 
     private void Navigate(string tag)
     {
+        if (ContentFrame.Content is ConsolePage { ViewModel.HasTransaction: true } console && Pages[tag] != typeof(ConsolePage))
+        {
+            _ = LeaveConsoleAsync(console, tag);
+            return;
+        }
+
+        Open(tag);
+    }
+
+    /// <summary>The Console has a transaction open: the owner resolves it before another screen opens, or stays.</summary>
+    private async Task LeaveConsoleAsync(ConsolePage console, string tag)
+    {
+        var left = await console.ViewModel.LeaveAsync(ConsoleTransactionCause.PageClose);
+        if (!ReferenceEquals(ContentFrame.Content, console))
+        {
+            return;
+        }
+
+        if (left)
+        {
+            Open(tag);
+        }
+        else
+        {
+            SelectMenuItem("Console");
+        }
+    }
+
+    private void Open(string tag)
+    {
         var pageType = Pages[tag];
         if (ContentFrame.SourcePageType != pageType)
         {
@@ -101,7 +165,11 @@ public sealed partial class ShellPage : Page
         }
 
         ViewModel.ShowPage(tag);
+        SelectMenuItem(tag);
+    }
 
+    private void SelectMenuItem(string tag)
+    {
         var item = Nav.MenuItems.Concat(Nav.FooterMenuItems)
             .OfType<NavigationViewItem>()
             .FirstOrDefault(i => i.Tag as string == tag);

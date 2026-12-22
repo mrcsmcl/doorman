@@ -15,6 +15,8 @@ internal static class SqlTestHelper
 
     public static SqlResult Postgres(string sql) => Analyzer.Analyze(sql, DatabaseKind.PostgreSql);
 
+    public static SqlResult MySql(string sql) => Analyzer.Analyze(sql, DatabaseKind.MySql);
+
     public static StatementKind[] Kinds(SqlResult result) =>
         result.Statements.Select(s => s.Kind).ToArray();
 

@@ -181,6 +181,26 @@ public sealed class JsonExportServiceTests
         Assert.Equal("IA_ESCRITA", item.Profile.WriteUsername);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_assistant_key_never_reaches_the_file_not_even_with_passwords(bool includePasswords)
+    {
+        var data = new FullBackup(
+            [new ConnectionPackageItem(Profile("VENDAS_DEV"), "senha-leitura", null)], [], [],
+            new AppSettings { AssistantEnabled = true, AssistantModel = "modelo-local" }, Now)
+        {
+            AssistantKey = new AssistantKey(AssistantProvider.Anthropic, "https://api.anthropic.com", "chave-do-assistente"),
+        };
+
+        var content = Service.Export(data, includePasswords);
+
+        Assert.Contains("modelo-local", content);
+        Assert.DoesNotContain("chave-do-assistente", content);
+        Assert.DoesNotContain("assistantKey", AllKeys(content));
+        Assert.Null(Service.Read(content).AssistantKey);
+    }
+
     [Fact]
     public void With_passwords_only_connections_that_have_one_get_the_keys()
     {
@@ -338,7 +358,6 @@ public sealed class JsonExportServiceTests
     }
 
     [Theory]
-    [InlineData("MySql")]
     [InlineData("Db2")]
     public void Kinds_without_a_provider_are_refused_with_a_clear_message(string kind)
     {
